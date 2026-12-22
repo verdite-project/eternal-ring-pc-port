@@ -1,5 +1,6 @@
 /* PNG reading (png_read.h): the chunks, zlib's inflate (RFC 1950, 1951) and PNG's row filters. The checksums are not
    looked at: a damaged picture shows itself in the comparison. */
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

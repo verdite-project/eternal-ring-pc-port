@@ -1,5 +1,5 @@
 /* The software reference against values worked out by hand or copied from the GS User's Manual's tables: never from
-   the renderer itself. No game data. */
+   the renderer itself (but for one number, which says that compilers agree; it is marked). No game data. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1012,6 +1012,15 @@ static void take(void *ctx, int path, const void *data, size_t bytes) {
     gs_soft_gif(ctx, path, data, bytes);
 }
 
+static uint64_t hashed(const uint8_t *p, size_t bytes) { /* FNV-1a */
+    uint64_t h = 0xCBF29CE484222325ull;
+
+    for (size_t i = 0; i < bytes; i++) {
+        h = (h ^ p[i]) * 0x100000001B3ull;
+    }
+    return h;
+}
+
 static void threads_and_states(void) {
     static const int counts[] = {1, 2, 5, 16};
     GsSoft *g[4];
@@ -1030,6 +1039,9 @@ static void threads_and_states(void) {
     for (int i = 1; i < 4; i++) {
         EXPECT(memcmp(gs_soft_vram(g[0]), gs_soft_vram(g[i]), GS_SOFT_VRAM_BYTES), 0);
     }
+    /* The renderer's own answer: the same from every compiler and on every machine. A change that means to draw
+       otherwise changes it; one that does not must not. */
+    EXPECT(hashed(gs_soft_vram(g[0]), GS_SOFT_VRAM_BYTES), 0x5987C186474063BC);
     /* a state read into another, and the packets that set a third up, go on as the first does */
     gs_soft_state_save(g[0], state);
     EXPECT(gs_soft_state_load(g[1], state, 4), 0);

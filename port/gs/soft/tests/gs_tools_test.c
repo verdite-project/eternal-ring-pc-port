@@ -76,7 +76,7 @@ static void check_pattern(const unsigned char *png, size_t size) {
     for (uint32_t i = 0; p != NULL && i < w * h; i++) {
         uint32_t x = i % w, y = i / w;
 
-        CHECK((p[i] & 0xFFFFFF) == ((x * 13 + y * 5) & 255 | (x * y & 255) << 8 | ((200 - x * 3) & 255) << 16));
+        CHECK((p[i] & 0xFFFFFF) == (((x * 13 + y * 5) & 255) | (x * y & 255) << 8 | ((200 - x * 3) & 255) << 16));
     }
     free(p);
 }
