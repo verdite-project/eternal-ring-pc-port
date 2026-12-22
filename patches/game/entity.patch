@@ -13,7 +13,7 @@ index 148e41f872a3942f8b1530a49396157a467e832e..f4080e9a7dfef6bcee68fcbb5e1570d8
      ctrl->gravity = 0.9f;
      ctrl->sub_flag_a = 1;
 diff --git a/src/game/entity/anim_play.c b/src/game/entity/anim_play.c
-index b337b33b3c373b8c0d401080e81fe7665c35e828..eec894b5885c2b74e1521a1e9d2a6b2a46d95b51 100644
+index b337b33b3c373b8c0d401080e81fe7665c35e828..9b0812418ae66d25b897e46cd865e117b5bcda95 100644
 --- a/src/game/entity/anim_play.c
 +++ b/src/game/entity/anim_play.c
 @@ -29,16 +29,16 @@ void Actor_AdvanceAnim(ModelInstance *actor, s32 channel_mask, f32 blend, s32 fr
@@ -36,14 +36,12 @@ index b337b33b3c373b8c0d401080e81fe7665c35e828..eec894b5885c2b74e1521a1e9d2a6b2a
          for (; key < track->keyframe_count - 1; key++, keyframe++) {
              if (bone->frame_timer < keyframe[1].frame_time) {
                  break;
-@@ -52,12 +52,14 @@ void Actor_AdvanceAnim(ModelInstance *actor, s32 channel_mask, f32 blend, s32 fr
-         } else {
-             t = 1.0f;
+@@ -54,10 +54,12 @@ void Actor_AdvanceAnim(ModelInstance *actor, s32 channel_mask, f32 blend, s32 fr
              next = keyframe;
-+        /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
-+           found it in its float register.) */
          }
  
++        /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
++           found it in its float register.) */
          /* retail called the blend without a prototype in scope: t goes over as a double */
 -        CALL_UNPROTOTYPED(void, ModelAnim_BlendHermite, (f32 *, f32 *, f32 *, f32 *, f32 *, f64))(
 +        CALL_UNPROTOTYPED(void, ModelAnim_BlendHermite, (f32 *, f32 *, f32 *, f32 *, f32 *, f32))(

@@ -139,7 +139,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
 +    port_dmac_wake(); /* PC: the transfer runs now */
  }
 diff --git a/src/game/core/game_loop_a.c b/src/game/core/game_loop_a.c
-index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dffea655a20 100644
+index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..4b64453f79c79d47b285bb6c7248c0a9fbc269bf 100644
 --- a/src/game/core/game_loop_a.c
 +++ b/src/game/core/game_loop_a.c
 @@ -26,7 +26,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
@@ -169,7 +169,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dff
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -62,19 +62,20 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -62,22 +62,24 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C010014;
      *cursor++ = 0x30000001;
@@ -193,7 +193,11 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dff
  }
  
  void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
-@@ -101,6 +102,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
++    PORT_TODO("game_loop_a_send_vif1_matrix_packet: the census found no caller");
+     u32 *cursor;
+ 
+     cursor = D_01ADC890;
+@@ -101,6 +103,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
      while (*D1_CHCR & D_CHCR_STR) {
      }
  
@@ -246,6 +250,18 @@ index be3c5e48b2790865db729de623d44650b830b0b5..35b7f0abf48e43512a959b8181f2b96b
 +        slot += sizeof(Particle);
 +    } while (slot < end);
  }
+diff --git a/src/game/core/game_sys.c b/src/game/core/game_sys.c
+index e330cee61189fdfcc31777d66167ec10ccda9405..8bef8838ac280e57a1eec7ff4b14d18bbaa833b8 100644
+--- a/src/game/core/game_sys.c
++++ b/src/game/core/game_sys.c
+@@ -54,6 +54,7 @@ void stage_model_wave_scroll_phase(ModelInstance *model) {
+ }
+ 
+ void stage_model_draw_alt_pass(ModelInstance *model) {
++    PORT_TODO("stage_model_draw_alt_pass: the census found no caller");
+     sceVu0FMATRIX light_mat;
+     sceVu0FMATRIX color_mat;
+     sceVu0FMATRIX view_mat;
 diff --git a/src/game/core/game_sys5.c b/src/game/core/game_sys5.c
 index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455aacbc8e2 100644
 --- a/src/game/core/game_sys5.c

@@ -1,0 +1,101 @@
+# Structs whose PC layout may differ from the PS2's (tools/layout_check.py): name, then why.
+# A struct belongs here only if the game never lays it over data from the disc, a save or the scratchpad's fixed places.
+
+ActorAuxEvent a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorCtrl a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorDebugMenuEntry the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+ActorWorkAction a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkAnchor a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkBeam a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkBeamOrigin a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkBoneFx a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkCallbacks a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkCombat a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkEffect a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkLinked a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkLinkedFx a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkOrb a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkWalk a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ActorWorkWyvern a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+AnimBank the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+AnimClipCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+AnimKeyframeAddr one pointer seen as several types while a file or a packet is walked; never stored in one
+Bone the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+BoneAddress one pointer seen as several types while a file or a packet is walked; never stored in one
+BoneFxSetCtrl a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+CdArchiveState the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+CoreW33IActorSlot a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+DamageTarget the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+DebugTuneF32 the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+DebugTuneS16 the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+DebugTuneS32 the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+DmaEnv the SDK's own state, between the game and the port's stand-ins only
+EffectW31GSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EffectW31HSpellState the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+EffectW32BSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EffectW33ESpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EffectW34ASpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EffectW34CSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EffectW36ASpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EnemyActBEffect a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+EnemyDebugMenu the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+EnemyDebugMenuEntry the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+EnemyW48JParticle a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+exception the SDK's own state, between the game and the port's stand-ins only
+GfxW28HPartDraw a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+GifCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+GsAdCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+GuardianEntityCtrl a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ItemActGCdReq the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+ItemDrop the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+ItemTexState the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+McSlotDirectoryAddress one pointer seen as several types while a file or a packet is walked; never stored in one
+MemoryArena the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+ModelHmdCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+ModelInstance a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+ModelOmdCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+ModelPacketCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+ModelPacketMatrixSlot the matrix slot of a packet: its address in the packet stays 4 bytes (EEWord), the PC's pointer to it is beside it
+ModelStripCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+ModelWorkCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+MovieAudio the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieErrorCallbackData the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieOutBuffer the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieStreamBuffer the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieStreamCallbackData the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieVideoDecoder the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieWorkBuffers the movie player's, which the PC does not compile (port/sdk/movie.c)
+PadSlotWork the SDK's own state, between the game and the port's stand-ins only
+Particle a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+PlayerRenderWork a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+RingCastBSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+RingCastETarget a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+RingCastETargetSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+RingCastKSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+RingW49BSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+sceSifQueueData the SDK's own state, between the game and the port's stand-ins only
+sceSifReceiveData the SDK's own state, between the game and the port's stand-ins only
+sceSifRpcClientData the SDK's own state, between the game and the port's stand-ins only
+sceSifServeData the SDK's own state, between the game and the port's stand-ins only
+ScriptVm the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+SeVoiceSlot the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+SifCmdData the SDK's own state, between the game and the port's stand-ins only
+SifCmdEntry the SDK's own state, between the game and the port's stand-ins only
+SifRpcData the SDK's own state, between the game and the port's stand-ins only
+SoundState the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+Spell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellEffectState a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellTargetAny a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellTargetSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellWorkMove a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellWorkSky a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellWorkTimed a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SpellWorkVel a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+SprGifArea ends with two such cursors; everything before them keeps its scratchpad offset, and nothing follows
+StageFileCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+TextLog the game's own data, which the loader converts field by field (port/data, a record in tables.c) or the game makes at run time
+TextureChunkAddr one pointer seen as several types while a file or a packet is walked; never stored in one
+ThreadParam the SDK's own state, between the game and the port's stand-ins only
+UiW34JSpell a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
+Vu1PacketCursor one pointer seen as several types while a file or a packet is walked; never stored in one
+WeaponTrailAddress one pointer seen as several types while a file or a packet is walked; never stored in one

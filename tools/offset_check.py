@@ -23,6 +23,8 @@ at the PS2's layout.
 Fix a finding with the field or the array index (`slots[slot]`, `o->inst->emitters[n]`), or sizeof;
 keep the PS2's line under `#if PLATFORM_PS2` if matching needs it.
 
+The SDK's libgraph is not looked at: its numbers are places in GS packets, which are the same on both machines.
+
 Needs clang-query and a configured build's compile_commands.json (any preset; clang's own is best).
 Usage: tools/offset_check.py [--build out/linux-clang] [-j N]
 """
@@ -90,7 +92,8 @@ def decomp_sources(build: pathlib.Path) -> list[str]:
     if not db.exists():
         sys.exit(f"{db} is missing: configure the build first (cmake --preset ...)")
     entries = json.loads(db.read_text())
-    return sorted({e["file"] for e in entries if "/decomp_src/src/" in e["file"].replace("\\", "/")})
+    files = {e["file"].replace("\\", "/") for e in entries}
+    return sorted(f for f in files if "/decomp_src/src/" in f and "/sce/libgraph/" not in f)
 
 
 def find_clang_query() -> str:
