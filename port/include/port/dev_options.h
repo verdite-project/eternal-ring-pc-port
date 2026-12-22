@@ -60,6 +60,7 @@ typedef struct {
     int float_check; /* --float-check: port/dev/float_check.c */
     int watch; /* --watch: port/dev/watch.c */
     int list_stages; /* --list-stages */
+    int console;     /* --console: port/dev/console.c */
     const char *dump_state; /* --dump-state: port/dev/state_dump.c */
     DevAction actions[DEV_MAX_ACTIONS];
     int action_count;

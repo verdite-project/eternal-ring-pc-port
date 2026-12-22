@@ -42,5 +42,6 @@ These are changes to the game's code, always on, as retail hangs or reads outsid
   stages used) loaded, and each of the 53 other stages visited from it for five seconds with walking, a blow and
   `kill`: no crash, no script fault. In 13, 17, 21 and 23 a script or message held the game at the end of them. The flags are all 1, which no real game has, so this says nothing about
   whether a stage looks right late in the game.
-- `--card-fault none|free:KB|write:BYTES|close` makes a card fail on purpose, `--do WHEN:save:PLACE` opens the save screen
+- `--card-fault none|free:KB|write:BYTES|close|changed|unformatted` makes a card fail on purpose (the last two are
+  what the port's cards never are: they show those pages of the game), `--do WHEN:save:PLACE` opens the save screen
   ([STAGES.md](STAGES.md)).

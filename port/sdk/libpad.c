@@ -4,6 +4,7 @@
    asks for it. */
 #include <string.h>
 
+#include "port/console.h"
 #include "port/host.h"
 #include "port/input.h"
 #include "port/platform.h"
@@ -15,9 +16,14 @@
 #define PAD_REQ_COMPLETE 0
 
 static unsigned char held[PORT_PAD_REPORT_BYTES];
+void (*port_pad_at_vblank)(long long vblank);
+void (*port_pad_at_read)(void);
 static PortPadMode pad_mode = PORT_PAD_ANALOG; /* pressure once the game enters it */
 
 void port_pad_poll(long long vblank) {
+    if (port_pad_at_vblank != NULL) {
+        port_pad_at_vblank(vblank);
+    }
     port_pad_report(port_input_state(vblank), pad_mode, held);
     port_play_capture(vblank);
 }
@@ -49,6 +55,9 @@ int scePadRead(int port, int slot, void *rdata) {
     (void)slot;
     if (port != 0) {
         return 0;
+    }
+    if (port_pad_at_read != NULL) {
+        port_pad_at_read();
     }
     memcpy(rdata, held, sizeof(held));
     return (int)sizeof(held);

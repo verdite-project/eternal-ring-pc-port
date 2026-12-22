@@ -1,16 +1,75 @@
 diff --git a/src/game/ui/hud_draw.c b/src/game/ui/hud_draw.c
-index b636333688bf522f4407cc7b9eed1bfe3b2819a5..31ee17eac87ba72d9d9be10f27151b53bf8ffbf3 100644
+index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a0603c5969c8 100644
 --- a/src/game/ui/hud_draw.c
 +++ b/src/game/ui/hud_draw.c
-@@ -10,6 +10,7 @@
+@@ -8,8 +8,10 @@
+ #include "game/libdev.h"
+ #include "game/math.h"
  #include "game/ui.h"
++#include "port/console.h"
  #include "game/core.h"
  #include "game/gfx.h"
 +#include "port/native_draw.h"
  
  /* Retail calls this without a prototype and passes only three arguments. */
  extern void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
-@@ -541,6 +542,18 @@ void Hud_DrawTexturedSprite(
+@@ -29,6 +31,10 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
+     f32 glyph_uv_end = 0.75f;
+     s32 i;
+ 
++    s32 first_y = pos_y; /* PC: what tests are told, as unknown and whole */
++    s32 unknown = 0;
++    const char *whole = text;
++
+     (void)unused;
+     GsState_SetAlpha(0, 1, 0, 1, 0, 1);
+     start_x = pos_x;
+@@ -235,6 +241,7 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
+                 hud_text_color[3] = ((u8)text[1] - '0') * 16;
+                 text += 2;
+             } else {
++                unknown += (u8)*text != '\n' && (u8)*text != '\r';
+                 if ((u8)*text == '\n') {
+                     pos_x = start_x;
+                     if (small_mode == 0) {
+@@ -287,6 +294,8 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
+             Menu_WaitForTransferInline();
+         }
+     }
++
++    port_console_text('t', start_x, first_y, pos_x, pos_y, unknown, whole); /* PC: for tests */
+ }
+ 
+ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -304,6 +313,10 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+     f32 glyph_uv_end = 0.75f;
+     s32 i;
+ 
++    s32 first_y = pos_y; /* PC: what tests are told, as unknown and whole */
++    s32 unknown = 0;
++    const char *whole = text;
++
+     (void)unused;
+     GsState_SetAlpha(0, 2, 0, 1, 0, 1);
+     start_x = pos_x;
+@@ -478,6 +491,7 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+                 hud_text_color[3] = ((u8)text[1] - '0') * 16;
+                 text += 2;
+             } else {
++                unknown += (u8)*text != '\n' && (u8)*text != '\r';
+                 if ((u8)*text == '\n') {
+                     pos_x = start_x;
+                     if (small_mode == 0) {
+@@ -530,6 +544,8 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+             Menu_WaitForTransferInline();
+         }
+     }
++
++    port_console_text('m', start_x, first_y, pos_x, pos_y, unknown, whole); /* PC: for tests */
+ }
+ 
+ void Hud_DrawTexturedSprite(
+@@ -541,6 +557,18 @@ void Hud_DrawTexturedSprite(
      s32 i;
      s32 qwc;
  
@@ -29,7 +88,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..31ee17eac87ba72d9d9be10f27151b53
      SPR_GIF_AREA->tex_cursor.qw = gif_packet_bufs[gif_packet_index];
      if (setup == 1) {
          GsAdPair *texture;
-@@ -602,10 +615,10 @@ void Hud_DrawTexturedSprite(
+@@ -602,10 +630,10 @@ void Hud_DrawTexturedSprite(
          out->rgbaq[3] = color[3];
      }
  
@@ -42,7 +101,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..31ee17eac87ba72d9d9be10f27151b53
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -718,7 +731,10 @@ void Hud_DrawStatusGauges(void) {
+@@ -718,7 +746,10 @@ void Hud_DrawStatusGauges(void) {
      FlushCache(0);
      if (game_work_state.cam_anchor_flag_a == 0 && game_work_state.menu_request == 0) {
          HudMessage_Update();
@@ -53,7 +112,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..31ee17eac87ba72d9d9be10f27151b53
          GsState_SetAlpha(0, 1, 0, 1, 0, 1);
          rgba[0] = 0x70;
          rgba[1] = 0x70;
-@@ -1006,6 +1022,8 @@ void Hud_DrawStatusGauges(void) {
+@@ -1006,6 +1037,8 @@ void Hud_DrawStatusGauges(void) {
          } else if (charge < 0) {
              item_act_h_draw_text_fmt_b(144, 23, "_944\241\337");
          }
