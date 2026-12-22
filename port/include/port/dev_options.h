@@ -26,6 +26,7 @@ typedef enum {
     DEV_KILL,   /* kill[:I]          deal actor I, or every one, more damage than it has health */
     DEV_HURT,   /* hurt:N            take N damage */
     DEV_PRESS,  /* press:B[+B][:H]   hold buttons, as --press */
+    DEV_SAVE,   /* save:PLACE        open the save screen, as the save point with that place's name does */
     DEV_REPORT, /* report            a line in the log: where the player is and how things are */
     DEV_VERBS
 } DevVerb;

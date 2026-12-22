@@ -1,12 +1,17 @@
 /* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
-/* libmc for the PC port (sdk/libmc.h): memory card 0 in slot 0 as a folder of host files, <--saves>/mc0
-   (saves/mc0 by default), a PS2 card of 8 MB, formatted. Directories on the card are folders, files are files.
-   Port 1 has no card.
+/* libmc for the PC port (sdk/libmc.h): two memory cards, each a folder of host files, <--saves>/mc0 and mc1
+   (saves/mc0 and saves/mc1 in the data folder by default), PS2 cards of 8 MB, formatted. Directories on the card are
+   folders, files are files, each in the game's own format. A folder that cannot be made is a card that is not there.
 
    Each call is accepted (returns 0) and done at once; sceMcSync then gives its result, as libmc's asynchronous
    calls do. Results follow libmc's: 0 or more is success (bytes, a descriptor, entries), -1 a card that is new
    since the last sceMcGetInfo, -2 unformatted, -3 no space, -4 no such file or directory (or one already there,
-   for sceMcMkdir), -5 a file that is open or not allowed, -7 too many open files, -10 no card.
+   for sceMcMkdir), -5 a file that is open or not allowed, -7 too many open files, below -10 no card (the game waits for ever on -10 itself).
+
+   A save that fails leaves the one before it as it was. A file opened for writing is written beside its place
+   (NAME.new). A save is a folder with several files, of which the one named as the folder is the game's data and is
+   written last: the others wait, closed, until that one has closed well, and then all take their places. When a write
+   or a close fails, all of them are thrown away, and so is the folder if it was made for them.
 
    Names come from the game's save code and save data, so each is checked (port/sdk/mc_path.c) before it
    becomes a host path. Game's thread only. */
@@ -19,9 +24,15 @@
 #include <time.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <windows.h>
+#else
+#include <sys/statvfs.h>
+#include <unistd.h>
 #endif
 
+#include "port/file_replace.h"
 #include "port/host.h"
+#include "port/mc_fault.h"
 #include "port/mc_path.h"
 #include "port/platform.h"
 #include "port/savestate.h"
@@ -33,29 +44,40 @@
 #define MC_NOT_FOUND (-4)
 #define MC_DENIED (-5)
 #define MC_TOO_MANY_OPEN (-7)
-#define MC_NO_CARD (-10)
+#define MC_NO_CARD (-11)
 
 #define MC_OPEN_READ 0x1
 #define MC_OPEN_WRITE 0x2
 #define MC_OPEN_CREATE 0x200
 
 #define MC_TYPE_PS2 2
-#define MC_FREE_CLUSTERS 8000 /* of 1 KB: an empty 8 MB card */
+#define MC_CARD_KB 8000 /* an empty 8 MB card */
 #define MC_MAX_OPEN 16
 
 #define MC_ATTR_FILE 0x8497 /* readable, writable, executable, a file, closed, on a PS2 card */
 #define MC_ATTR_DIR 0x8427  /* readable, writable, executable, a directory, on a PS2 card */
 
-static char card_folder[MC_PATH_MAX];
+#define MC_PORTS 2
+static char card_folder[MC_PORTS][MC_PATH_MAX];
+static int card_there[MC_PORTS];
 static char current_dir[MC_PATH_MAX] = "/";
-static int card_seen;     /* sceMcGetInfo told the game about the card (later calls do not say "new") */
+static int card_seen[MC_PORTS]; /* sceMcGetInfo told the game about the card (later calls do not say "new") */
 static int result_ready;  /* a call is done and sceMcSync has not given its result yet */
 static int result_value;
 static int result_command;
 
+#define MC_NEW_SUFFIX ".new"
+
 static struct {
     FILE *file;
+    int writing;
+    char path[MC_PATH_MAX]; /* (writing) its place; the file open is path.new */
 } open_files[MC_MAX_OPEN];
+
+/* files written and closed that wait for their save's last one */
+#define MC_MAX_WAITING 8
+static char waiting[MC_MAX_WAITING][MC_PATH_MAX];
+static int waiting_count;
 
 static int finish(int command, int value) {
     result_command = command;
@@ -67,6 +89,7 @@ static int finish(int command, int value) {
 /* mkdir that makes the parents first; 1 when the folder is there */
 static int make_folder(const char *path) {
     char partial[MC_PATH_MAX];
+    struct stat info;
     size_t length = strlen(path);
 
     if (length >= sizeof(partial)) {
@@ -91,34 +114,198 @@ static int make_folder(const char *path) {
             partial[i] = kept;
         }
     }
-    return 1;
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode); /* (not a file of that name) */
 }
 
 static int card_present(int port, int slot) {
-    return port == 0 && slot == 0;
+    return port >= 0 && port < MC_PORTS && slot == 0 && card_there[port] && !port_mc_fault.no_card;
 }
 
 /* the host path of a name on the card; 0 (and logs) if the name cannot be one */
-static int host_path_of(const char *name, char *card_path, char *host_path) {
+static int host_path_of(int port, const char *name, char *card_path, char *host_path) {
+    /* (room for the suffix of a file being written) */
     if (!mc_card_path(current_dir, name, card_path, MC_PATH_MAX) ||
-        !mc_host_path(card_folder, card_path, host_path, MC_PATH_MAX)) {
+        !mc_host_path(card_folder[port], card_path, host_path, MC_PATH_MAX - sizeof(MC_NEW_SUFFIX))) {
         port_log("memory card: a name refused: %.64s", name);
         return 0;
     }
     return 1;
 }
 
-int sceMcInit(void) {
-    int n = port_options.saves != NULL ? snprintf(card_folder, sizeof(card_folder), "%s/mc0", port_options.saves)
-                                       : snprintf(card_folder, sizeof(card_folder), "%s/saves/mc0", port_data_dir());
+static void drop_unfinished(void);
 
-    if (n < 0 || (size_t)n >= sizeof(card_folder)) {
-        PORT_FATAL("--saves: the folder's name is too long");
+int sceMcInit(void) {
+    static int at_exit;
+
+    if (!at_exit) {
+        if (atexit(drop_unfinished) != 0) {
+            PORT_FATAL("atexit");
+        }
+        at_exit = 1;
     }
-    if (!make_folder(card_folder)) {
-        PORT_FATAL("memory card: cannot make the folder %s", card_folder);
+    for (int port = 0; port < MC_PORTS; port++) {
+        int n = port_options.saves != NULL
+                    ? snprintf(card_folder[port], MC_PATH_MAX, "%s/mc%d", port_options.saves, port)
+                    : snprintf(card_folder[port], MC_PATH_MAX, "%s/saves/mc%d", port_data_dir(), port);
+
+        card_there[port] = n > 0 && n < MC_PATH_MAX && make_folder(card_folder[port]);
+        if (!card_there[port]) {
+            port_log("memory card %d: cannot make the folder %s: no card", port + 1, card_folder[port]);
+        }
     }
     return 0;
+}
+
+/* KB free on the card: the disk's, up to what an 8 MB card has */
+static int free_kb(int port) {
+    unsigned long long bytes;
+
+    if (port_mc_fault.free_kb >= 0) {
+        return port_mc_fault.free_kb;
+    }
+#ifdef _WIN32
+    ULARGE_INTEGER to_caller;
+
+    if (!GetDiskFreeSpaceExA(card_folder[port], &to_caller, NULL, NULL)) {
+        return MC_CARD_KB; /* (not known: a write will tell) */
+    }
+    bytes = to_caller.QuadPart;
+#else
+    struct statvfs info;
+
+    if (statvfs(card_folder[port], &info) != 0) {
+        return MC_CARD_KB;
+    }
+    bytes = (unsigned long long)info.f_bavail * info.f_frsize;
+#endif
+    return bytes / 1024 > MC_CARD_KB ? MC_CARD_KB : (int)(bytes / 1024);
+}
+
+/* ---- A save's files, written beside their places ------------------------------------------------- */
+/* (host_path_of left room for the suffix) */
+static void new_path_of(const char *path, char out[MC_PATH_MAX]) {
+    size_t length = strlen(path);
+
+    memcpy(out, path, length);
+    memcpy(out + length, MC_NEW_SUFFIX, sizeof(MC_NEW_SUFFIX));
+}
+
+/* the length of the folder a path is in */
+static size_t folder_length(const char *path) {
+    return (size_t)(strrchr(path, '/') - path);
+}
+
+static int same_folder(const char *a, const char *b) {
+    return folder_length(a) == folder_length(b) && strncmp(a, b, folder_length(a)) == 0;
+}
+
+/* Whether the file is named as its folder: the save's data, its last file */
+static int is_last_of_save(const char *path) {
+    size_t length = folder_length(path);
+    size_t from = length;
+
+    while (from > 0 && path[from - 1] != '/') {
+        from--;
+    }
+    return strlen(path + length + 1) == length - from && strncmp(path + length + 1, path + from, length - from) == 0;
+}
+
+static void forget_waiting(int i) {
+    waiting_count--;
+    memmove(waiting[i], waiting[i + 1], (size_t)(waiting_count - i) * sizeof(waiting[0]));
+}
+
+static void remove_new(const char *path) {
+    char temp[MC_PATH_MAX];
+
+    new_path_of(path, temp);
+    if (remove(temp) != 0 && errno != ENOENT) {
+        port_log("memory card: %s stays: %s", temp, strerror(errno));
+    }
+}
+
+/* Throws away what was written of the save that `path` is a file of */
+static void drop_save(const char *path) {
+    char folder[MC_PATH_MAX];
+
+    remove_new(path);
+    for (int i = waiting_count - 1; i >= 0; i--) {
+        if (same_folder(waiting[i], path)) {
+            remove_new(waiting[i]);
+            forget_waiting(i);
+        }
+    }
+    snprintf(folder, sizeof(folder), "%.*s", (int)folder_length(path), path);
+    /* (only an empty folder can be removed: a save that was there keeps its own) */
+#ifdef _WIN32
+    (void)_rmdir(folder);
+#else
+    (void)rmdir(folder);
+#endif
+    port_log("memory card: a save failed; what was there before is unchanged");
+}
+
+static int put_in_place(const char *path) {
+    char temp[MC_PATH_MAX];
+
+    new_path_of(path, temp);
+    if (!port_replace_file(temp, path)) {
+        port_log("memory card: %s could not be replaced", path);
+        return 0;
+    }
+    return 1;
+}
+
+/* A file written well and closed: it waits, or with the last one all take their places. 0 when that failed. */
+static int keep_written(const char *path) {
+    if (!is_last_of_save(path)) {
+        if (waiting_count < MC_MAX_WAITING) {
+            snprintf(waiting[waiting_count], sizeof(waiting[0]), "%s", path);
+            waiting_count++;
+            return 1;
+        }
+        return put_in_place(path);
+    }
+    /* the data first: a save without its new picture or title is still the new save */
+    if (!put_in_place(path)) {
+        return 0;
+    }
+    for (int i = waiting_count - 1; i >= 0; i--) {
+        if (same_folder(waiting[i], path)) {
+            (void)put_in_place(waiting[i]); /* (the data is saved: said in the log, no more) */
+            forget_waiting(i);
+        }
+    }
+    return 1;
+}
+
+/* Files that still wait when the game looks at the card anew are of a save it gave up */
+static void drop_waiting(void) {
+    while (waiting_count > 0) {
+        char path[MC_PATH_MAX];
+
+        memcpy(path, waiting[0], sizeof(path));
+        drop_save(path);
+    }
+}
+
+/* the old file's bytes into the new one, for a caller that writes only a part; 0 when they did not all fit */
+static int copy_old(const char *path, FILE *to) {
+    char block[4096];
+    FILE *from = fopen(path, "rb");
+    size_t got;
+    int good = 1;
+
+    if (from == NULL) {
+        return 1; /* there was none */
+    }
+    while (good && (got = fread(block, 1, sizeof(block), from)) > 0) {
+        good = fwrite(block, 1, got, to) == got;
+    }
+    good = good && !ferror(from);
+    fclose(from);
+    rewind(to);
+    return good;
 }
 
 int sceMcEnd(void) {
@@ -136,9 +323,18 @@ int sceMcGetSlotMax(int port) {
 }
 
 int sceMcGetInfo(int port, int slot, int *type, int *free, int *format) {
+    if (port >= 0 && port < MC_PORTS && card_folder[port][0] != 0) {
+        card_there[port] = make_folder(card_folder[port]); /* (it may have gone, or come, since) */
+    }
     if (!card_present(port, slot)) {
         if (type) {
             *type = 0;
+        }
+        if (free) {
+            *free = 0;
+        }
+        if (format) {
+            *format = 0;
         }
         return finish(1, MC_NO_CARD);
     }
@@ -146,13 +342,13 @@ int sceMcGetInfo(int port, int slot, int *type, int *free, int *format) {
         *type = MC_TYPE_PS2;
     }
     if (free) {
-        *free = MC_FREE_CLUSTERS;
+        *free = free_kb(port);
     }
     if (format) {
         *format = 1;
     }
-    if (!card_seen) {
-        card_seen = 1;
+    if (!card_seen[port]) {
+        card_seen[port] = 1;
         return finish(1, MC_NEW_CARD);
     }
     return finish(1, MC_OK);
@@ -174,15 +370,16 @@ int sceMcSync(int mode, int *cmd, int *result) {
 }
 
 int sceMcOpen(int port, int slot, char *name, int mode) {
-    char card_path[MC_PATH_MAX], host_path[MC_PATH_MAX];
-    const char *how;
+    char card_path[MC_PATH_MAX], host_path[MC_PATH_MAX], temp[MC_PATH_MAX];
+    int writing = (mode & MC_OPEN_WRITE) != 0;
+    int there;
     struct stat info;
     int fd;
 
     if (!card_present(port, slot)) {
         return finish(2, MC_NO_CARD);
     }
-    if (!host_path_of(name, card_path, host_path)) {
+    if (!host_path_of(port, name, card_path, host_path) || strcmp(card_path, "/") == 0) {
         return finish(2, MC_NOT_FOUND);
     }
     for (fd = 0; fd < MC_MAX_OPEN && open_files[fd].file != NULL; fd++) {
@@ -190,22 +387,43 @@ int sceMcOpen(int port, int slot, char *name, int mode) {
     if (fd == MC_MAX_OPEN) {
         return finish(2, MC_TOO_MANY_OPEN);
     }
-    if (stat(host_path, &info) == 0) {
-        if (S_ISDIR(info.st_mode)) {
-            return finish(2, MC_DENIED);
-        }
-        how = (mode & MC_OPEN_WRITE) ? "r+b" : "rb";
-    } else if (mode & MC_OPEN_CREATE) {
-        how = "w+b";
-    } else {
+    there = stat(host_path, &info) == 0;
+    if ((there && S_ISDIR(info.st_mode)) || (!there && !(writing && (mode & MC_OPEN_CREATE)))) {
+        /* (a folder in a file's place: the game waits for ever on "not allowed") */
         return finish(2, MC_NOT_FOUND);
     }
-    open_files[fd].file = fopen(host_path, how);
+    new_path_of(host_path, temp);
+    open_files[fd].file = fopen(writing ? temp : host_path, writing ? "w+b" : "rb");
     if (open_files[fd].file == NULL) {
-        port_log("memory card: %s did not open: %s", host_path, strerror(errno));
+        port_log("memory card: %s did not open: %s", writing ? temp : host_path, strerror(errno));
+        if (writing) {
+            drop_save(host_path);
+        }
         return finish(2, MC_NOT_FOUND);
+    }
+    open_files[fd].writing = writing;
+    memcpy(open_files[fd].path, host_path, sizeof(host_path));
+    if (writing && !copy_old(host_path, open_files[fd].file)) {
+        fclose(open_files[fd].file);
+        open_files[fd].file = NULL;
+        drop_save(host_path);
+        return finish(2, MC_NO_SPACE);
     }
     return finish(2, fd);
+}
+
+/* (the end of the program) a save not finished leaves nothing behind */
+static void drop_unfinished(void) {
+    for (int fd = 0; fd < MC_MAX_OPEN; fd++) {
+        if (open_files[fd].file != NULL) {
+            fclose(open_files[fd].file);
+            open_files[fd].file = NULL;
+            if (open_files[fd].writing) {
+                drop_save(open_files[fd].path);
+            }
+        }
+    }
+    drop_waiting();
 }
 
 static FILE *file_of(int fd) {
@@ -214,17 +432,33 @@ static FILE *file_of(int fd) {
 
 int sceMcClose(int fd) {
     FILE *file = file_of(fd);
-    int closed;
+    int good;
 
     if (file == NULL) {
         return finish(3, MC_NOT_FOUND);
     }
     open_files[fd].file = NULL;
-    closed = fclose(file);
-    if (closed != 0) {
+    good = fclose(file) == 0; /* (what a full disk refuses may show only here) */
+    if (!good) {
         port_log("memory card: a file did not close: %s", strerror(errno));
     }
-    return finish(3, closed == 0 ? MC_OK : MC_NO_SPACE);
+    if (open_files[fd].writing) {
+        if (!good || port_mc_fault.close_fails || !keep_written(open_files[fd].path)) {
+            drop_save(open_files[fd].path);
+            /* (the game takes no other word for a failed close: it would wait for ever on "no space") */
+            return finish(3, MC_NOT_FOUND);
+        }
+    }
+    return finish(3, MC_OK);
+}
+
+/* A file that could not be written: closed and thrown away at once, as the game does not close it */
+static int write_failed(int fd, int command) {
+    port_log("memory card: a write failed");
+    fclose(open_files[fd].file);
+    open_files[fd].file = NULL;
+    drop_save(open_files[fd].path);
+    return finish(command, MC_NO_SPACE);
 }
 
 int sceMcFlush(int fd) {
@@ -233,7 +467,10 @@ int sceMcFlush(int fd) {
     if (file == NULL) {
         return finish(10, MC_NOT_FOUND);
     }
-    return finish(10, fflush(file) == 0 ? MC_OK : MC_NO_SPACE);
+    if (open_files[fd].writing && fflush(file) != 0) {
+        return write_failed(fd, 10);
+    }
+    return finish(10, MC_OK);
 }
 
 int sceMcRead(int fd, void *buff, int size) {
@@ -247,14 +484,20 @@ int sceMcRead(int fd, void *buff, int size) {
 
 int sceMcWrite(int fd, void *buff, int size) {
     FILE *file = file_of(fd);
-    size_t written;
+    size_t want, written;
 
-    if (file == NULL || size < 0) {
+    if (file == NULL || size < 0 || !open_files[fd].writing) {
         return finish(6, MC_NOT_FOUND);
     }
-    written = fwrite(buff, 1, (size_t)size, file);
-    if (written != (size_t)size) {
-        port_log("memory card: a write fell short: %s", strerror(errno));
+    want = (size_t)size;
+    if (port_mc_fault.write_bytes >= 0) { /* (a disk that fills up, for the tests) */
+        want = want < (size_t)port_mc_fault.write_bytes ? want : (size_t)port_mc_fault.write_bytes;
+        port_mc_fault.write_bytes -= (int)want;
+    }
+    written = fwrite(buff, 1, want, file);
+    /* (written out now: the game hears of a full disk while it still can say so) */
+    if (written != (size_t)size || fflush(file) != 0) {
+        return write_failed(fd, 6); /* (a count of the bytes that did go would be a success to the game) */
     }
     return finish(6, (int)written);
 }
@@ -278,7 +521,7 @@ int sceMcMkdir(int port, int slot, char *name) {
     if (!card_present(port, slot)) {
         return finish(11, MC_NO_CARD);
     }
-    if (!host_path_of(name, card_path, host_path)) {
+    if (!host_path_of(port, name, card_path, host_path)) {
         return finish(11, MC_NOT_FOUND);
     }
     if (stat(host_path, &info) == 0) {
@@ -298,7 +541,7 @@ int sceMcChdir(int port, int slot, char *newDir, char *currentDir) {
         /* libmc's callers give a buffer of 1024 bytes (MC_PATH_MAX) */
         snprintf(currentDir, MC_PATH_MAX, "%s", current_dir);
     }
-    if (!host_path_of(newDir, card_path, host_path) || stat(host_path, &info) != 0 || !S_ISDIR(info.st_mode)) {
+    if (!host_path_of(port, newDir, card_path, host_path) || stat(host_path, &info) != 0 || !S_ISDIR(info.st_mode)) {
         return finish(12, MC_NOT_FOUND);
     }
     snprintf(current_dir, sizeof(current_dir), "%s", card_path);
@@ -362,6 +605,7 @@ int sceMcGetDir(int port, int slot, char *name, int mode, int maxent, sceMcTblGe
     if (mode != 0 || maxent <= 0) {
         return finish(13, 0);
     }
+    drop_waiting();
     if (!mc_card_path(current_dir, name, card_path, sizeof(card_path)) || strcmp(card_path, "/") == 0) {
         return finish(13, MC_NOT_FOUND);
     }
@@ -371,7 +615,7 @@ int sceMcGetDir(int port, int slot, char *name, int mode, int maxent, sceMcTblGe
     if (folder_card[0] == '\0') {
         snprintf(folder_card, sizeof(folder_card), "/");
     }
-    if (!mc_host_path(card_folder, folder_card, folder_host, sizeof(folder_host))) {
+    if (!mc_host_path(card_folder[port], folder_card, folder_host, sizeof(folder_host))) {
         return finish(13, MC_NOT_FOUND);
     }
     dir = opendir(folder_host);
@@ -409,7 +653,7 @@ int sceMcDelete(int port, int slot, char *name) {
     if (!card_present(port, slot)) {
         return finish(15, MC_NO_CARD);
     }
-    if (!host_path_of(name, card_path, host_path) || strcmp(card_path, "/") == 0) {
+    if (!host_path_of(port, name, card_path, host_path) || strcmp(card_path, "/") == 0) {
         return finish(15, MC_NOT_FOUND);
     }
     return finish(15, remove(host_path) == 0 ? MC_OK : MC_NOT_FOUND);
@@ -421,7 +665,7 @@ int sceMcRename(int port, int slot, char *oldname, char *newname) {
     if (!card_present(port, slot)) {
         return finish(16, MC_NO_CARD);
     }
-    if (!host_path_of(oldname, old_card, old_host) || !host_path_of(newname, new_card, new_host)) {
+    if (!host_path_of(port, oldname, old_card, old_host) || !host_path_of(port, newname, new_card, new_host)) {
         return finish(16, MC_NOT_FOUND);
     }
     return finish(16, rename(old_host, new_host) == 0 ? MC_OK : MC_NOT_FOUND);
@@ -455,7 +699,7 @@ const char *port_mc_state_busy(void) {
             return "a file is open on the memory card";
         }
     }
-    return NULL;
+    return waiting_count > 0 ? "the game is saving" : NULL;
 }
 
 /* (a save state) the card's calls: the folder the game is in and a result not yet given */

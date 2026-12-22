@@ -1,0 +1,37 @@
+# Memory card saves
+
+The game's own saves, made at its save points and loaded from the title. The two memory cards are the folders `saves/mc0`
+and `saves/mc1` of the data folder (`--saves DIR`: `DIR/mc0` and `DIR/mc1`). Each save is a folder as on a PS2 card,
+`BISLUS-20015NN` with NN from 00 to 07 for the eight lines of the game's list, and its files are the PS2's, byte for
+byte but for the checksum below. Quick saves are apart from these ([QUICK_SAVES.md](QUICK_SAVES.md)).
+
+## A save that fails
+
+A save is three files: the picture, the title and the data. Each is written beside its place (`NAME.new`), and they
+take their places together once the data, the last, is written and closed. So a full disk, an error or a program that
+ends half way leaves the save that was there before as it was. A `.new` file found on a card is of a program that was
+stopped by force; the next save in that slot replaces it.
+
+What the player sees is the game's own message. Some answers of a PS2 card make the game wait for ever, so
+`port/sdk/libmc.c` does not give them: a short write is "no space", a close that fails "not found", a missing card is
+below -10.
+
+## A save that is damaged
+
+The game leaves the last bytes of the data zero. The port writes a checksum there ("ERPC" and a CRC-32 at 0xD470), and a
+save whose checksum is wrong is refused: "Load Data failed". A save without one, made on a PS2 or in an emulator, loads
+if its stage exists.
+
+These are changes to the game's code, always on, as retail hangs or reads outside its tables there:
+
+- a title (`icon.sys`) cut short or changed shows "Data Damaged." in the list; its data can still be loaded
+- folders on the card that look like the game's but are none of the eight are left out of the list
+- the message about a full card had the pictures of its two buttons the wrong way round
+
+## Checks
+
+- `memcard_test`: the card alone, without the game or a disc.
+- `tools/save_test.py --exe EXE --disc DISC --out DIR`: 18 cases through the game's own menus, headless, about 20 seconds:
+  save, quit, load and save again with an equal state, both cards, a missing or full card, failures half way, damage.
+- `--card-fault none|free:KB|write:BYTES|close` makes a card fail on purpose, `--do WHEN:save:PLACE` opens the save screen
+  ([STAGES.md](STAGES.md)).
