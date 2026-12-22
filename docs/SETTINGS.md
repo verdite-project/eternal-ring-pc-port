@@ -18,7 +18,7 @@ version reaches everyone who never touched that setting.
 | Name | Values | Default | Takes effect |
 | --- | --- | --- | --- |
 | `disc` | the disc image's path | none | next start |
-| `graphics.renderer` | `"soft"`, `"native"`, `"gs"` (developers' builds) | `"soft"` for now | next start |
+| `graphics.renderer` | `"soft"`, `"native"`, `"gs"` (developers' builds) | `"native"`; where Vulkan 1.3 does not start, that run draws with `"soft"` and says so | next start |
 | `graphics.resolution` | `"window"`, or 1 to 10 times the PS2's 448 lines | `"window"` | at once |
 | `graphics.fullscreen` | `true`, `false` | `false` | at once |
 | `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |

@@ -61,4 +61,5 @@ Kept current by each pull request.
 | Sound | music, effects and voices in play ([SOUND.md](SOUND.md)); given what the running game asks for, the same samples as the disc's own driver in the first hour, the story to the town's second boss and 23 stages; not judged by ear yet |
 | Movies | done: all six play with picture and sound, in the software reference and the native renderer ([MOVIES.md](MOVIES.md)); the sound not judged by ear yet |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
+| Native renderer | the default: every kind of draw, movies and menus; stages held against the software reference all round and in fights, what differs is named ([BRIDGE.md](render/BRIDGE.md)); seen on NVIDIA only, on a screen by nobody yet |
 | Software reference renderer | complete; checked against paraLLEl-GS on recordings of Eternal Ring (title, boat, 17 stages, spells, menu, movie): what differs is rounding and ties, none shown to be its fault; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |

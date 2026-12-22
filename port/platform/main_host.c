@@ -74,7 +74,7 @@ static void usage(FILE *out) {
         "  --headless         no window, and no sound device\n"
         "  --no-audio         no sound device\n"
         "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
-        "                     or none; soft by default for now\n"
+        "                     or none; the default is the setting's, native, or soft where Vulkan 1.3 does not start\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
