@@ -23,6 +23,7 @@ extern "C" {
 #include "port/save_data.h"
 #include "port/settings.h"
 #include "port/ui.h"
+#include "port/window.h"
 }
 
 namespace {
@@ -303,6 +304,25 @@ void notice() {
     show();
 }
 
+// Every size of the list can be stepped to, also where the screen has no room for it, or the list has it twice
+void window_sizes() {
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) && port_window_open(0));
+    ui::SettingsRows rows;
+    const int tab = rows.tab_of("graphics");
+    int row = 0;
+    while (row < rows.row_count(tab) - 1 && std::string_view(rows.row(tab, row).label) != "Window Size") {
+        row++;
+    }
+    const int count = rows.shape(tab, row).choice_count;
+    CHECK(count > 5);
+    rows.choose(tab, row, 0);
+    for (int at = 1; at < count; at++) {
+        CHECK(rows.shape(tab, row).current == at - 1);
+        rows.choose(tab, row, rows.shape(tab, row).current + 1);
+    }
+    CHECK(rows.shape(tab, row).current == count - 1);
+}
+
 } // namespace
 
 // (the program's own, main_host.c)
@@ -325,6 +345,7 @@ int main() {
     drawn();
     card_saves();
     notice();
+    window_sizes();
     port_ui_shutdown();
     std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);
     return failures != 0;
