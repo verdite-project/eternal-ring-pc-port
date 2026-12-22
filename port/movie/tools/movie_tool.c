@@ -14,13 +14,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "movie_picture.h"
 #include "movie_stream.h"
 #include "port/disc_image.h"
 #include "port/iso9660.h"
 #include "port/png.h"
+#include "port/profile.h"
 
 typedef struct {
     DiscImage *image;
@@ -31,10 +31,7 @@ typedef struct {
 } Disc;
 
 static double now(void) {
-    struct timespec t;
-
-    timespec_get(&t, TIME_UTC);
-    return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+    return (double)port_profile_now_ns() * 1e-9;
 }
 
 static void found(void *context, const char *path, uint32_t lsn, uint32_t size) {
