@@ -60,7 +60,7 @@ void port_card_free(PortCardSaves *saves);
 /* What an answer but PORT_CARD_OK means, for the player */
 const char *port_card_problem(PortCardResult result);
 
-/* In the card folder `card` (port_card_folder, port/include/port/mc_path.h): the line that already holds this save's data, or
+/* In the card folder `card` (port_card_folder, port/platform.h): the line that already holds this save's data, or
    -1; the first free line, or -1. */
 int port_card_held_in(const char *card, const PortCardSave *save);
 int port_card_free_line(const char *card);
