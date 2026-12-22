@@ -121,6 +121,14 @@ static void show_window(void) {
     render_ui(port_ui_window_frame());
 }
 
+/* Lost within seconds of its start, and again after the next ones: this card and driver do not do it. The next start then
+   draws with the software renderer, until either changes or the player chooses this one again. */
+#define MOST_SHORT_STARTS 3
+#define SHORT_START 10.0 /* seconds (Windows alone waits two before it resets a card that hangs) */
+static double began;
+static int short_starts;
+static char gpu[PORT_SETTING_TEXT_BYTES];
+
 /* The graphics device does not come back: the game runs on unseen for the moment that a quick save needs, which is all
    there is left to do for the player, and ends. (The slot's older save is in the history.) */
 #define LAST_SAVE_VBLANKS 180
@@ -131,6 +139,10 @@ static void go_blind(void) {
     started = 0;
     port_native_on = 0; /* (nothing of the game's drawing is said any more) */
     blind_since = (long long)port_vblank_count();
+    if (short_starts >= MOST_SHORT_STARTS) {
+        port_setting_choose_text(SETTING_NATIVE_FAILED, gpu);
+        port_settings_flush();
+    }
     port_quick_request_save(0);
     if (port_ui_is_open()) {
         port_ui_toggle(); /* (nobody sees it any more, and it may hold the game, which has to go on for the save) */
@@ -143,8 +155,14 @@ void port_native_blind_vblank(void) {
         return;
     }
     blind_since = -1;
-    port_window_say("The graphics card stopped answering and could not be started again, so Eternal Ring ends here.\n"
-                    "Where the game allowed it, your progress is in quick save 0.");
+    port_window_say(short_starts >= MOST_SHORT_STARTS
+                        ? "The graphics card stopped answering again and again, so Eternal Ring ends here.\n"
+                          "Where the game allowed it, your progress is in quick save 0.\n\n"
+                          "The next start uses the software renderer, which is slow. Update the graphics driver: the game "
+                          "then tries the graphics card again."
+                        : "The graphics card stopped answering and could not be started again, so Eternal Ring ends here.\n"
+                          "Where the game allowed it, your progress is in quick save 0.\n\n"
+                          "Start the game again. If this happens often, update the graphics driver.");
     exit(1);
 }
 
@@ -153,7 +171,9 @@ static void start_again(void) {
     port_pictures_stop();
     port_pictures_say();
     port_log("native: the graphics device was lost: starting again");
-    if (getenv("ER_LOSE_FOR_GOOD") != NULL || !render_restart()) { /* (developers: with ER_LOSE_PICTURE) */
+    short_starts = port_wall_seconds() - began < SHORT_START ? short_starts + 1 : 0;
+    if (getenv("ER_LOSE_FOR_GOOD") != NULL || short_starts >= MOST_SHORT_STARTS || !render_restart() ||
+        !render_draws()) { /* (developers: with ER_LOSE_PICTURE) */
         go_blind();
         return;
     }
@@ -162,7 +182,32 @@ static void start_again(void) {
     port_ui_textures_lost();
     show_window();
     start_pictures(on_window);
+    began = port_wall_seconds();
     port_notice("The graphics card stopped answering, and was started again");
+}
+
+static const char *refused = "The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer";
+
+const char *port_native_refused(void) {
+    return refused;
+}
+
+/* One picture before the game counts on it; where that fails with anti-aliasing, one without */
+static int draws(void) {
+    if (render_draws()) {
+        return 1;
+    }
+    if (port_setting(SETTING_ANTIALIASING) <= 1 || !render_restart()) {
+        return 0;
+    }
+    settings.samples = 1;
+    render_set_settings(&settings);
+    if (!render_draws()) {
+        return 0;
+    }
+    port_setting_choose(SETTING_ANTIALIASING, 1);
+    port_notice("Anti-aliasing does not work on this graphics card: it was turned off");
+    return 1;
 }
 
 int port_native_open(void *sdl_window) {
@@ -175,6 +220,13 @@ int port_native_open(void *sdl_window) {
     if (!render_init(&config)) {
         return 0;
     }
+    render_gpu(gpu, sizeof(gpu));
+    if (port_settings_chose_renderer() && strcmp(port_setting_text(SETTING_NATIVE_FAILED), gpu) == 0) {
+        port_log("native: it failed on %s before (graphics.native_failed_on)", gpu);
+        refused = "The modern renderer failed on this graphics card before: using the software renderer";
+        render_shutdown();
+        return 0;
+    }
     /* (after the driver is loaded: its own exit handlers must run after this) */
     if (atexit(port_native_close) != 0) {
         PORT_FATAL("atexit");
@@ -184,7 +236,15 @@ int port_native_open(void *sdl_window) {
     native_checks(getenv("ER_NATIVE_CHECKS") != NULL);
     settings.width = -1; /* (so that they are given to it, whatever they are) */
     read_settings();
+    if (!draws()) {
+        port_setting_choose_text(SETTING_NATIVE_FAILED, gpu);
+        refused = "The modern renderer does not work on this graphics card: using the software renderer";
+        render_shutdown();
+        return 0;
+    }
+    port_setting_reset(SETTING_NATIVE_FAILED); /* (another card or driver, or the player asked for it) */
     started = 1;
+    began = port_wall_seconds();
     show_window();
     start_pictures(sdl_window != NULL);
     return 1;

@@ -66,7 +66,19 @@ constexpr Choice renderers[] = {{"Modern (Vulkan)", PORT_RENDERER_NATIVE, has_na
                                 {"paraLLEl-GS (developers)", PORT_RENDERER_GS, never}};
 // This run may draw with another than the one chosen: just changed, named on the command line, or it did not start
 bool renderer_waits() { return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER); }
+// It did not work on this graphics card (port/game_render/native.c); chosen again, the next start tries it again
+bool native_failed() { return port_setting_text(SETTING_NATIVE_FAILED)[0] != 0; }
+void set_renderer(int value) {
+    if (value == PORT_RENDERER_NATIVE) {
+        port_setting_reset(SETTING_NATIVE_FAILED);
+    }
+    port_setting_choose(SETTING_RENDERER, value);
+}
 void describe_renderer(int value, char *out, size_t size) {
+    if (value == PORT_RENDERER_NATIVE && native_failed()) {
+        std::snprintf(out, size, "Modern (Vulkan), failed here");
+        return;
+    }
     for (const Choice &choice : renderers) {
         if (choice.value == value && renderer_waits()) {
             if (value == port_setting(SETTING_RENDERER)) {
@@ -79,6 +91,9 @@ void describe_renderer(int value, char *out, size_t size) {
 }
 const char *renderer_note() {
     static char text[96];
+    if (native_failed()) {
+        return "Modern failed on this graphics card. Choose it again to try it at the next start.";
+    }
     for (const Choice &choice : renderers) {
         if (choice.value == port_setting(SETTING_RENDERER) && renderer_waits()) {
             std::snprintf(text, sizeof(text), "Running now: %s.", choice.label);
@@ -232,7 +247,7 @@ const SettingRow graphics_rows[] = {
      renderers,
      {},
      get<SETTING_RENDERER>,
-     set<SETTING_RENDERER>,
+     set_renderer,
      nullptr,
      describe_renderer,
      nullptr,

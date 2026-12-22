@@ -1655,6 +1655,14 @@ void test_threads() {
     Picture p = read("restarted");
     frames--;
     CHECK(p.r(100, 100) == (frames & 255) && p.b(100, 100) == 9, "after a restart: %08x", p.at(100, 100));
+
+    // The start's own trial, as strict, plain, wide and with many samples as play may ask for; nothing of it is seen after
+    for (int samples : {1, 4, 8}) {
+        settings(samples == 1, [&](RenderSettings &s) { s.samples = samples, s.aspect = samples == 8 ? 32.0f / 9 : 4.0f / 3; });
+        CHECK(render_draws(), "its trial fails with %d samples", samples);
+    }
+    uint32_t one;
+    CHECK(!render_read_picture(1, &one, 1, 1), "the trial's picture stays");
 }
 
 int main(int argc, char **argv) {
