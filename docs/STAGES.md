@@ -18,6 +18,7 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - `--start-stage N[:PLACE]` skips the title, starts a new game and goes to stage N by the game's own stage change, so
   everything is set up as when a script leads there. PLACE is the number of an entrance (0 by default) or
   `X,Y,Z[,YAW[,PITCH]]`.
+- `--no-movies` leaves every movie out. `--start-stage` leaves out the prologue's by itself; later ones play.
 - `--invincible` keeps health and magic full. `--give all` or `--give ID[:COUNT]` puts things in the bag, numbered as in
   the scripts: items below 200, weapons to 299, rings to 499, gems above.
 - `--do WHEN:VERB[:...]`, as often as wanted, or `--do @FILE` with one a line. WHEN is a vblank, or `+V`, V vblanks

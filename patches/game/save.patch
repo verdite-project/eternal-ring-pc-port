@@ -65,10 +65,10 @@ index 89d0616a386cdbcbba1c58b42a93221d52d8abb9..74ed730ad3c9abf71e3401f161a95fcd
      cmd->opcode = 0;
  }
 diff --git a/src/game/save/save_ops6.c b/src/game/save/save_ops6.c
-index 84548da11c149eae73c9a89349229564409afbb7..4f439433f4a3e6ef198c63dc24fb300340cb1ae2 100644
+index 84548da11c149eae73c9a89349229564409afbb7..0c57a9f1fdbe62ca56d55faeb2b313587bdf9fce 100644
 --- a/src/game/save/save_ops6.c
 +++ b/src/game/save/save_ops6.c
-@@ -1,135 +1,54 @@
+@@ -1,135 +1,57 @@
 -/* Movie arena bump allocator, stream playback entry points and the play loop (ezmpeg playMpeg). */
 +/* The movies' entry for the game. The PC port plays them with a decoder of its own (port/include/port/movie.h): the
 +   player this file began, on the IPU and with threads for the sound and the pictures, is not built. */
@@ -97,6 +97,7 @@ index 84548da11c149eae73c9a89349229564409afbb7..4f439433f4a3e6ef198c63dc24fb3003
 -        scePrintf(D_00356940);
 -
 -        return 0;
++#include "port/dev_game.h"
 +#include "port/movie.h"
 +
 +#define MOVIE_SKIP_BUTTONS (PAD_CROSS | PAD_START)
@@ -146,23 +147,7 @@ index 84548da11c149eae73c9a89349229564409afbb7..4f439433f4a3e6ef198c63dc24fb3003
 -s32 Movie_RunStream(const s8 *name, s32 allow_skip) {
 +s32 Movie_PlayFile(const s8 *name, EEWord buffer, u32 size, s32 allow_skip) {
      char file_path[256];
-+    sceGsDispEnv display;
-+
-+    (void)buffer; /* (the decoder has memory of its own) */
-+    (void)size;
-+    sprintf(file_path, (const char *)D_00356950, name);
-+    movie_skip_released = FALSE;
-+    movie_skip_asked = FALSE;
-+    /* The whole picture on every field: 448 lines, where retail showed the 224 of one field and then the others. */
-+    sceGsResetGraph(0, 1, 2, 0);
-+    sceGsSetDefDispEnv(&display, 0, 640, 448, 0, 0);
-+    sceGsPutDispEnv(&display);
-+    port_movie_play(file_path, allow_skip ? Movie_IsSkipped : NULL);
-+    /* and what retail's player leaves the display at */
-+    sceGsResetGraph(0, 1, 2, 1);
-+    sceGsSetDefDispEnv(&display, 0, 640, 224, 0, 0);
-+    sceGsPutDispEnv(&display);
- 
+-
 -    sprintf(file_path, D_00356950, name);
 -    Movie_InitPlayback(file_path);
 -    Movie_PlayStream(&movie_decoder, movie_work_buffers.read_buf, movie_file_fd, movie_file_size,
@@ -232,8 +217,25 @@ index 84548da11c149eae73c9a89349229564409afbb7..4f439433f4a3e6ef198c63dc24fb3003
 -
 -    while (!MovieVideo_Flush(decoder)) {
 -        Movie_Yield();
--    }
--
++    sceGsDispEnv display;
++
++    (void)buffer; /* (the decoder has memory of its own) */
++    (void)size;
++    sprintf(file_path, (const char *)D_00356950, name);
++    movie_skip_released = FALSE;
++    movie_skip_asked = FALSE;
++    /* The whole picture on every field: 448 lines, where retail showed the 224 of one field and then the others. */
++    sceGsResetGraph(0, 1, 2, 0);
++    sceGsSetDefDispEnv(&display, 0, 640, 448, 0, 0);
++    sceGsPutDispEnv(&display);
++    if (!port_dev_skip_movie()) {
++        port_movie_play(file_path, allow_skip ? Movie_IsSkipped : NULL);
+     }
++    /* and what retail's player leaves the display at */
++    sceGsResetGraph(0, 1, 2, 1);
++    sceGsSetDefDispEnv(&display, 0, 640, 224, 0, 0);
++    sceGsPutDispEnv(&display);
+ 
 -    while (!MovieVideo_IsFlushed(decoder) &&
 -            MovieVideo_GetState(decoder) != MOVIE_VIDEO_STATE_ENDED) {
 -        Movie_Yield();

@@ -83,6 +83,7 @@ static void usage(FILE *out) {
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
         "  --list-stages      (developers) the stages, and how many entrances each has\n"
         "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
+        "  --no-movies        (developers) movies are left out (--start-stage leaves the prologue's out by itself)\n"
         "  --invincible       (developers) health and magic stay full\n"
         "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
         "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
@@ -157,6 +158,7 @@ static void parse_options(int argc, char **argv) {
         {"--draw-for-dumps", &port_options.draw_for_dumps},
         {"--list-stages", &dev_options.list_stages},
         {"--invincible", &dev_options.invincible},
+        {"--no-movies", &dev_options.no_movies},
         {"--float-check", &dev_options.float_check},
     };
     static const struct {

@@ -39,6 +39,10 @@ int port_dev_skip_title(void) {
     return 1;
 }
 
+int port_dev_skip_movie(void) {
+    return dev_options.no_movies || (dev_options.start.stage >= 0 && play_began < 0);
+}
+
 /* the place in the stage: the one given, or one of its entrances */
 static void set_anchor(const DevStage *where) {
     const DevStageInfo *list = dev_stage_list();
