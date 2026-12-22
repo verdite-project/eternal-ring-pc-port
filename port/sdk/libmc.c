@@ -709,4 +709,7 @@ void port_mc_state(PortStateIo *io) {
     PORT_STATE(io, result_ready);
     PORT_STATE(io, result_value);
     PORT_STATE(io, result_command);
+    if (io->loading) {
+        sceMcInit(); /* (the cards' folders: the game may not have come to it before this state was loaded) */
+    }
 }

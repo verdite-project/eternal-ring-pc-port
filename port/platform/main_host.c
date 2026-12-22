@@ -21,6 +21,7 @@
 #include "port/notice.h"
 #include "port/platform.h"
 #include "port/quicksave.h"
+#include "port/savestate.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
 #include "port/shots.h"
@@ -84,8 +85,11 @@ static void usage(FILE *out) {
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
         "  --quick-load [V:]SLOT,...  quick load, the same way; or a quick save's file (docs/QUICK_SAVES.md)\n"
-        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4); or the\n"
-        "                     menu's: menu.down, menu.page.sound...; or shot[=NAME] (docs/PLAYER_MENU.md)\n"
+        "  --state-save-at V[:SLOT],...  save the whole state at vblank V (slots 0 to 99; docs/SAVE_STATES.md)\n"
+        "  --state-load [V:]SLOT  load a state before the game starts, or at vblank V\n"
+        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4), state_save\n"
+        "                     (F5), state_load (F7); or the menu's: menu.down, menu.page.sound...; or\n"
+        "                     shot[=NAME] (docs/PLAYER_MENU.md)\n"
         "  --shots DIR        where --keys' shots go: pictures of the window's contents, menu included, in the sizes\n"
         "                     of --shot-sizes WxH,... (1280x720)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
@@ -143,6 +147,9 @@ static int set_count;
 /* --quick-save-at and --quick-load */
 static const char *quick_save_at, *quick_load;
 
+/* --state-save-at and --state-load */
+static const char *state_save_at, *state_load;
+
 /* --shots and --shot-sizes */
 static const char *shots, *shot_sizes;
 
@@ -186,6 +193,7 @@ static void parse_options(int argc, char **argv) {
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
         {"--quick-load", &quick_load},            {"--shots", &shots},
         {"--shot-sizes", &shot_sizes},
+        {"--state-save-at", &state_save_at},      {"--state-load", &state_load},
         {"--record-gs", &port_options.record_gs},
     };
     static const struct {
@@ -435,6 +443,10 @@ int main(int argc, char **argv) {
     }
     if (!port_quick_options(quick_save_at, quick_load)) {
         bad_option("--quick-save-at", "V[:SLOT],... and --quick-load [V:]SLOT|FILE,..., slots 0 to 9, in order", "this");
+    }
+    if (!port_state_options(state_save_at, state_load)) {
+        fputs("--state-save-at wants V[:SLOT],... in order, and --state-load [V:]SLOT (slots 0 to 99)\n", stderr);
+        exit(2);
     }
     if (!port_shots_options(shots, shot_sizes)) {
         bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);

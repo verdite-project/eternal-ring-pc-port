@@ -9,6 +9,7 @@
 #include "port/host_keys.h"
 #include "port/platform.h"
 #include "port/quicksave.h"
+#include "port/savestate.h"
 #include "port/settings.h"
 #include "port/shots.h"
 #include "port/ui.h"
@@ -27,6 +28,12 @@ static void action(int action) {
         break;
     case ACTION_GAME_LOAD:
         port_quick_request_load(port_setting(SETTING_QUICK_SLOT));
+        break;
+    case ACTION_STATE_SAVE:
+        port_state_request_save(0);
+        break;
+    case ACTION_STATE_LOAD:
+        port_state_request_load(0);
         break;
     default:
         break;

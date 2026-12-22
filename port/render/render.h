@@ -89,6 +89,14 @@ RenderTexture render_capture(void);
 /* The capture made last, in this frame or an earlier one: what the ring menu draws its background from. */
 RenderTexture render_last_capture(void);
 
+/* ---- Save states (docs/SAVE_STATES.md) ---- */
+
+/* The texture memory given to `bytes` piece by piece, which copies it out, or in when a state is loaded. */
+void render_texmem_state(void (*bytes)(void *user, void *data, size_t size), void *user);
+/* What render_last_capture shows, of the size of render_picture_size, alpha 128: also when the capture was asked for in
+ * the frame now being built. False if there is none. */
+bool render_read_last_capture(uint32_t *pixels, int width, int height);
+
 /* ---- Meshes ---- */
 
 typedef struct {

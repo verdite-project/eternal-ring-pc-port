@@ -3,6 +3,7 @@
 **F2** saves the player's progress anywhere in play, **F4** loads it, in play or on the title. After Holyland's and
 Citadel's. A quick save holds the game's own save, the bytes a save point writes to the memory card, so every build of
 the port reads it, also after an update. The memory card itself is not touched.
+For the exact moment, creatures and all, there are save states ([SAVE_STATES.md](SAVE_STATES.md)).
 
 There are ten slots. The menu ([PLAYER_MENU.md](PLAYER_MENU.md), Gameplay) chooses the one the keys use, and loads from
 the history.
@@ -62,8 +63,3 @@ last four of those (`port/include/port/quick_history.h`).
   and wait as long as it takes.
 - `--keys V:game_save,V:game_load` press the keys, and are refused as the keys are.
 - `tools/quick_test.py --exe EXE --disc DISC --out DIR` checks all of this in headless runs in half a minute.
-
-## Not yet
-
-- Save states (F5 and F7): the exact moment, for the build that made it. The parts of the PC's PS2 can already write
-  their state (`port/include/port/savestate.h`).

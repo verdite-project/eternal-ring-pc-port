@@ -21,6 +21,7 @@
 #ifndef ICO_PORT_AUDIO_SPU2_SD_H
 #define ICO_PORT_AUDIO_SPU2_SD_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 /* Voice selector: core | voice << 1 (libsd SD_VOICE). */
@@ -92,6 +93,9 @@ typedef struct spu2_sd_effect_attr {
 
 /* The time stamp for the calls that follow (never behind spu2_time()). */
 void spu2_sd_set_time(uint64_t time);
+
+/* Save states: this file's own variables given to `bytes`, which saves or loads them. */
+void spu2_sd_state(void (*bytes)(void *user, void *data, size_t size), void *user);
 
 /* sceSdInit: hot = 0 full initialisation, 1 keeps the master/effect
    volumes and the effect end addresses. */
