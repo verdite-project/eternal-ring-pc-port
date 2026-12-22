@@ -43,6 +43,10 @@ static void driver(uint32_t command, const void *send, int ssize, void *recv, in
     }
 }
 
+void port_sound_sample(float gain) {
+    (void)gain;
+}
+
 void port_sound_hold(int on) {
     (void)on;
 }

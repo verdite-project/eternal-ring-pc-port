@@ -23,11 +23,18 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 | Key Bindings | two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
 | Gameplay | quick saves: the slot, save, load, the history; whether the game waits while the menu is open |
 
-A change works at once, but for the renderer (the next start), and is kept in `settings.json`
+A change works at once, but for the renderer (the next start; its row says what is running now), and is kept in `settings.json`
 ([SETTINGS.md](SETTINGS.md)). Only what works is offered: a row of a setting that nothing uses yet is not shown.
 
 Until the menu is opened, the first seconds of each run show its key in the corner. Notices ("Quick saved to slot 0")
 appear at the head of the picture, or at the menu's foot, for a few seconds.
+
+## The first start
+
+With no `--disc` and none kept from before, or when that one is gone, a window asks for the disc image: by the system's
+file chooser, or by dropping the file on it. The file must boot `SLUS_200.15`, the North American disc
+(`port/platform/disc_check.c`), or the page says what is wrong with it. The path is kept as `disc` in `settings.json`.
+The page is `port/ui/disc_page.cpp`; a run by script or without a window ends with the same words in its log instead.
 
 ## How it is made
 
@@ -54,7 +61,8 @@ draws: the native renderer (`port/render/ui.cpp`), SDL's renderer over a GS rend
 **The game held.** `port_hold_while_open` (`port/platform/hold.c`) is called at the end of each vblank and returns when
 the menu is closed. No vblank passes meanwhile, so the game, a movie and the attract loop stand still, while the window
 shows as many pictures as its screen does. The game's clock starts anew afterwards: it does not hurry to catch up. The
-sound fades out in a hundredth of a second and in again, and its time stands still between.
+sound fades out in a hundredth of a second and in again, and its time stands still between. A volume that is changed
+meanwhile is heard by a tone of the port's own (`sound_clock_sample`).
 
 **A new setting.** A row in `port/platform/settings_table.c`, then a row in `settings_rows.cpp`. One that nothing uses
 yet is `SETTING_NOT_YET` in the table, and its graphics row hides itself until that changes.
@@ -85,4 +93,4 @@ the whole menu by SDL's events; `window`; and the renderer's `render_menu` and `
 
 - Rows for frame rate, mouse look, stick speeds, the presets and the play actions: with the parts that use them.
 - Save states (F5, F7).
-- Sounds for the menu, and hearing a volume while it is changed.
+- Sounds for the menu.
