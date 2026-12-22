@@ -15,6 +15,11 @@ until flag11.4 = 2 within 1500
 walk 1500 -950 40 -630
 use prop 16
 until flag11.12 = 2 within 1500
+# The platform (prop 8) has gone to its far end. From there over the ledge to the row of platforms in the west: the
+# lever prop 15 sends prop 7 across with the player on it, and there it holds prop 8 before the cabin on its way back
+use prop 15
+until flag11.12 = 1 within 3000
+until flag11.12 = 2 within 3000
 walk 1050 -300 60 -630
 use prop 43
 until flag11.29 = 1

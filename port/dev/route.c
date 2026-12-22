@@ -449,6 +449,7 @@ static ModelInstance *enemy_near(f32 reach) {
 static int fight(void) {
     ModelInstance *enemy = enemy_near(600.0f);
     f32 aim[4], far;
+    int go;
 
     if (enemy == NULL) {
         return 0;
@@ -456,15 +457,24 @@ static int fight(void) {
     memcpy(aim, enemy->pos, sizeof(aim));
     aim[1] -= enemy->height * 0.5f;
     far = hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) - enemy->radius;
-    if (far >= 200.0f) { /* not after it over an edge: it comes, or is left */
-        f32 there = 100.0f / (far + enemy->radius);
+    go = far > 130.0f;
+    for (int i = 1; i <= 3 && far > 130.0f; i++) { /* not after it over an edge: it comes, or is left */
+        f32 there = 50.0f * (f32)i / (far + enemy->radius);
 
         if (edge_near(game_camera.pos[0] + (aim[0] - game_camera.pos[0]) * there, player_render_work.eye_height_offset,
-                      game_camera.pos[2] + (aim[2] - game_camera.pos[2]) * there) != 0) {
-            return 0;
+                      game_camera.pos[2] + (aim[2] - game_camera.pos[2]) * there) == 2) {
+            if (far >= 200.0f && fighting < 2) {
+                return 0;
+            }
+            go = 0;
         }
     }
-    if (steer(aim, far > 130.0f, 1) && (fighting < 2 || !dev_story_cast()) && far < 200.0f) {
+    if (!go && edge_near(game_camera.pos[0], player_render_work.eye_height_offset, game_camera.pos[2]) == 2 &&
+        far > 0.0f) {
+        hold("down", PERIOD); /* (the edge is on its side: back from there) */
+        return 1;
+    }
+    if (steer(aim, go, 1) && (fighting < 2 || !dev_story_cast()) && far < 200.0f) {
         tap("triangle");
         fights++;
     }
@@ -488,6 +498,17 @@ static void next_line(void) {
 }
 
 /* one decision on the way to x, z; 1 when there */
+static long long door_until;
+
+static int door_in_front(void) {
+    ModelInstance *model;
+
+    Player_FindInteractionTarget();
+    model = player_render_work.interaction_target;
+    return model >= stage_prop_model_slots && model < stage_prop_model_slots + stage_control->prop_count &&
+           model->info->interaction_script_id != 0;
+}
+
 static int walk(f32 x, f32 z, f32 near) {
     long long now = (long long)port_vblank_count();
     f32 target[4] = {x, game_camera.pos[1], z, 1.0f};
@@ -502,6 +523,10 @@ static int walk(f32 x, f32 z, f32 near) {
     }
     if (way_at != stuck_way) {
         stuck_way = way_at;
+        stuck_since = now;
+    } else if (now - stuck_since > 40 && now > door_until && door_in_front()) {
+        tap("cross");
+        door_until = now + 400; /* (once, and time for it to open) */
         stuck_since = now;
     } else if (now - stuck_since > 300) {
         port_log("route: stuck at %.0f,%.0f on the way to %.0f,%.0f (step %d of %d; walls there %d, half way %d; "
@@ -548,6 +573,17 @@ static int walk(f32 x, f32 z, f32 near) {
     if (way_at < way_count - 1) {
         target[0] = way[way_at][0];
         target[2] = way[way_at][1];
+    } else {
+        /* The way ends here, at the place nearest to where it was to go. Not on over an edge: what is there may come. */
+        f32 far = hypotf(x - game_camera.pos[0], z - game_camera.pos[2]) + 1.0f;
+
+        for (f32 step = 50.0f; step <= 100.0f; step += 50.0f) {
+            if (edge_near(game_camera.pos[0] + (x - game_camera.pos[0]) * step / far, player_render_work.eye_height_offset,
+                          game_camera.pos[2] + (z - game_camera.pos[2]) * step / far) == 2) {
+                way_count = 0; /* (looked for anew: a boss moves) */
+                return 0;
+            }
+        }
     }
     steer(target, 1, 0);
     return 0;
@@ -570,6 +606,7 @@ int dev_route_tap(const char *button) {
 }
 
 static long long free_since;
+static f32 used_place[5]; /* heights of the player and the thing, its place and turn at the last press */
 static int aimed_line = -1;
 static long long aimed_since;
 
@@ -586,6 +623,11 @@ static int use(const char *kind, int index, int item) {
         /* once more when nothing came of it: the player may have turned on */
         if ((long long)port_vblank_count() > used_since + 40) {
             used_since = (long long)port_vblank_count();
+            used_place[0] = player_render_work.eye_height_offset;
+            used_place[1] = model->pos[1];
+            used_place[2] = model->pos[0];
+            used_place[4] = model->pos[2];
+            used_place[3] = model->rot[0] + model->rot[1] + model->rot[2];
             if (item == 0) {
                 tap("cross");
                 if (kind[0] == 'i') {
@@ -604,7 +646,15 @@ static int use(const char *kind, int index, int item) {
         return uses > 3 || (uses > 0 && line_at + 1 < line_count && strncmp(lines[line_at + 1].words, "press", 5) == 0);
     }
     if (uses > 0) {
-        return 1; /* (asked already, and it or the floor under the player has moved: not after it off the edge) */
+        if (kind[0] == 'i' || fabsf(player_render_work.eye_height_offset - used_place[0]) > 2.0f ||
+            fabsf(model->pos[1] - used_place[1]) > 0.04f ||
+            fabsf(model->pos[0] - used_place[2]) > 0.04f || fabsf(model->pos[2] - used_place[4]) > 0.04f ||
+            fabsf(model->rot[0] + model->rot[1] + model->rot[2] - used_place[3]) > 0.01f) {
+            return 1; /* (it or the floor under the player has moved: not after it off the edge) */
+        }
+        if ((long long)port_vblank_count() < used_since + 40) {
+            return 0;
+        } /* (else the player was pushed off it before the press came: once more) */
     }
     dev_model_middle(model, aim);
     if (kind[0] != 'p') {
