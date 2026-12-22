@@ -37,7 +37,7 @@ void main() {
     float z = camera.depth.x + inst.fog.z + (camera.depth.y + inst.fog.w) * w;
     vec4 clip = vec4(camera.focal.x * eye.x + camera.focal.z * w, camera.focal.y * eye.y + camera.focal.w * w,
                      z / Z_ONE, w);
-    float fog = clamp(inst.fog.x + inst.fog.y / w, 0.0, 255.0);
+    float fog = inst.fogged == FOG_VERTEX ? normal.x : clamp(inst.fog.x + inst.fog.y / w, 0.0, 255.0);
 
     if (inst.shade == SHADE_LIT || inst.shade == SHADE_ENVIRONMENT) {
         Lights lights = scene.lights.at[inst.lights];

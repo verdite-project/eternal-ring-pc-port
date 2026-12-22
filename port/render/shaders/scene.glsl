@@ -28,7 +28,7 @@ struct Instance {
     vec4 point_colour;
     vec4 fog; // F = x + y / W; what is added to z_scale and z_offset
     vec4 fog_colour;
-    vec4 eye;
+    vec4 eye; // w: the tag's colour as r + 256 g + 65536 b when the tags are shown, else 0
     uint camera, first_bone, lights, shade;
     uint blend, holes, fogged;
     float fix;
@@ -72,6 +72,9 @@ const uint FLAG_ONLY_HOLES = 1u;   // the second draw of RENDER_HOLES_KEEP_DEPTH
 const uint FLAG_BLED_LAYER = 2u;   // layer 1: the holes' colour filled from around them
 const uint FLAG_NEAREST = 4u;
 const uint FLAG_CLAMP = 8u;
+const uint FLAG_DECAL = 16u;       // the texture's colour in place of texture times colour
+
+const uint FOG_NONE = 0u, FOG_DISTANCE = 1u, FOG_VERTEX = 2u;
 
 const uint SHADE_LIT = 0u, SHADE_VERTEX = 1u, SHADE_FLAT = 2u, SHADE_ENVIRONMENT = 3u, SHADE_PROJECTED = 4u;
 

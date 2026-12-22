@@ -145,10 +145,21 @@ points (`ui/menu_particle_draw.c`).
 
 "Alpha < 255" is the game's cut-out: **a texel of alpha 255 is a hole**. "Colour only" is NEVER with AFAIL FB_ONLY.
 Stage 23's additive models use a third form, alpha < 255 with FB_ONLY: every texel adds its colour, holes write no Z.
-Destination alpha is never tested (no DATE) or used in a blend. Every texture is TCC 1, modulate. The 3D, `GifPrim_*`
-and the UI's quads are bilinear, `Hud_DrawTexturedSprite` and text **nearest** (TEX1 0); no mipmaps. CLAMP is repeat
+Destination alpha is never tested (no DATE) or used in a blend. The 3D, `GifPrim_*`
+and the UI's quads are bilinear, `Hud_DrawTexturedSprite` and text **nearest** (TEX1 0). CLAMP is repeat
 except for the shadow blob. PABE, FBA, dithering, 16-bit frames and
 scissors smaller than the frame are not used in play. AA1 is set on some 2D sprites.
+
+The model files have more kinds than the usual textured strip (counts over all 55 stages, 179,892 packet strips):
+
+- fans (460), strips without a texture (1,031), one colour a triangle (IIP 0, 676). A file's texture and blend bits are
+  mostly overwritten: `core_w29_a_set_packet_prim_bits` sets TME, FGE and ABE of every strip when a stage loads, by the
+  kind of model and whether the stage has fog. So a strip made without a texture gets one, with a TEX0 of 0: the PS2
+  takes a pixel of its own frame for it.
+- TEX0: 4% leave out the texture's alpha (TCC 0), 245 strips of actors are DECAL (the texture's colour, no light).
+  TEX0 and TEX1 come in either order. A few hundred have a small number where TEX0 should be, left by the modelling tool.
+- TEX1: 3,592 strips are nearest; about a quarter ask for mipmaps, with an L and K that reach the second level only
+  some 1,000 units away.
 
 ## 6. Full-screen and 2D
 
@@ -211,4 +222,4 @@ port should make them stop with a message, so that a wrong conclusion here is no
 - Whether any "over" draw has a source alpha above 1.0 (0x80), which fixed-function blending cannot do.
 - That section 9's functions are never reached.
 - Draws, triangles and textures a frame in the heaviest stages.
-- Whether packets edited in place change every frame or only on events.
+- Which packets edited in place change every frame (`ER_NATIVE_CHECKS=1` counts them by tag).
