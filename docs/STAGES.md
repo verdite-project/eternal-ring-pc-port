@@ -151,33 +151,38 @@ wrote, and where), `names` (the disc's tables of things), `card FAULT` (as `--ca
   ending. Stage 23 sets world flag 1478 (its own flag 6) before it leads there, and with that flag the stage's script
   holds the player, moves the camera itself and ends the game. `--do +60:flag:1478:1` before `stage:21:2` shows it. The
   rest is inferred, not compared with a PS2.
+- The game's own menus, `menu_test.py`, all 28 cases: on Windows, and on Linux with AddressSanitizer,
+  UndefinedBehaviorSanitizer and `--float-check`, clean. 21 of them also with each kind of `--input`. 556 of the pages drawn
+  by both renderers: at most 0.40% of a picture differs. Pages of every kind were looked at, those most used also in wide
+  windows. There is no PS2 to compare with.
 
 Not run: `rings` in the test stages. What the bosses do in their own fights, the ending and the menus' pages are not
-what the tour is for: see The story above and [STORY_PATH.md](STORY_PATH.md).
+what the tour is for: see The story and The menus above and [STORY_PATH.md](STORY_PATH.md).
 
 ## What no run has reached
 
-Counted 2026-12-22 with clang's coverage, no renderer: the plans `walk`, `actors`, `duel` and `things` for all stages,
-`items`, all rings, the first hour, and the steps 1 to 7 of the story. Of the game's 2,762 functions 685 were never entered:
+Counted 2026-12-22 with clang's coverage, no renderer: every case of `menu_test.py` and `save_test.py`, the plans `walk`,
+`actors`, `duel` and `things` for all stages, `items`, all rings in stage 0, the steps 1 to 14 of the story, the end of the
+game and one boss alone. (Step 14 and that boss, stage 11's, did not come to their end: the route finds no way on.) Of the
+game's 2,765 functions 566 were never entered:
 
 - 237 that nothing in the C or in the game's tables refers to: left over in the retail game, as far as this shows.
-- 101 that are empty or belong to the debug menus.
-- **347 that the game can reach, about 10,600 lines. These are untested here.** What they are is read from their names and
+- 100 that are empty or belong to the debug menus.
+- **229 that the game can reach, about 4,700 lines. These are untested here.** What they are is read from their names and
   callers:
 
-| What | Among them |
-|---|---|
-| The rings' and the other menus' pages | ring forge (`RingForge_*`), lists and descriptions of rings, status details, choice of mono or stereo |
-| Shops | `ScriptOp_OpenShop`, `ShopMenu_*` |
-| The card's bad cases | no card, card changed, no space, not formatted, load failed (`McSave_Show*`) |
-| Enemies and bosses, their attacks | the drake with its breath, the orb with its children (`Orb_*`, `OrbChild_*`, `effect_orb_*`), wind zones, `HomeReturn_WalkHome`, some reactions of wyverns, stalkers, guardians and lurkers |
-| Spells that none of the 127 rings casts | `FanBolt*`, `ForwardShockwave_Update`, `WaveSpell_*`, `ClusterSpell_*`, `HeldOrbSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update`. Probably the bosses' |
-| About 65 more particle and effect functions | `Particle_UpdateRingBurst`, `Particle_*Vortex`, `Particle_UpdateGlide` and others, probably of those same spells |
-| Scenes | a person walking to a point, the camera aimed at one, things that spin |
-| The player's death seen by the camera | `Player_StepDeathCamera`. The game over itself was played, without coverage |
+| What | Among them | Why not |
+|---|---|---|
+| The card | `McSave_ShowInsertCard`, `McSave_ShowNoCard` | they are for a PlayStation card or a PocketStation in the slot, which the port never says there is |
+| | `McSave_ShowFormatFailed` | no fault for it can be asked for; a card of the port's is always formatted |
+| Enemies and their attacks | the drake with its breath, wind zones, `Flyer_DiveDrop`, some reactions of wyverns, stalkers and guardians to a blow, the turns of `model_combat_*` | no fight brought them about |
+| Spells | `FanBolt*`, `ForwardShockwave_Update`, `WaveSpell_*`, `ClusterSpell_*`, `BurstSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update` | none of the 127 rings casts them. Probably enemies that did not here |
+| Particles and effects | `Particle_UpdateRingBurst`, `Particle_UpdateFlyFade`, `Particle_UpdateGlide`, `Particle_UpdateArc` and others | probably of those same spells |
+| Scenes | the camera aimed at someone (`ScriptCameraAim_*`), things that spin (`ScriptOp_Spin*`), `ScriptOp_StopAllVms` | no script that ran asks for them |
+| The native renderer's hooks | `NativeModel_*` | they need a renderer |
 
-The list has the native renderer's five hooks too, which need a renderer to run. A function that was entered is not thereby
-tested in all it does.
+Of the menus, the shops, the ring forge, the levels, the ailments and the player's death nothing else is left in this list. A
+function that was entered is not thereby tested in all it does.
 
 ## Found on the way
 

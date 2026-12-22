@@ -23,6 +23,8 @@ void port_window_pixels(int *width, int *height);
 void port_window_present(const PortGsFrame *frame);
 /* Its events alone, as port_window_present does them. */
 void port_window_events(void);
+/* The picture's shape, at least 4:3: the native renderer's word to the window, for where the mouse is in the picture. */
+extern float port_window_picture_shape;
 /* While the window holds the mouse in play: how far it moved, for port_play_mouse_motion. 0 when it does not. */
 int port_window_read_mouse(void);
 /* For a test: a key, a notch of the wheel or a button of a made-up controller, named as a binding is ("key:Escape",

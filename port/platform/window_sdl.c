@@ -9,6 +9,7 @@
 #include "port/fps.h"
 #include "port/host.h"
 #include "port/input.h"
+#include "port/menu_mouse.h"
 #include "port/platform.h"
 #include "port/play_input.h"
 #include "port/window.h"
@@ -282,6 +283,21 @@ static void hold_back(void) {
     held_back = 1;
 }
 
+float port_window_picture_shape = 4.0f / 3.0f;
+
+/* Where a place in the window is in the game's menus: they are in the 4:3 middle of the picture, however wide it is */
+static void point(float x, float y) {
+    int width = 0, height = 0;
+    double high;
+
+    if (!SDL_GetWindowSize(window, &width, &height) || width <= 0 || height <= 0) {
+        return;
+    }
+    high = (double)width / port_window_picture_shape;
+    high = high > height ? height : high;
+    port_menu_mouse_at(((double)x - width / 2.0) / (high * 4.0 / 3.0) + 0.5, ((double)y - height / 2.0) / high + 0.5);
+}
+
 /* An event goes to the slot that waits for a key, else to the menu, else it may press one of the port's own actions */
 static void handle_input(const SDL_Event *event) {
     int action;
@@ -297,6 +313,11 @@ static void handle_input(const SDL_Event *event) {
     }
     if (port_controls_event(event) || (menu != NULL && menu->event(event))) {
         return;
+    }
+    if (event->type == SDL_EVENT_MOUSE_BUTTON_DOWN && !mouse_held &&
+        (event->button.button == SDL_BUTTON_LEFT || event->button.button == SDL_BUTTON_RIGHT)) {
+        point(event->button.x, event->button.y);
+        port_menu_mouse_button(event->button.button == SDL_BUTTON_RIGHT, 1);
     }
     action = port_controls_host_action(event);
     if (action >= 0 && menu != NULL) {
@@ -330,6 +351,8 @@ static void mouse_moved(const SDL_Event *event) {
     cursor_moved_ms = SDL_GetTicks();
     if (mouse_held) {
         port_play_mouse_motion(moment_of(event->motion.timestamp), event->motion.xrel, event->motion.yrel);
+    } else {
+        point(event->motion.x, event->motion.y);
     }
 }
 
@@ -405,6 +428,11 @@ static void handle_events(void) {
         case SDL_EVENT_MOUSE_MOTION:
             mouse_moved(&event);
             break;
+        case SDL_EVENT_MOUSE_BUTTON_UP: /* (wherever it was pressed) */
+            if (event.button.button == SDL_BUTTON_LEFT) {
+                port_menu_mouse_button(0, 0);
+            }
+            break;
         default:
             break;
         }
@@ -427,7 +455,11 @@ static void hold_mouse(void) {
     if (want) {
         (void)SDL_GetRelativeMouseState(NULL, NULL);
     } else {
+        float x, y;
+
         port_play_mouse_released();
+        (void)SDL_GetMouseState(&x, &y);
+        point(x, y);
     }
 }
 

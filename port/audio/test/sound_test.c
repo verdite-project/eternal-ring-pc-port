@@ -544,6 +544,48 @@ static void test_load(void) {
     check(without > 3000, "(the sound was cut where it was loud)", without, 3000);
 }
 
+/* A sound of the menu's while the game's is held: the effect alone, as it sounds in the game, though music was on; the
+   held sound is not changed by it, and the effect sounds on when the hold ends */
+static void test_cue(void) {
+    static int16_t frames[48000 * 2], with[48000 * 2], without[48000 * 2];
+    /* a byte count, then the port, a length and what rig_note_on sends */
+    static const uint8_t list[] = {27, 0, 0, 0, 0xFF, RIG_PORT_EFFECTS, 24, 0xC0, 0, 0xF9, 1, 0, 63, 0, 0xF9, 2, 0, 0, 64,
+                                   0xF9, 0, 0, 127, 0, 0xFD, 0x10, 0, 60, 125, 0x7F, 0};
+    RigLevels l;
+    uint64_t before;
+    int wrong = 0;
+
+    for (int pass = 0; pass < 2; pass++) { /* what the sound does when nobody asked for a cue, and when one did */
+        start(SUSTAIN_FULL, HOLD, RIG_PORT_EFFECTS);
+        rig_note_on(RIG_PORT_BGM, 1, 0, 72, 100, 0, 63); /* (it sounds on and on) */
+        sound_clock_start(1, NULL);
+        sound_clock_pull(frames, 4800);
+        sound_clock_hold(1);
+        check(sound_clock_cue(1, list, sizeof(list)) == 0, "not before the sound has faded", 1, 0);
+        sound_clock_pull(frames, 1024);
+        before = sound_time();
+        if (pass == 1) {
+            check(sound_clock_cue(1, list, sizeof(list)) == 1, "a cue", 0, 1);
+            check(sound_time() == before, "the sound stands still while a cue is made", 0, 0);
+            sound_clock_pull(frames, 9600);
+            rig_measure(frames + 4800, 4800, &l);
+            check(l.peak > 1000, "the cue is heard", l.peak, 1000);
+            sound_set_volume(SOUND_EFFECTS, 0.0f);
+            sound_clock_pull(frames, 9600);
+            rig_measure(frames + 9600, 4800, &l);
+            check(l.peak < 8, "at the player's volume", l.peak, 0);
+            sound_set_volume(SOUND_EFFECTS, 1.0f);
+            sound_clock_pull(frames, 48000); /* (it is over by now) */
+        }
+        sound_clock_hold(0);
+        sound_clock_pull(pass == 1 ? with : without, 48000);
+    }
+    for (int i = 0; i < 48000 * 2; i++) {
+        wrong += with[i] != without[i];
+    }
+    check(wrong == 0, "the held sound goes on as if there had been no cue", wrong, 0);
+}
+
 /* Calls the game should never make: refused, and nothing breaks */
 static void test_refusals(void) {
     start(SUSTAIN_FULL, HOLD, RIG_PORT_EFFECTS);
@@ -566,6 +608,7 @@ int main(void) {
     test_loud();
     test_state();
     test_load();
+    test_cue();
     test_refusals();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

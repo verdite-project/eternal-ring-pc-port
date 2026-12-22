@@ -349,7 +349,7 @@ typedef struct {
     float eye[3], ahead[3]; /* the world's camera: its place and the way it looked */
     float turn[2];          /* of that, the hand's turn added to the frames' own */
     double cpu_seconds;    /* to draw it, without the waits */
-    double gpu_seconds;    /* the GPU's own, for the last picture that it has finished; 0: not known */
+    double gpu_seconds;    /* the GPU's own, for the last picture that it has finished, a screen shader with it; 0: not known */
 } RenderShowing;
 void render_showing(RenderShowing *showing);
 
@@ -362,6 +362,7 @@ typedef struct {
     uint32_t validation_messages;
     uint64_t gpu_memory;
     double gpu_seconds;     /* RenderShowing's */
+    double gpu_shader_seconds; /* of them, the screen shader's or the sharpening's */
     uint32_t gpu_pictures;  /* how many have been timed so far */
 } RenderStats;
 

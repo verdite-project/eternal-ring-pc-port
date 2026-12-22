@@ -11,6 +11,7 @@
 #include "port/controls.h"
 #include "port/host.h"
 #include "port/input.h"
+#include "port/menu_mouse.h"
 #include "port/platform.h"
 #include "port/play_input.h"
 #include "port/settings.h"
@@ -182,6 +183,70 @@ static void mouse(float dx, float dy) {
     event.motion.xrel = dx;
     event.motion.yrel = dy;
     CHECK(SDL_PushEvent(&event));
+}
+
+uint64_t port_vblank_count(void) {
+    return (uint64_t)vblank;
+}
+
+/* ---- The mouse in the game's menus (port/include/port/menu_mouse.h) ---- */
+static void mouse_at(double x, double y, Uint8 pressed) {
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type = pressed ? SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EVENT_MOUSE_MOTION;
+    if (pressed) {
+        event.button.button = pressed;
+        event.button.down = true;
+        event.button.x = (float)x;
+        event.button.y = (float)y;
+    } else {
+        event.motion.x = (float)x;
+        event.motion.y = (float)y;
+    }
+    CHECK(SDL_PushEvent(&event));
+}
+
+static unsigned menu_of_two(int cursor) {
+    vblank++;
+    port_window_events();
+    port_menu_mouse_lines(1, cursor);
+    port_menu_mouse_line(0, 0, 0, 160, 0, 320, 112);
+    port_menu_mouse_line(1, 0, 1, 160, 112, 320, 112);
+    return port_menu_mouse_press();
+}
+
+/* The lines are in the middle half of the picture's 4:3 middle: found there in pictures of any shape */
+static void menus(void) {
+    static const float shapes_of[] = {4.0f / 3.0f, 16.0f / 9.0f, 32.0f / 9.0f};
+    int width = 0, height = 0;
+
+    CHECK(SDL_GetWindowSize(port_window_handle(), &width, &height) && width > 0 && height > 0);
+    for (int i = 0; i < 3; i++) {
+        double high = (double)width / shapes_of[i] < height ? (double)width / shapes_of[i] : height;
+        double quarter = high * 4.0 / 3.0 / 4.0;
+
+        port_window_picture_shape = shapes_of[i];
+        mouse_at(width / 2.0, height / 2.0 - high * 0.7, 0);
+        (void)menu_of_two(0);
+        CHECK(menu_of_two(0) == 0);
+        mouse_at(width / 2.0 - quarter + 3.0, height / 2.0 + high / 2.0 - 3.0, 0);
+        CHECK(menu_of_two(0) == PAD_DOWN);
+        CHECK(menu_of_two(1) == 0);
+        mouse_at(width / 2.0 - quarter - 3.0, height / 2.0 - 3.0, SDL_BUTTON_LEFT); /* (beside it) */
+        CHECK(menu_of_two(1) == 0);
+        mouse_at(width / 2.0 + quarter - 3.0, height / 2.0 - 3.0, SDL_BUTTON_LEFT);
+        CHECK(menu_of_two(1) == PAD_UP);
+        CHECK(menu_of_two(0) == PAD_CROSS);
+        mouse_at(width / 2.0, height / 2.0, SDL_BUTTON_RIGHT);
+        CHECK(menu_of_two(0) == PAD_CIRCLE);
+        CHECK(menu_of_two(0) == 0);
+        CHECK(port_window_test_input("mouse:wheeldown", 1));
+        CHECK(menu_of_two(0) == PAD_DOWN);
+        CHECK(menu_of_two(1) == 0);
+        CHECK((port_input_host_state().buttons & (PAD_L2 | PAD_R2)) == 0); /* (the wheel is the menu's alone) */
+    }
+    port_window_picture_shape = 4.0f / 3.0f;
 }
 
 static int near(double a, double b) {
@@ -572,6 +637,10 @@ int main(void) {
     open_now = 0;
     picture = frame;
     keys_and_mouse();
+    (void)step(0);
+    menus();
+    (void)step(1);
+    (void)step(1);
     focus();
     alt_enter();
     shapes();

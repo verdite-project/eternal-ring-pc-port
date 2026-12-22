@@ -1,11 +1,12 @@
 diff --git a/src/game/save/mc_save_load.c b/src/game/save/mc_save_load.c
-index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e4733b00378 100644
+index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..63d9fb85d862e1db99e40276d542a5ec826337f7 100644
 --- a/src/game/save/mc_save_load.c
 +++ b/src/game/save/mc_save_load.c
-@@ -10,13 +10,14 @@
+@@ -10,13 +10,15 @@
  #include "game/save.h"
  #include "game/ui.h"
  #include "include_asm.h"
++#include "port/menu_mouse.h"
 +#include "port/save_data.h"
  #include "sdk/eekernel.h"
  #include "sdk/libmc.h"
@@ -18,7 +19,7 @@ index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e47
  
  /* retail called the memory helpers without a prototype in scope (implicit int) */
  #define COPY_WORDS CALL_UNPROTOTYPED(s32, Memory_CopyWords, (void *, const void *, s32))
-@@ -213,7 +214,8 @@ s32 func_001C2448(void) {
+@@ -213,7 +215,8 @@ s32 func_001C2448(void) {
                  for (slot = 0; slot < 8; slot++) {
                      mc_save_work.slot_to_dir[slot] = -1;
                      for (i = 0; i < mc_save_work.file_count; i++) {
@@ -28,7 +29,7 @@ index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e47
                              break;
                          }
                      }
-@@ -224,6 +226,16 @@ s32 func_001C2448(void) {
+@@ -224,6 +227,16 @@ s32 func_001C2448(void) {
                      }
                  }
  
@@ -45,7 +46,7 @@ index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e47
                  mc_save_work.info_checked = 1;
                  result = 1;
                  mc_save_work.sub_step = 0;
-@@ -364,6 +376,12 @@ s32 func_001C2448(void) {
+@@ -364,6 +377,12 @@ s32 func_001C2448(void) {
                      buf = stage_asset_buf_a;
                      icon = buf;
                      COPY_WORDS(title, icon->TitleName, 17);
@@ -58,7 +59,54 @@ index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e47
                      CALL_UNPROTOTYPED(s32, Memory_ZeroWords, (void *, s32))(label, 32);
                      sprintf(label, "No%1d LV%02d/%s", mc_save_work.slot_titles[slot][0x1F] - 0x4F,
                              (mc_save_work.slot_titles[slot][0x27] - 0x4F) * 10 +
-@@ -1702,6 +1720,7 @@ void SaveData_PackBuffer(void) {
+@@ -489,6 +508,14 @@ s32 McSave_PickSlot(void) {
+     return result;
+ }
+ 
++/* PC: the mouse on yes and no */
++static void McSave_MouseAnswers(s32 x, s32 y, s32 height) {
++    port_menu_mouse_lines(90, mc_save_work.choice);
++    port_menu_mouse_line(0, 0, 0, x, y, 152, height);
++    port_menu_mouse_line(1, 0, 1, x, y + height, 152, height);
++    MENU_MOUSE_PRESS();
++}
++
+ s32 McSave_ConfirmSlot(void) {
+     s32 result = 3;
+     s32 alpha;
+@@ -528,6 +555,7 @@ s32 McSave_ConfirmSlot(void) {
+             item_act_h_draw_text_fmt_a(276, 160, " No ");
+         }
+ 
++        McSave_MouseAnswers(248, 144, 16); /* PC */
+         if ((pad_buttons_held & 0x10) != 0 && (pad_buttons_pressed & 0x10) != 0) {
+             mc_save_work.choice = mc_save_work.choice == 0;
+         }
+@@ -572,6 +600,7 @@ s32 McSave_ConfirmSlot(void) {
+             item_act_h_draw_text_fmt_a(276, 160, " No ");
+         }
+ 
++        McSave_MouseAnswers(248, 144, 16); /* PC */
+         if ((pad_buttons_held & 0x10) != 0 && (pad_buttons_pressed & 0x10) != 0) {
+             mc_save_work.choice = mc_save_work.choice == 0;
+         }
+@@ -1393,6 +1422,7 @@ s32 McSave_AskFormat(void) {
+     }
+ 
+     result = 100;
++    McSave_MouseAnswers(240, 134, 14); /* PC */
+     if ((pad_buttons_held & 0x10) != 0 && (pad_buttons_pressed & 0x10) != 0) {
+         mc_save_work.choice = mc_save_work.choice == 0;
+     }
+@@ -1447,6 +1477,7 @@ s32 McSave_AskCheckAgain(void) {
+         item_act_h_draw_text_fmt_a(272, 148, " No ");
+     }
+ 
++    McSave_MouseAnswers(240, 134, 14); /* PC */
+     if ((pad_buttons_held & 0x10) != 0 && (pad_buttons_pressed & 0x10) != 0) {
+         mc_save_work.choice = mc_save_work.choice == 0;
+     }
+@@ -1702,6 +1733,7 @@ void SaveData_PackBuffer(void) {
      COPY_WORDS(pack->ring_counts, ring_owned_counts, 0x20);
      COPY_WORDS(pack->magic_levels, magic_level_table, 0x10);
      pack->valid = 1;
@@ -66,7 +114,7 @@ index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e47
      FlushCache(0);
  }
  
-@@ -1709,7 +1728,7 @@ s32 SaveData_UnpackBuffer(void) {
+@@ -1709,7 +1741,7 @@ s32 SaveData_UnpackBuffer(void) {
      void *buf = stage_asset_buf_a;
      SavePackBuffer *pack = buf;
  

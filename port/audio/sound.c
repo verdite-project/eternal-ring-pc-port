@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "csl.h"
@@ -216,6 +217,83 @@ void sound_state(SoundStateFn bytes, void *user) {
     SOUND_STATE(tick_due);
     SOUND_STATE(was_running);
     SOUND_STATE(ticks);
+}
+
+/* ---- An effect by itself ----------------------------------------------------------------------------------------- */
+typedef struct {
+    uint8_t *bytes;
+    size_t at, size;
+    int back;
+} Kept;
+
+static void keep(void *user, void *data, size_t size) {
+    Kept *k = user;
+
+    if (k->back) {
+        memcpy(data, k->bytes + k->at, size);
+    } else if (k->bytes != NULL) {
+        memcpy(k->bytes + k->at, data, size);
+    } else {
+        k->size += size;
+    }
+    k->at += size;
+}
+
+/* All of it, the driver's memory with it: the first call sizes, the second fills, those after put back */
+static void everything(Kept *k) {
+    k->at = 0;
+    sound_state(keep, k);
+    keep(k, gain_target, sizeof(gain_target));
+    keep(k, gain_now, sizeof(gain_now));
+    keep(k, host->iop_ram, SOUND_IOP_RAM_SIZE);
+}
+
+/* The effects at full volume, everything else silent */
+static void effects_only(void) {
+    for (int i = 0; i < SOUND_VOLUMES; i++) {
+        gain_target[i] = gain_now[i] = i == SOUND_MASTER || i == SOUND_EFFECTS ? GAIN_ONE : 0;
+    }
+    gains_assign();
+}
+
+int sound_effect_alone(const void *list, int size, int16_t *out, int frames, SoundRest *rest) {
+    Kept k = {0};
+    int32_t reply;
+
+    if (size <= 0 || size > SE_STREAM_SIZE) {
+        return 0;
+    }
+    everything(&k);
+    k.bytes = malloc(k.size);
+    if (k.bytes == NULL) {
+        return 0;
+    }
+    everything(&k);
+    k.back = 1;
+    if (rest->frames == NULL || rest->count != frames) {
+        free(rest->frames);
+        rest->count = frames;
+        rest->frames = malloc((size_t)frames * 2 * sizeof(*out));
+        if (rest->frames == NULL) {
+            free(k.bytes);
+            return 0;
+        }
+        effects_only();
+        sound_render(rest->frames, frames);
+        everything(&k);
+    }
+    effects_only();
+    memcpy(sound_iop_ptr(SE_STREAM_ADDR), list, (size_t)size);
+    sound_call(0x1080, NULL, 0, &reply, sizeof(reply));
+    sound_render(out, frames);
+    everything(&k);
+    free(k.bytes);
+    for (int i = 0; i < frames * 2; i++) {
+        int alone = out[i] - rest->frames[i];
+
+        out[i] = (int16_t)(alone > 32767 ? 32767 : alone < -32768 ? -32768 : alone);
+    }
+    return 1;
 }
 
 /* ---- SDRDRV.IRX ---------------------------------------------------------------------------------------------------

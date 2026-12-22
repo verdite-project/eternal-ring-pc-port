@@ -21,7 +21,8 @@ the game, `patches/game/player.patch` and `core.patch` take it into the game.
 | use the chosen item | R | back |
 | the game's menu | Escape, Tab | start |
 
-The rest is in `controls_sdl.c`. The presets `original_a` to `original_d` are the game's own four layouts. The game's
+F1 is the port's menu, F2 and F4 quick save and load, F3 the frame rate counter, F5 and F7 save and load a state, F11
+fullscreen; all can be bound to others. The rest is in `controls_sdl.c`. The presets `original_a` to `original_d` are the game's own four layouts. The game's
 Controller Configuration screen therefore changes nothing; it is still there.
 
 - **Walking** goes by how far the stick is pushed, as the PS2 game's went by how hard a button was pressed. It starts and
@@ -41,6 +42,19 @@ A message that does not stop play is read on with either table's button, so Ente
 
 A button held as a menu opens or closes does nothing on the other side until it is let go (walking may go on), so Escape, which opens the
 game's menu and also leaves it, does one of the two. A press shorter than a frame of the game still counts.
+
+## The mouse in the game's menus
+
+As in Holyland the cursor goes to the line that is pointed at. The left button chooses it, the right one goes back, the
+wheel goes up and down. The button pictures at the foot of a page can be clicked: the forge's Reset and Combine need no
+key. A volume bar follows the mouse while the left button is held; on a number (the gems of a shop, the gauges'
+visibility) the wheel makes it more or less, and so does a click right or left of its middle. In messages, and to pass a
+film over, the left button is the pad's cross and the right one its circle.
+
+`port/platform/menu_mouse.c` turns this into the presses that would do the same, one a frame, so the menus work as they
+do by the pad, sounds and all. Each menu says where its lines are (`patches/game/ui.patch`, `save.patch`, `core.patch`).
+A run by script has no mouse; `--console` has `point`, `click`, `release` and `wheel`, and `tools/menu_test.py` goes
+through the menus with them (the cases `mouse-*`).
 
 ## Runs without a player
 
