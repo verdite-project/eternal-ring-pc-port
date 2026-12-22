@@ -20,7 +20,8 @@ void main() {
     vec3 normal = vec3(vertices.at[v + 3], vertices.at[v + 4], vertices.at[v + 5]);
     vec3 uv = vec3(vertices.at[v + 6], vertices.at[v + 7], vertices.at[v + 8]);
     vec4 colour = vec4(vertices.at[v + 9], vertices.at[v + 10], vertices.at[v + 11], vertices.at[v + 12]);
-    mat4 bone = scene.bones.at[inst.first_bone + floatBitsToUint(vertices.at[v + 13])];
+    uint which = floatBitsToUint(vertices.at[v + 13]);
+    mat4 bone = scene.bones.at[inst.first_bone + (which & 0xFFFFu)];
 
     v_uv = uv;
     v_dropped = 0.0;
@@ -41,7 +42,8 @@ void main() {
 
     if (inst.shade == SHADE_LIT || inst.shade == SHADE_ENVIRONMENT) {
         Lights lights = scene.lights.at[inst.lights];
-        vec3 bright = max(mat3(lights.direction) * (mat3(bone) * normal), vec3(0.0));
+        mat3 turn = mat3(scene.bones.at[inst.first_bone + (which >> 16)]);
+        vec3 bright = max(mat3(lights.direction) * (turn * normal), vec3(0.0));
         vec3 lit = (mat3(lights.colour) * bright + lights.colour[3].xyz) * colour.rgb;
         if (inst.point.w > 0.0) {
             float d = distance(world, inst.point.xyz);

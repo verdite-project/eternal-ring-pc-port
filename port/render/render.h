@@ -96,7 +96,8 @@ typedef struct {
     float normal[3];
     float uv[3];     /* s, t, q */
     float colour[4]; /* 0 to 255, 128 as 1.0 for alpha */
-    uint32_t bone;
+    uint16_t bone;        /* what moves the position */
+    uint16_t normal_bone; /* what turns the normal: at a joint they can be two */
 } RenderVertex;
 
 typedef struct {

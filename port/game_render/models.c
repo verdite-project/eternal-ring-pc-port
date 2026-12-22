@@ -421,7 +421,7 @@ static Kept *packet_mesh(const NativeModel *m, const uint8_t *slots, const uint8
                 memcpy(v->normal, p + 0x10, 12);
                 memcpy(v->uv, p + 0x20, 12);
                 memcpy(v->colour, p + 0x30, 16);
-                v->bone = i;
+                v->bone = v->normal_bone = (uint16_t)i;
             }
             p += PACKET_STRIP_END;
         }
@@ -520,7 +520,8 @@ static Kept *strips_mesh(const NativeModel *m, const NativePart *parts, uint32_t
                 memcpy(v->uv, p + STRIP_VERTEX_ST, 8);
                 v->uv[2] = 1.0f;
                 v->colour[0] = v->colour[1] = v->colour[2] = v->colour[3] = 128.0f;
-                v->bone = i * each + (place < part->link_verts ? 1 : 0);
+                v->bone = (uint16_t)(i * each + (place < part->link_verts ? 1 : 0));
+                v->normal_bone = (uint16_t)(i * each + (normal < part->link_norms ? 1 : 0));
             }
         }
     }
