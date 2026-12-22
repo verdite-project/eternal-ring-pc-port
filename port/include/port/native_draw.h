@@ -155,6 +155,10 @@ void native_scene_bars(int top, int bottom);
 void native_in_world(int on);
 /* Where the 2D from here on belongs when the picture is wider than 4:3: -1 its left edge, 0 the middle, 1 the right. */
 void native_anchor(int side);
+/* How much of the 2D from here on is seen, 0 to 1: of what is blended by its alpha, as all of the HUD is. */
+void native_fade(float share);
+/* The 2D from here on is drawn over the picture's whole width: a menu's dimming of all that is behind it. */
+void native_whole_width(int on);
 
 /* ---- For the developers ---- */
 

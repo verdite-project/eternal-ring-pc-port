@@ -1,6 +1,8 @@
 // The player menu over the picture (ui.h)
 #include "ui.h"
 
+#include "flat_pipeline.h"
+
 #include "ui_frag.h"
 #include "ui_vert.h"
 
@@ -62,70 +64,8 @@ VkPipeline UiDrawer::pipeline(VkFormat format) {
     auto found = pipelines_.find(format);
     if (found != pipelines_.end())
         return found->second;
-    VkPipelineShaderStageCreateInfo stages[2]{};
-    const uint32_t *code[2] = {ui_vert, ui_frag};
-    const size_t bytes[2] = {sizeof ui_vert, sizeof ui_frag};
-    for (int i = 0; i < 2; i++) {
-        VkShaderModuleCreateInfo module{};
-        module.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
-        module.codeSize = bytes[i];
-        module.pCode = code[i];
-        stages[i].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
-        stages[i].pName = "main";
-        stages[i].stage = i ? VK_SHADER_STAGE_FRAGMENT_BIT : VK_SHADER_STAGE_VERTEX_BIT;
-        gpu_->ok(vkCreateShaderModule(gpu_->device, &module, nullptr, &stages[i].module), "vkCreateShaderModule");
-    }
-    VkPipelineVertexInputStateCreateInfo vertex{};
-    vertex.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    VkPipelineInputAssemblyStateCreateInfo assembly{};
-    assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    assembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    VkPipelineViewportStateCreateInfo viewport{};
-    viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewport.viewportCount = viewport.scissorCount = 1;
-    VkPipelineRasterizationStateCreateInfo raster{};
-    raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    raster.lineWidth = 1;
-    VkPipelineMultisampleStateCreateInfo multi{};
-    multi.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multi.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-    VkPipelineColorBlendAttachmentState at{};
-    at.blendEnable = VK_TRUE; // (premultiplied)
-    at.srcColorBlendFactor = at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
-    at.dstColorBlendFactor = at.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    at.colorBlendOp = at.alphaBlendOp = VK_BLEND_OP_ADD;
-    at.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
-    VkPipelineColorBlendStateCreateInfo blending{};
-    blending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blending.attachmentCount = 1;
-    blending.pAttachments = &at;
-    VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    VkPipelineDynamicStateCreateInfo dynamic{};
-    dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 2;
-    dynamic.pDynamicStates = states;
-    VkPipelineRenderingCreateInfo rendering{};
-    rendering.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-    rendering.colorAttachmentCount = 1;
-    rendering.pColorAttachmentFormats = &format;
-    VkGraphicsPipelineCreateInfo info{};
-    info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
-    info.pNext = &rendering;
-    info.stageCount = 2;
-    info.pStages = stages;
-    info.pVertexInputState = &vertex;
-    info.pInputAssemblyState = &assembly;
-    info.pViewportState = &viewport;
-    info.pRasterizationState = &raster;
-    info.pMultisampleState = &multi;
-    info.pColorBlendState = &blending;
-    info.pDynamicState = &dynamic;
-    info.layout = layout_;
-    VkPipeline p = VK_NULL_HANDLE;
-    gpu_->ok(vkCreateGraphicsPipelines(gpu_->device, VK_NULL_HANDLE, 1, &info, nullptr, &p), "the menu's pipeline");
-    for (auto &s : stages)
-        vkDestroyShaderModule(gpu_->device, s.module, nullptr);
-    return pipelines_[format] = p;
+    return pipelines_[format] = make_flat_pipeline(*gpu_, layout_, {ui_vert, sizeof ui_vert}, {ui_frag, sizeof ui_frag},
+                                                   format, true, "the menu's pipeline");
 }
 
 void UiDrawer::set(const ui::Frame *frame) {
@@ -179,6 +119,8 @@ void UiDrawer::upload(VkCommandBuffer cmd) {
             continue;
         }
         Span bytes = gpu_->span(u.rgba.size());
+        if (!bytes.buffer) // (lost: nothing of this is submitted, and all begins anew)
+            return;
         memcpy(bytes.data, u.rgba.data(), u.rgba.size());
         gpu_->barrier(t.image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                       VK_PIPELINE_STAGE_2_NONE, 0, COPY, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -217,6 +159,8 @@ void UiDrawer::draw(VkCommandBuffer cmd, VkImage image, VkFormat format, uint32_
     Span vertices = gpu_->span(frame_.vertices.size() * sizeof(ui::Vertex));
     memcpy(vertices.data, frame_.vertices.data(), frame_.vertices.size() * sizeof(ui::Vertex));
     Span indices = gpu_->span(frame_.indices.size() * 4);
+    if (!vertices.buffer || !indices.buffer)
+        return;
     auto *index = reinterpret_cast<uint32_t *>(indices.data);
     for (const ui::Draw &d : frame_.draws)
         for (uint32_t i = 0; i < d.index_count; i++)

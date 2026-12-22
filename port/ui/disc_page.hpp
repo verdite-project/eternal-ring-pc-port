@@ -2,13 +2,9 @@
 // and see it.
 #pragma once
 
-#include <memory>
 #include <string>
 
-#include "ui_frame.h"
-
-union SDL_Event;
-struct SDL_Window;
+#include "page.hpp"
 
 namespace ui {
 
@@ -16,20 +12,17 @@ class DiscPage {
   public:
     enum class Wants { nothing, chooser, quit }; // what a press asked for
     explicit DiscPage(const std::string &problem);
-    ~DiscPage();
-    DiscPage(const DiscPage &) = delete;
-    DiscPage &operator=(const DiscPage &) = delete;
 
-    bool ready() const; // its files loaded
+    bool ready() const { return page_.ready(); } // its files loaded
     Wants event(const SDL_Event &event);
     // The file chosen or dropped: true when it is the disc; else the page says why not
     bool take(const std::string &path);
     void say(const std::string &problem);
-    const Frame *frame(int width, int height);
+    const Frame *frame(int width, int height) { return page_.frame(width, height); }
+    Page &page() { return page_; }
 
   private:
-    struct State;
-    std::unique_ptr<State> state_;
+    Page page_;
 };
 
 } // namespace ui

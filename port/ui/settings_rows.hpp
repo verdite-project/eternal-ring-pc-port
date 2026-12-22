@@ -119,6 +119,7 @@ class SettingsRows final : public RowSource {
     std::string slot_text(int tab, int row, int slot) const override;
     bool slot_listening(int tab, int row, int slot) const override;
     std::string slot_rml(int tab, int row, int slot) const override;
+    std::string row_classes(int tab, int row) const override; // "changed": a binding that is not its default
     // whose pictures the controller's slots show (pad_glyphs.hpp)
     void set_pad_family(PadFamily family) { pad_family_ = family; }
 

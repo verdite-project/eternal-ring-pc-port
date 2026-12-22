@@ -20,6 +20,8 @@
 #include "ui_ties.hpp"
 
 extern "C" {
+#include "port/fps.h"
+#include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
 #include "port/settings.h"
@@ -44,6 +46,7 @@ class Ui {
 
   private:
     bool notice_shows();
+    bool fps_shows(bool hint, int width, int height);
 
     ui::SystemTies system_;
     ui::AssetFiles files_;
@@ -55,6 +58,10 @@ class Ui {
     Rml::ElementDocument *notice_ = nullptr;
     std::string notice_text_;
     bool notice_shown_ = false;
+    Rml::ElementDocument *fps_ = nullptr;
+    std::string fps_text_;
+    bool fps_shown_ = false;
+    int fps_in_ = 0;
 
     ui::SdlDrawer sdl_drawer_;
     ui::PixelDrawer pixel_drawer_;
@@ -79,6 +86,7 @@ Ui::Ui(bool hint) {
     if (notice_ == nullptr) {
         port_log("ui: the notices are only logged");
     }
+    fps_ = context_->LoadDocument("fps.rml");
     ready_ = true;
 }
 
@@ -114,12 +122,46 @@ bool Ui::notice_shows() {
     return notice_shown_;
 }
 
+bool Ui::fps_shows(bool hint, int width, int height) {
+    const bool show = fps_ != nullptr && port_setting(SETTING_SHOW_FPS) != 0;
+    if (show) {
+        std::string text = std::to_string(port_fps(port_wall_seconds()));
+        if (text != fps_text_) {
+            if (Rml::Element *element = fps_->GetElementById("fps")) {
+                element->SetInnerRML(text);
+            }
+            fps_text_ = std::move(text);
+        }
+        fps_->SetClass("under-hint", hint);
+        const int in = port_native_hud_side(width, height); // (with the HUD)
+        if (in != fps_in_) {
+            if (Rml::Element *element = fps_->GetElementById("fps")) {
+                element->SetProperty("margin-right", std::to_string(in) + "px");
+            }
+            fps_in_ = in;
+        }
+    }
+    if (show != fps_shown_) {
+        fps_shown_ = show;
+        if (show) {
+            fps_->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+        } else {
+            fps_->Hide();
+        }
+    }
+    if (show) {
+        fps_->PullToFront(); // (over the menu: its row turns it on)
+    }
+    return show;
+}
+
 const ui::Frame *Ui::frame(int width, int height) {
     if (!ready_ || width <= 0 || height <= 0) {
         return nullptr;
     }
     const bool notice = notice_shows(), hint = menu_.update_hint();
-    if (!notice && !hint && !menu_.shown()) {
+    const bool fps = fps_shows(hint, width, height);
+    if (!notice && !hint && !fps && !menu_.shown()) {
         return nullptr;
     }
     const float dp = ui::dp_for(width, height);
@@ -154,7 +196,8 @@ bool wanted, with_hint;
 // Nothing is loaded for a picture that has nothing on it
 bool may_show() {
     double age = 0;
-    return the_ui != nullptr || with_hint || port_notice_now(port_wall_seconds(), &age) != nullptr;
+    return the_ui != nullptr || with_hint || port_setting(SETTING_SHOW_FPS) != 0 ||
+           port_notice_now(port_wall_seconds(), &age) != nullptr;
 }
 
 // Loaded when first needed

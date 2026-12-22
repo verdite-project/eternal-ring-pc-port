@@ -152,3 +152,17 @@ double refresh_clock_next_of_s(const RefreshClock *clock, double at_s, int every
 
     return clock->origin_s + clock->phase_s + ceil(t / step - 1e-9) * step;
 }
+
+int refresh_clock_every(double screen_hz, double limit_hz) {
+    double times = limit_hz > 0.0 ? screen_hz / limit_hz : 0.0;
+    int whole = times < 1000.0 ? (int)(times + 0.5) : 0;
+
+    /* (a 59.94 Hz screen shows 30 as 29.97) */
+    return whole >= 2 && fabs(times - whole) < 0.01 * whole ? whole : 0;
+}
+
+double adaptive_sync_most(double screen_hz) {
+    const int hz = (int)(screen_hz + 0.5);
+
+    return hz > 1 ? hz - (hz * hz + 3599) / 3600 : 1;
+}

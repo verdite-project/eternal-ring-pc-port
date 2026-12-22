@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "port/controls.h"
+#include "port/fps.h"
 #include "port/host.h"
 #include "port/input.h"
 #include "port/platform.h"
@@ -195,11 +196,55 @@ void port_window_set_fullscreen(int on) {
     }
 }
 
-/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
-static void show_box(const char *title, const char *text) {
+void port_window_size(int *width, int *height) {
+    *width = window != NULL ? size_now.width : 0;
+    *height = window != NULL ? size_now.height : 0;
+}
+
+void port_window_resize(int width, int height) {
+    SDL_Rect room = {0, 0, 0, 0};
+    int top = 0, left = 0, bottom = 0, right = 0;
+    PortWindowSize size;
+
+    if (window == NULL || size_count > 0 || port_window_fullscreen()) {
+        return;
+    }
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &room)) {
+        port_log("window: the screen's size: %s", SDL_GetError());
+    }
+    (void)SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right); /* (not every system says) */
+    size = port_window_fitting_size(room.w > 0 ? room.w - left - right : 0, room.h > 0 ? room.h - top - bottom : 0, width,
+                                    height);
+    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0) {
+        (void)SDL_RestoreWindow(window);
+    }
+    if (!SDL_SetWindowSize(window, size.width, size.height)) {
+        port_log("window: %s", SDL_GetError());
+        return;
+    }
+    (void)SDL_SetWindowPosition(window, room.x + left + (room.w - left - right - size.width) / 2,
+                                room.y + top + (room.h - top - bottom - size.height) / 2); /* (Wayland's place is its own) */
+    size_now = size; /* (the menu shows it at once; the event that follows says what it became) */
+}
+
+void port_window_quit(void) {
+    SDL_Event quit = {0};
+
+    quit.type = SDL_EVENT_QUIT;
+    if (window != NULL && !SDL_PushEvent(&quit)) {
+        port_log("window: %s", SDL_GetError());
+    }
+}
+
+int port_window_unseen(void) {
     const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
 
-    if (size_count > 0 || (driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0))) {
+    return driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0);
+}
+
+/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
+static void show_box(const char *title, const char *text) {
+    if (size_count > 0 || port_window_unseen()) {
         return;
     }
     if (window != NULL) {
@@ -457,6 +502,7 @@ void port_window_present(const PortGsFrame *frame) {
     }
     if (frame->width != 0 && frame->height != 0) {
         upload(frame);
+        port_fps_picture();
     }
     rect = picture_rect();
     if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer) ||
@@ -468,6 +514,66 @@ void port_window_present(const PortGsFrame *frame) {
     }
     if (!SDL_RenderPresent(renderer)) {
         port_log("window: %s", SDL_GetError());
+    }
+}
+
+/* ---- A test's devices --------------------------------------------------------------------------- */
+static SDL_Joystick *made_up_pad(void) {
+    static SDL_Joystick *made_up;
+    SDL_VirtualJoystickDesc desc;
+
+    if (made_up == NULL) {
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.name = "made up";
+        made_up = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&desc));
+        if (made_up != NULL) { /* (its triggers rest at the low end) */
+            SDL_SetJoystickVirtualAxis(made_up, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_MIN_SINT16);
+            SDL_SetJoystickVirtualAxis(made_up, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_MIN_SINT16);
+        }
+    }
+    return made_up;
+}
+
+int port_window_test_input(const char *text, int down) {
+    const char *driver = window != NULL ? SDL_GetCurrentVideoDriver() : NULL;
+    SDL_Event event;
+    int binding, code;
+
+    if (driver == NULL || strcmp(driver, "dummy") != 0 || !port_controls_binding_parse(text, &binding)) {
+        return 0;
+    }
+    code = BINDING_CODE(binding);
+    SDL_zero(event);
+    switch (BINDING_KIND(binding)) {
+    case BINDING_KEY:
+        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.scancode = (SDL_Scancode)code;
+        event.key.key = SDL_GetKeyFromScancode((SDL_Scancode)code, SDL_KMOD_NONE, false);
+        event.key.down = down != 0;
+        /* (an event put in the queue does not change what SDL says is held: the array it hands out is the real one) */
+        ((bool *)SDL_GetKeyboardState(NULL))[code] = down != 0;
+        return SDL_PushEvent(&event);
+    case BINDING_MOUSE:
+        if (code != MOUSE_WHEEL_UP && code != MOUSE_WHEEL_DOWN) {
+            return 0; /* (what SDL says of the mouse's buttons cannot be changed from here) */
+        }
+        event.type = SDL_EVENT_MOUSE_WHEEL;
+        event.wheel.y = code == MOUSE_WHEEL_UP ? 1.0f : -1.0f;
+        return !down || SDL_PushEvent(&event);
+    case BINDING_PAD:
+        return made_up_pad() != NULL && SDL_SetJoystickVirtualButton(made_up_pad(), code, down != 0);
+    case BINDING_TRIGGER:
+        return made_up_pad() != NULL &&
+               SDL_SetJoystickVirtualAxis(made_up_pad(), code, down ? SDL_MAX_SINT16 : SDL_MIN_SINT16);
+    case BINDING_STICK: /* STICK_HALF_*: the stick, then up down left right */
+        return made_up_pad() != NULL &&
+               SDL_SetJoystickVirtualAxis(made_up_pad(), code / 4 * 2 + (code % 4 < 2 ? 1 : 0),
+                                          !down ? 0 : code % 2 == 0 ? SDL_MIN_SINT16 : SDL_MAX_SINT16);
+    default:
+        return 0;
     }
 }
 

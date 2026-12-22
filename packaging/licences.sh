@@ -26,6 +26,12 @@ sed -n '/^This software is available as a choice/,/^\*\/$/p' "$chdr/include/dr_l
 [ -s "$dest/dr_flac.txt" ]
 cp "$root/port/render/third_party/volk/LICENSE.md" "$dest/volk.txt"
 cp "$root/port/render/third_party/vulkan-headers/MIT.txt" "$dest/Vulkan-Headers.txt"
+# the screen shaders (port/render/shaders)
+{ printf 'CRT and Curved CRT are after Timothy Lottes, whose shader is in the public domain; the sharp scaling of Scanlines is\n'
+  printf 'after Themaister and rsn8887, in the public domain as well. All came by way of Verdite1 and Holyland.\n\nHyllian CRT:\n\n'
+  sed -n '/^\/\/ Copyright (C).*Hyllian/,/^\/\/ THE SOFTWARE\.$/s/^\/\/ \{0,1\}//p' "$root/port/render/shaders/hyllian.glsl"
+} > "$dest/Screen shaders.txt"
+grep -q 'Permission is hereby granted' "$dest/Screen shaders.txt"
 # the player menu's: RmlUi (and the containers in it), FreeType (its licence asks for the first line), the letters, the
 # controllers' buttons
 cat "$root/third_party/rmlui/LICENSE.txt" "$root/third_party/rmlui/Include/RmlUi/Core/Containers/LICENSE.txt" > "$dest/RmlUi.txt"

@@ -37,6 +37,8 @@ Controller Configuration screen therefore changes nothing; it is still there.
 - **Rumble**: the game shakes the pad when the player is hit and where a script asks. `rumble` turns it off, and so does
   the game's own option.
 
+A message that does not stop play is read on with either table's button, so Enter does it as in the others.
+
 A button held as a menu opens or closes does nothing on the other side until it is let go (walking may go on), so Escape, which opens the
 game's menu and also leaves it, does one of the two. A press shorter than a frame of the game still counts.
 

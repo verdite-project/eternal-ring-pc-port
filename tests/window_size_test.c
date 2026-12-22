@@ -57,6 +57,12 @@ int main(void) {
     CHECK(is(port_window_first_size(2560, 1400, 2.0f, wide), 1920, 1000, 1));
     CHECK(is(port_window_first_size(1366, 728, 1.0f, wide), 1366, 728, 1));
 
+    /* asked for in the menu: as it is, or the largest of that shape there is room for */
+    CHECK(is(port_window_fitting_size(1920, 1040, 1280, 720), 1280, 720, 0));
+    CHECK(is(port_window_fitting_size(1920, 1040, 3840, 2160), 1849, 1040, 0));
+    CHECK(is(port_window_fitting_size(1000, 2000, 2560, 1440), 1000, 563, 0));
+    CHECK(is(port_window_fitting_size(0, 0, 2560, 1440), 2560, 1440, 0));
+
     /* the file */
     CHECK(is(port_window_kept_size(), 0, 0, 0));
     port_window_keep_size(wide);

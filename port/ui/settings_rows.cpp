@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -16,12 +17,14 @@
 
 extern "C" {
 #include "port/controls.h"
+#include "port/hud.h"
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
+#include "port/screen_look.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/ui.h"
@@ -67,7 +70,7 @@ constexpr Choice renderers[] = {{"Modern (Vulkan)", PORT_RENDERER_NATIVE, has_na
 // This run may draw with another than the one chosen: just changed, named on the command line, or it did not start
 bool renderer_waits() { return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER); }
 // It did not work on this graphics card (port/game_render/native.c); chosen again, the next start tries it again
-bool native_failed() { return port_setting_text(SETTING_NATIVE_FAILED)[0] != 0; }
+bool native_failed() { return !port_native_on && port_setting_text(SETTING_NATIVE_FAILED)[0] != 0; }
 void set_renderer(int value) {
     if (value == PORT_RENDERER_NATIVE) {
         port_setting_reset(SETTING_NATIVE_FAILED);
@@ -131,6 +134,7 @@ int get_gpu() {
     return 0;
 }
 void set_gpu(int choice) {
+    port_setting_reset(SETTING_NATIVE_FAILED); // (asked for: it is tried again)
     if (choice == 0) {
         port_setting_reset(SETTING_GPU);
     } else if (choice <= gpu_count()) {
@@ -191,9 +195,9 @@ constexpr Choice distances[] = {{"1x (the game's)", 1}, {"2x", 2}};
 constexpr Choice samples[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}};
 constexpr Choice taps[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}};
 
-constexpr Choice frame_rates[] = {{"60 (the game's)", PORT_FRAME_RATE_GAME}, {"90", 90},   {"120", 120}, {"144", 144},
-                                  {"165", 165},                             {"180", 180}, {"240", 240}, {"360", 360},
-                                  {"The screen's", PORT_FRAME_RATE_SCREEN}};
+constexpr Choice frame_rates[] = {{"30", 30},   {"40", 40},   {"45", 45},   {"60 (the game's)", PORT_FRAME_RATE_GAME},
+                                  {"90", 90},   {"120", 120}, {"144", 144}, {"165", 165},
+                                  {"180", 180}, {"240", 240}, {"360", 360}, {"The screen's", PORT_FRAME_RATE_SCREEN}};
 void describe_frame_rate(int rate, char *out, size_t size) {
     if (rate == PORT_FRAME_RATE_SCREEN) {
         std::snprintf(out, size, "The screen's (%d)", int(std::lround(port_window_refresh_rate())));
@@ -201,6 +205,182 @@ void describe_frame_rate(int rate, char *out, size_t size) {
         std::snprintf(out, size, "%d", rate);
     }
 }
+
+// The window's sizes: Holyland's list. The heights alone are as wide as the picture's shape; the rest are screens' own.
+struct WindowSize {
+    int width, height;
+};
+constexpr WindowSize window_sizes[] = {{0, 448},     {0, 720},     {0, 896},     {0, 900},     {0, 1080},    {0, 1440},
+                                       {0, 2160},    {2560, 1440}, {2560, 1600}, {3440, 1440}, {3840, 2160}, {3840, 2400}};
+constexpr Choice window_size_choices[] = {
+    {"448p", 0},        {"720p", 1},        {"896p", 2},        {"900p", 3},         {"1080p", 4},        {"1440p", 5},
+    {"2160p", 6},       {"2560 x 1440", 7}, {"2560 x 1600", 8}, {"3440 x 1440", 9},  {"3840 x 2160", 10}, {"3840 x 2400", 11}};
+static_assert(std::size(window_sizes) == std::size(window_size_choices));
+WindowSize window_size(int index) {
+    WindowSize size = window_sizes[index];
+    if (size.width == 0) {
+        int across = 4, down = 3;
+        switch (port_native_on != 0 ? port_setting(SETTING_SHAPE) : PORT_SHAPE_4_3) {
+        case PORT_SHAPE_16_9:
+        case PORT_SHAPE_WINDOW: // (any will do: the most usual)
+            across = 16, down = 9;
+            break;
+        case PORT_SHAPE_16_10:
+            across = 16, down = 10;
+            break;
+        case PORT_SHAPE_21_9:
+            across = 21, down = 9;
+            break;
+        case PORT_SHAPE_32_9:
+            across = 32, down = 9;
+            break;
+        default:
+            break;
+        }
+        size.width = (size.height * across + down / 2) / down;
+    }
+    return size;
+}
+int get_window_size() {
+    int width = 0, height = 0;
+    port_window_size(&width, &height);
+    for (int i = 0; i < int(std::size(window_sizes)); i++) {
+        if (window_size(i).width == width && window_size(i).height == height) {
+            return i;
+        }
+    }
+    return -1;
+}
+void set_window_size(int index) { port_window_resize(window_size(index).width, window_size(index).height); }
+void describe_window_size(int, char *out, size_t size) {
+    int width = 0, height = 0;
+    port_window_size(&width, &height);
+    std::snprintf(out, size, "%d x %d", width, height);
+}
+bool windowed() { return port_window_is_open() != 0 && port_window_fullscreen() == 0; }
+
+// vsync and adaptive_sync as one choice
+enum Sync { SYNC_OFF, SYNC_ON, SYNC_ADAPTIVE };
+constexpr Choice syncs[] = {{"Off", SYNC_OFF}, {"On", SYNC_ON}, {"Adaptive", SYNC_ADAPTIVE}};
+int get_sync() {
+    return get<SETTING_ADAPTIVE_SYNC>() ? SYNC_ADAPTIVE : get<SETTING_VSYNC>() ? SYNC_ON : SYNC_OFF;
+}
+void set_sync(int sync) {
+    set<SETTING_ADAPTIVE_SYNC>(sync == SYNC_ADAPTIVE);
+    if (sync != SYNC_ADAPTIVE) {
+        set<SETTING_VSYNC>(sync == SYNC_ON);
+    }
+}
+
+// The screen shaders (port/screen_look.h), with rows of their own for two of them
+constexpr Choice screen_shaders[] = {{"Off", PORT_SCREEN_OFF},
+                                     {"Scanlines", PORT_SCREEN_SCANLINES},
+                                     {"CRT", PORT_SCREEN_CRT},
+                                     {"Curved CRT", PORT_SCREEN_CRT_CURVED},
+                                     {"Hyllian CRT", PORT_SCREEN_CRT_HYLLIAN},
+                                     {"Retro", PORT_SCREEN_RETRO}};
+template <int Shader> bool screen_is() {
+    return native_takes<SETTING_SCREEN_SHADER>() && get<SETTING_SCREEN_SHADER>() == Shader;
+}
+constexpr auto hyllian = screen_is<PORT_SCREEN_CRT_HYLLIAN>;
+constexpr auto retro = screen_is<PORT_SCREEN_RETRO>;
+bool no_screen_shader() { return get<SETTING_SCREEN_SHADER>() == PORT_SCREEN_OFF; }
+void describe_sharpening(int percent, char *out, size_t size) {
+    if (percent == 0) {
+        std::snprintf(out, size, "Off");
+    } else {
+        describe_percent(percent, out, size);
+    }
+}
+constexpr Choice crt_masks[] = {{"None", PORT_CRT_MASK_NONE},
+                                {"Aperture Grille", PORT_CRT_MASK_APERTURE},
+                                {"Aperture Grille 4K", PORT_CRT_MASK_APERTURE_4K},
+                                {"Slot Mask", PORT_CRT_MASK_SLOT},
+                                {"Slot Mask 4K", PORT_CRT_MASK_SLOT_4K},
+                                {"Dot Mask", PORT_CRT_MASK_DOT},
+                                {"Dot Mask 4K", PORT_CRT_MASK_DOT_4K},
+                                {"TV Shadow Mask", PORT_CRT_MASK_TV}};
+constexpr Choice retro_dithers[] = {{"Off", PORT_RETRO_DITHER_NONE},
+                                    {"Bayer 2 x 2", PORT_RETRO_DITHER_BAYER2},
+                                    {"Bayer 4 x 4", PORT_RETRO_DITHER_BAYER4},
+                                    {"Bayer 8 x 8", PORT_RETRO_DITHER_BAYER8},
+                                    {"Noise", PORT_RETRO_DITHER_NOISE}};
+constexpr Choice retro_tints[] = {{"None", PORT_RETRO_TINT_NONE},     {"Sepia", PORT_RETRO_TINT_SEPIA},
+                                  {"Green", PORT_RETRO_TINT_GREEN},   {"Amber", PORT_RETRO_TINT_AMBER},
+                                  {"Cold", PORT_RETRO_TINT_COLD},     {"Purple", PORT_RETRO_TINT_PURPLE},
+                                  {"Blue", PORT_RETRO_TINT_BLUE},     {"Red", PORT_RETRO_TINT_RED},
+                                  {"Pink", PORT_RETRO_TINT_PINK}};
+constexpr Choice retro_depths[] = {{"1 bit (2)", 1},  {"2 bit (4)", 2},  {"3 bit (8)", 3},   {"4 bit (16)", 4},
+                                   {"5 bit (32)", 5}, {"6 bit (64)", 6}, {"7 bit (128)", 7}, {"8 bit (256)", 8}};
+
+// Retro's presets, each a value for every one of its settings, so that nothing of the look before stays
+constexpr PortSetting retro_settings[] = {
+    SETTING_RETRO_PIXELS,     SETTING_RETRO_BITS,       SETTING_RETRO_DITHER,     SETTING_RETRO_DITHER_AMOUNT,
+    SETTING_RETRO_GRAY,       SETTING_RETRO_TINT,       SETTING_RETRO_GAMMA,      SETTING_RETRO_CONTRAST,
+    SETTING_RETRO_SATURATION, SETTING_RETRO_SCANLINES,  SETTING_RETRO_CURVATURE,  SETTING_RETRO_VIGNETTE,
+    SETTING_RETRO_BRIGHTNESS, SETTING_RETRO_VHS_CHROMA, SETTING_RETRO_VHS_WOBBLE, SETTING_RETRO_VHS_NOISE,
+    SETTING_RETRO_VHS_CUT,    SETTING_RETRO_VHS_SLIP,   SETTING_RETRO_VHS_BARS};
+struct RetroPreset {
+    const char *name;
+    int values[std::size(retro_settings)];
+};
+constexpr RetroPreset retro_presets[] = {
+    {"Queen's Domain", {1, 4, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 100, 108, 100, 0, 0, 0, 100}},
+    {"CRT", {1, 6, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 110, 105, 105, 65, 1, 25, 112}},
+    {"VHS",
+     {1, 7, PORT_RETRO_DITHER_BAYER4, 35, 0, PORT_RETRO_TINT_NONE, 105, 102, 105, 20, 0, 10, 100, 3, 60, 45, 60, 30, 40}},
+    {"PS1", {1, 5, PORT_RETRO_DITHER_BAYER4, 55, 0, PORT_RETRO_TINT_NONE, 100, 100, 100, 0, 0, 0, 100}},
+    {"Game Boy", {1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_GREEN, 140, 105, 100, 0, 0, 0, 110}},
+    {"Amber Terminal", {1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_AMBER, 140, 110, 100, 0, 0, 10, 110}},
+    {"1-Bit", {1, 1, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_NONE, 110, 115, 100, 0, 0, 0, 100}},
+};
+constexpr int retro_custom = -1; // none of them: chosen by itself, it changes nothing
+int get_retro_preset() {
+    for (int i = 0; i < int(std::size(retro_presets)); i++) {
+        bool same = true;
+        for (size_t k = 0; k < std::size(retro_settings); k++) {
+            same = same && port_setting_next(retro_settings[k]) == retro_presets[i].values[k];
+        }
+        if (same) {
+            return i;
+        }
+    }
+    return retro_custom;
+}
+void set_retro_preset(int preset) {
+    for (size_t k = 0; preset != retro_custom && k < std::size(retro_settings); k++) {
+        port_setting_choose(retro_settings[k], retro_presets[preset].values[k]);
+    }
+}
+constexpr auto retro_preset_choices = [] {
+    std::array<Choice, std::size(retro_presets) + 1> choices{};
+    choices[0] = {"Custom", retro_custom};
+    for (size_t i = 0; i < std::size(retro_presets); i++) {
+        choices[i + 1] = {retro_presets[i].name, int(i)};
+    }
+    return choices;
+}();
+
+// A setting's row with nothing special about it: its range or choices, and when it is shown
+template <PortSetting Setting>
+constexpr SettingRow percent_row(const char *label, const char *help, NumberRange range, bool (*shown)()) {
+    return {label, help, RowKind::number, {}, range, get<Setting>, set<Setting>, nullptr, describe_percent, shown};
+}
+template <PortSetting Setting>
+constexpr SettingRow choice_row(const char *label, const char *help, std::span<const Choice> choices, bool (*shown)()) {
+    return {label, help, RowKind::choice, choices, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown};
+}
+template <PortSetting Setting> constexpr SettingRow toggle_row(const char *label, const char *help, bool (*shown)()) {
+    return {label, help, RowKind::toggle, off_on, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown};
+}
+constexpr SettingRow heading_row(const char *label, bool (*shown)()) {
+    return {label, "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, shown};
+}
+
+constexpr Choice hud_areas[] = {
+    {"Edges", PORT_HUD_EDGES}, {"21:9", PORT_HUD_21_9}, {"16:9", PORT_HUD_16_9}, {"4:3", PORT_HUD_4_3}};
+constexpr Choice hud_fades[] = {{"Off", PORT_HUD_FADE_OFF}, {"Dim", PORT_HUD_FADE_DIM}, {"Hide", PORT_HUD_FADE_HIDE}};
+bool wide_picture() { return native_takes<SETTING_HUD_AREA>() && get<SETTING_SHAPE>() != PORT_SHAPE_4_3; }
 
 SettingRow graphics_rows[] = {
     {"Fullscreen",
@@ -210,6 +390,18 @@ SettingRow graphics_rows[] = {
      {},
      get<SETTING_FULLSCREEN>,
      set<SETTING_FULLSCREEN>},
+    {"Window Size",
+     "The window's size when not full screen. You can also drag its edges.\nA size larger than the screen becomes the "
+     "largest that fits.",
+     RowKind::choice,
+     window_size_choices,
+     {},
+     get_window_size,
+     set_window_size,
+     nullptr,
+     describe_window_size,
+     nullptr,
+     windowed},
     {"Picture Shape",
      "How wide the picture is. Wider than 4:3 shows more of the world at both sides.",
      RowKind::choice,
@@ -230,6 +422,16 @@ SettingRow graphics_rows[] = {
      nullptr,
      describe_view,
      native_takes<SETTING_FIELD_OF_VIEW>},
+    choice_row<SETTING_HUD_AREA>(
+        "HUD Area",
+        "Where health, magic and the rings are in a wide picture: at its edges, or nearer the middle, as in a picture of "
+        "that shape.",
+        hud_areas, wide_picture),
+    choice_row<SETTING_HUD_FADE>("HUD Fade",
+                                 "Health, magic and the rings fade after a few seconds without a fight or a spell, and "
+                                 "come back with the next, or when you are hurt or healed.\nDim: to a quarter. Hide: "
+                                 "completely, the warning of enemies too.",
+                                 hud_fades, native_takes<SETTING_HUD_FADE>),
     {"Draw Distance",
      "How far away the world is still drawn. Its fog and darkness stay where they are, so many places look the same.",
      RowKind::choice,
@@ -276,9 +478,21 @@ SettingRow graphics_rows[] = {
      nullptr,
      nullptr,
      native_takes<SETTING_ANISOTROPY>},
+    {"Sharpening",
+     "Makes the finished picture crisper, most where it is soft.",
+     RowKind::number,
+     {},
+     {0, 100, 5},
+     get<SETTING_SHARPENING>,
+     set<SETTING_SHARPENING>,
+     nullptr,
+     describe_sharpening,
+     native_takes<SETTING_SHARPENING>,
+     no_screen_shader},
     {"Frame Rate",
      "Pictures a second. The game's own steps stay 60 and its speed the same: the pictures between them show things part "
-     "of the way.",
+     "of the way.\nBelow 60 is for a graphics card that does not keep up, or to spare a battery. 40 is even on a 120 Hz "
+     "screen, 45 on a 90 Hz one (Steam Deck OLED).",
      RowKind::choice,
      frame_rates,
      {},
@@ -288,15 +502,23 @@ SettingRow graphics_rows[] = {
      describe_frame_rate,
      native_takes<SETTING_FRAME_RATE>},
     {"VSync",
-     "Each picture waits for the screen, so none is torn. Off: pictures are shown a little sooner.",
-     RowKind::toggle,
-     off_on,
+     "On: each picture waits for the screen, so none is torn.\nOff: pictures are shown a little sooner.\nAdaptive: the "
+     "screen waits for the pictures (FreeSync or G-Sync, which must be on in your system's display settings too).",
+     RowKind::choice,
+     syncs,
      {},
-     get<SETTING_VSYNC>,
-     set<SETTING_VSYNC>,
+     get_sync,
+     set_sync,
      nullptr,
      nullptr,
      native_takes<SETTING_VSYNC>},
+    {"Frame Rate Counter",
+     "The pictures shown a second, in the top right corner.\nF3 does the same.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_SHOW_FPS>,
+     set<SETTING_SHOW_FPS>},
     {"PlayStation 2 Textures",
      "The textures of people, spells and the sky bend and swim as they come close, as on the PlayStation 2.\nOff: they "
      "stay straight.",
@@ -333,6 +555,61 @@ SettingRow graphics_rows[] = {
      several_gpus,
      nullptr,
      gpu_note},
+    heading_row("Screen Shader", native_takes<SETTING_SCREEN_SHADER>),
+    choice_row<SETTING_SCREEN_SHADER>(
+        "Screen Shader",
+        "The picture as an old television shows it.\nScanlines: dark gaps between the lines.\nCRT: scanlines and a phosphor "
+        "grille.\nCurved CRT: the same on a curved screen.\nHyllian CRT: the most detailed, with its own settings "
+        "below.\nRetro: fewer pixels and colours, with every part its own setting below.",
+        screen_shaders, native_takes<SETTING_SCREEN_SHADER>),
+    choice_row<SETTING_CRT_MASK>(
+        "Phosphor Mask",
+        "The pattern of red, green and blue dots on the screen. The 4K masks are larger, for 4K screens.", crt_masks,
+        hyllian),
+    toggle_row<SETTING_CRT_CURVATURE>("Curvature", "A rounded screen with dark corners.", hyllian),
+    percent_row<SETTING_CRT_SCANLINES>("Scanline Strength", "How dark the gaps between lines are.", {0, 100, 4}, hyllian),
+    percent_row<SETTING_CRT_BRIGHTNESS>("Brightness", "Light added back for what the mask and scanlines take away.",
+                                        {100, 200, 5}, hyllian),
+    {"Preset", "A whole look at once. Change any row below after.", RowKind::choice, retro_preset_choices, {},
+     get_retro_preset, set_retro_preset, nullptr, nullptr, retro},
+    {"Pixel Size",
+     "How many of the PlayStation 2's pixels a block is wide and high.\n1: its own pixels. 2 and up: coarser.",
+     RowKind::number, {}, {1, 8, 1}, get<SETTING_RETRO_PIXELS>, set<SETTING_RETRO_PIXELS>, nullptr, nullptr, retro},
+    choice_row<SETTING_RETRO_BITS>(
+        "Colour Depth", "The levels each colour channel has, from 2 (1 bit) to 256 (8 bits, the picture's own).",
+        retro_depths, retro),
+    choice_row<SETTING_RETRO_DITHER>("Dithering",
+                                     "How the shades between two levels are split between them.\nBayer: a grid of "
+                                     "dots, the classic look.\nNoise: a grain instead, with no grid.",
+                                     retro_dithers, retro),
+    percent_row<SETTING_RETRO_DITHER_AMOUNT>(
+        "Dither Strength", "How much of the dither pattern; less is a cleaner, more banded picture.", {0, 100, 5}, retro),
+    toggle_row<SETTING_RETRO_GRAY>("Grayscale", "Black and white, before the tint.", retro),
+    choice_row<SETTING_RETRO_TINT>("Tint",
+                                   "A colour laid over the picture: a sepia photograph, a green or amber monitor, a cold "
+                                   "night, or a purple, blue, red or pink one.",
+                                   retro_tints, retro),
+    percent_row<SETTING_RETRO_CONTRAST>("Contrast", "More pushes the shades apart; less draws them together.",
+                                        {50, 200, 5}, retro),
+    percent_row<SETTING_RETRO_GAMMA>("Gamma", "Above 100% brightens the middle shades; below darkens them.",
+                                     {50, 200, 5}, retro),
+    percent_row<SETTING_RETRO_SATURATION>("Colour", "How much colour the picture keeps: 0% grey, 200% twice its own.",
+                                          {0, 200, 5}, retro),
+    percent_row<SETTING_RETRO_SCANLINES>("Scanlines", "The dark gaps between the game's lines.", {0, 100, 4}, retro),
+    toggle_row<SETTING_RETRO_CURVATURE>("Curvature", "A rounded screen.", retro),
+    percent_row<SETTING_RETRO_VIGNETTE>("Vignette", "Dark corners.", {0, 100, 4}, retro),
+    percent_row<SETTING_RETRO_BRIGHTNESS>("Brightness", "Light added back for what the dither and scanlines take away.",
+                                          {100, 200, 5}, retro),
+    heading_row("Video Tape", retro),
+    {"Chroma Shift", "How far a worn tape's colour comes apart from the picture, in the game's pixels.", RowKind::number,
+     {}, {0, 8, 1}, get<SETTING_RETRO_VHS_CHROMA>, set<SETTING_RETRO_VHS_CHROMA>, nullptr, nullptr, retro},
+    percent_row<SETTING_RETRO_VHS_WOBBLE>("Wobble", "Every line sways a little to the sides.", {0, 100, 5}, retro),
+    percent_row<SETTING_RETRO_VHS_NOISE>("Tape Noise", "Grain, and white specks where the tape is worn.", {0, 100, 5},
+                                         retro),
+    percent_row<SETTING_RETRO_VHS_CUT>("Tracking", "A band of noise that drifts up the picture, its lines pulled sideways.",
+                                       {0, 100, 5}, retro),
+    percent_row<SETTING_RETRO_VHS_SLIP>("Slip", "How far the picture jumps up now and then.", {0, 100, 5}, retro),
+    percent_row<SETTING_RETRO_VHS_BARS>("Head Switch", "The ragged strip along the bottom.", {0, 100, 5}, retro),
 };
 
 // ---- Sound ----------------------------------------------------------------------------------------------------------
@@ -473,6 +750,22 @@ const char *listening_note() {
     return text;
 }
 
+void reset_bindings() {
+    PortControls c = *port_controls();
+    const PortControls defaults = port_controls_defaults();
+    std::copy(&defaults.bindings[0][0], &defaults.bindings[0][0] + ACTION_COUNT * BINDING_SLOTS, &c.bindings[0][0]);
+    port_controls_apply_preset(&c, c.play_preset);
+    port_controls_set(&c);
+}
+bool bindings_changed() {
+    for (int action = 0; action < ACTION_COUNT; action++) {
+        if (port_controls_changed(port_controls(), action) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 struct BindingGroup {
     const char *heading;
     int first, last; // actions, both included
@@ -487,9 +780,13 @@ constexpr BindingGroup binding_groups[] = {
     {"This Version's Own", PORT_ACTION_HOST_FIRST, PORT_ACTION_PLAY_FIRST - 1, OWN_HELP, nullptr},
 };
 
-std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> make_binding_rows() noexcept {
-    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> rows{};
+std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> make_binding_rows() noexcept {
+    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> rows{};
     size_t n = 0;
+    rows[n++] = {"Reset Key Bindings",
+                 "Every key and button below as its preset and this version's first start had them. A row that you "
+                 "changed has a gold mark.",
+                 RowKind::action, {}, {}, nullptr, nullptr, reset_bindings, nullptr, nullptr, bindings_changed};
     for (const BindingGroup &group : binding_groups) {
         rows[n] = {group.heading, "", RowKind::heading};
         rows[n++].shown = group.shown;
@@ -655,6 +952,31 @@ const SettingRow gameplay_rows[] = {
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
 };
 
+// ---- Quit -----------------------------------------------------------------------------------------------------------
+
+// Asked for twice, since nothing is saved: within some seconds, and not by one double click
+using Clock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds quit_soonest{350}, quit_latest{6000};
+std::optional<Clock::time_point> quit_asked;
+
+bool quit_waits() { return quit_asked && Clock::now() - *quit_asked < quit_latest; }
+void quit() {
+    if (!quit_waits()) {
+        quit_asked = Clock::now();
+    } else if (Clock::now() - *quit_asked >= quit_soonest) {
+        quit_asked.reset();
+        port_window_quit();
+    }
+}
+const char *quit_note() { return quit_waits() ? "Press again to quit." : nullptr; }
+
+const SettingRow quit_rows[] = {
+    {"Quit to Desktop",
+     "Closes Eternal Ring, when pressed twice.\nNothing is saved for you: what you did since your last save or quick "
+     "save is lost.",
+     RowKind::action, {}, {}, nullptr, nullptr, quit, nullptr, nullptr, nullptr, quit_note},
+};
+
 void know_gpus() {
     for (SettingRow &row : graphics_rows) {
         if (row.get == get_gpu) {
@@ -667,7 +989,7 @@ void know_gpus() {
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
 };
 
 } // namespace
@@ -772,6 +1094,14 @@ std::string SettingsRows::slot_rml(int tab, int row, int slot) const {
     char label[64] = "";
     port_controls_binding_label(binding, label, sizeof(label));
     return key_glyph_rml(label);
+}
+
+std::string SettingsRows::row_classes(int tab, int row) const {
+    const SettingRow &r = this->row(tab, row);
+    return r.kind == RowKind::binding && r.action >= 0 && r.action < ACTION_COUNT &&
+                   port_controls_changed(port_controls(), r.action) != 0
+               ? "changed"
+               : "";
 }
 
 bool SettingsRows::choice_enabled(int tab, int row, int choice) const {

@@ -180,12 +180,22 @@ not needed: the next frame draws all of it.
   4:3; 16:9 still looks whole, wider shows where sea and cliffs end and the backs of the painted scenery. So such a scene is
   no wider than 16:9, with black at the sides that comes in and goes as the game's bars do, and has the game's own field of
   view. The rule goes by the bars: a led camera without them is as wide as play.
+- **In the window** (`port/render/screen.cpp`, off by default, after Holyland): the finished picture can be sharpened as large
+  as it is shown, or drawn as an old screen shows it (`port/include/port/screen_look.h`), instead of scaled plainly. The
+  screen's lines are the game's 448 where the picture has 3 window pixels for each (1344 high), else 224 of two each, so that
+  the gaps show. The player menu is over it, untouched. The picture that is compared with the software renderer never has
+  it. In a 2560x1440 window it costs 1 to 4.2 ms on the Radeon of a desktop Ryzen, a tenth of a millisecond on an RTX
+  5080; the picture that is drawn smaller by itself (Speed) does not count that.
 - **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
   conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
   title and the movies are 4:3 pictures with black sides.
+  `RenderSettings.side_area` keeps both sides within a shape in the middle (`graphics.hud_area`). `native_fade` scales the
+  alpha of what is drawn between two calls, for the HUD's fade when idle (`port/platform/hud.c`; what wakes it is read in
+  `port/game/hud_watch.c`). Messages do not fade. With `--compare` there is no fade: both renderers draw the game's HUD.
 - **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
-  themselves. Fades and tints therefore fill any shape.
+  themselves. Fades and tints therefore fill any shape; so does the menus' textured dimming (`native_whole_width`). What
+  has no anchor and lies wholly beside the PS2's screen is not drawn: the menus' cursor and other things wait there.
 
 ## Pictures between game frames
 
@@ -207,6 +217,8 @@ On an idle PC a picture is about 22 ms behind the step it shows, 17 of them the 
 (`refresh_clock.c`, `screen_vblank.c`, from Holyland): the rate a system names is never quite the real one, and pictures
 timed by it beat against the screen. Else the program's own clock. With VSync the newest picture is shown at each refresh
 (MAILBOX) where the driver can, so no picture waits in a queue; else FIFO, and after a late picture one is left out.
+With adaptive sync the screen waits for the pictures: FIFO, the program's own clock, and never more pictures than a little
+under the screen's rate (`adaptive_sync_most`), above which they would wait for the screen after all.
 
 **What moves, and what jumps** (`port/render/between.cpp`):
 
@@ -235,13 +247,21 @@ twice and the game's own turn takes over without a seam. Only while the view is 
 still the game's: its own view at its own step. Sticks and keys are not led: to go on turning by a guess would swing
 past the end and back.
 
-**A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). Where
-it does not come back, the game runs on unseen until a last quick save is written, says so and ends (an open player
-menu closes, for it would hold the game). The start and each start again draw one picture as play does and look at it
-(`render_draws`): where that fails with anti-aliasing it is tried without, and then the software renderer draws. A
-device lost three times, each within ten seconds of its start, ends the game the same way. Both are kept in
-`graphics.native_failed_on` with the card and the driver's version, so that the next start does not try the same again.
-A pipeline that cannot be made counts as a lost device: drawing without it faults the GPU itself.
+**A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). As lost
+counts, too, one that cannot make a pipeline (drawing without it faults the GPU itself) or ran out of memory for a frame,
+and a window that got no pictures (no swapchain) for 5 seconds. A
+card lost three times, each within 10 seconds of its start, or one that does not start again, is given up: another card
+of the machine goes on in the same run where there is one; else the game writes a quick save unseen, says so and ends.
+
+At the start one picture is drawn, looked at and forgotten (`render_draws`), and the window's swapchain made: where that
+fails with anti-aliasing it is tried without, then on every other card, and then the software renderer draws. A card that
+was given up or failed there is kept in `graphics.native_failed_on` with its driver's version (more than one with "; "
+between), so that the next start does not try the same again; not one that was only short of memory.
+
+`ER_RENDER_FAULT=memory:N` (the Nth request for a frame's memory), `swapchain` or `draws:NAME` (on that card) makes these
+fail without the driver being asked; `ER_LOSE_PICTURE=N` loses the device at the Nth picture, with `ER_LOSE_ON=NAME` only
+on that card. For developers.
+
 `tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a PC without Vulkan gets the software
 renderer in a window.
 
@@ -272,8 +292,10 @@ One spell of the 127 (ring 28: dozens of rings of light over the whole screen) t
 1920x1080 with 4x.
 
 So the defaults hold there but on a large screen, and there **the picture is drawn smaller by itself** (`ease.c` in
-port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of its time where fewer than 60 a second are asked for), 1440 lines, then
-1080, then 2x, then 720 lines, then no anti-aliasing. Never up again in one run, never what the player has chosen in the
+port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of
+its time where fewer than 60 a second are asked for), 1440 lines, then 1080, then 2x, then 720 lines, then no
+anti-aliasing. After a minute in which the level above would have taken less than 80% of the time (by its pixels and
+samples), up by one, and that twice in a run at the most, so that it never swings. Never what the player has chosen in the
 menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
 
 Memory: 192 MB at the defaults in a 1920x1080 window, 552 MB at 3840x2160 with 4x (320 MB without), the window's own

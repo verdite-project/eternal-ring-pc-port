@@ -535,6 +535,30 @@ int main(void) {
     CHECK(SDL_SyncWindow(port_window_handle()));
     CHECK(port_window_refresh_rate() >= 1.0);
 
+    /* a size from the menu, or the largest of its shape the screen has room for; not in fullscreen */
+    {
+        int width = 0, height = 0;
+
+        port_window_resize(800, 600);
+        CHECK(SDL_SyncWindow(port_window_handle()));
+        port_window_present(&frame);
+        CHECK(SDL_GetWindowSize(port_window_handle(), &width, &height) && width == 800 && height == 600);
+        port_window_resize(8000, 4500);
+        CHECK(SDL_SyncWindow(port_window_handle()));
+        port_window_present(&frame);
+        port_window_size(&width, &height);
+        CHECK(width < 8000 && abs(width * 9 - height * 16) <= 16);
+        port_window_set_fullscreen(1);
+        CHECK(SDL_SyncWindow(port_window_handle()));
+        port_window_resize(800, 600);
+        port_window_present(&frame);
+        port_window_size(&width, &height);
+        CHECK(port_window_fullscreen() && width != 800);
+        port_window_set_fullscreen(0);
+        CHECK(SDL_SyncWindow(port_window_handle()));
+        port_window_present(&frame);
+    }
+
     /* the menu is drawn over each picture, over the last one again when there is no new one */
     draws = 0;
     memset(&frame, 0, sizeof(frame));

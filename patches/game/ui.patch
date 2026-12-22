@@ -1,19 +1,20 @@
 diff --git a/src/game/ui/hud_draw.c b/src/game/ui/hud_draw.c
-index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a0603c5969c8 100644
+index b636333688bf522f4407cc7b9eed1bfe3b2819a5..cd7a0b849b4f663c1a15c7fb1357fb4687e1a506 100644
 --- a/src/game/ui/hud_draw.c
 +++ b/src/game/ui/hud_draw.c
-@@ -8,8 +8,10 @@
+@@ -8,8 +8,11 @@
  #include "game/libdev.h"
  #include "game/math.h"
  #include "game/ui.h"
 +#include "port/console.h"
  #include "game/core.h"
  #include "game/gfx.h"
++#include "port/hud.h"
 +#include "port/native_draw.h"
  
  /* Retail calls this without a prototype and passes only three arguments. */
  extern void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
-@@ -29,6 +31,10 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -29,6 +32,10 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
      f32 glyph_uv_end = 0.75f;
      s32 i;
  
@@ -24,7 +25,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
      (void)unused;
      GsState_SetAlpha(0, 1, 0, 1, 0, 1);
      start_x = pos_x;
-@@ -235,6 +241,7 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -235,6 +242,7 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
                  hud_text_color[3] = ((u8)text[1] - '0') * 16;
                  text += 2;
              } else {
@@ -32,7 +33,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
                  if ((u8)*text == '\n') {
                      pos_x = start_x;
                      if (small_mode == 0) {
-@@ -287,6 +294,8 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -287,6 +295,8 @@ void Hud_DrawText(s32 pos_x, s32 pos_y, const char *text) {
              Menu_WaitForTransferInline();
          }
      }
@@ -41,7 +42,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
  }
  
  void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
-@@ -304,6 +313,10 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -304,6 +314,10 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
      f32 glyph_uv_end = 0.75f;
      s32 i;
  
@@ -52,7 +53,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
      (void)unused;
      GsState_SetAlpha(0, 2, 0, 1, 0, 1);
      start_x = pos_x;
-@@ -478,6 +491,7 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -478,6 +492,7 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
                  hud_text_color[3] = ((u8)text[1] - '0') * 16;
                  text += 2;
              } else {
@@ -60,7 +61,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
                  if ((u8)*text == '\n') {
                      pos_x = start_x;
                      if (small_mode == 0) {
-@@ -530,6 +544,8 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
+@@ -530,6 +545,8 @@ void Hud_DrawMessageText(s32 pos_x, s32 pos_y, const char *text) {
              Menu_WaitForTransferInline();
          }
      }
@@ -69,7 +70,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
  }
  
  void Hud_DrawTexturedSprite(
-@@ -541,6 +557,18 @@ void Hud_DrawTexturedSprite(
+@@ -541,6 +558,18 @@ void Hud_DrawTexturedSprite(
      s32 i;
      s32 qwc;
  
@@ -88,7 +89,7 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
      SPR_GIF_AREA->tex_cursor.qw = gif_packet_bufs[gif_packet_index];
      if (setup == 1) {
          GsAdPair *texture;
-@@ -602,10 +630,10 @@ void Hud_DrawTexturedSprite(
+@@ -602,10 +631,10 @@ void Hud_DrawTexturedSprite(
          out->rgbaq[3] = color[3];
      }
  
@@ -101,23 +102,25 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..e05583159ae91ea234631cb88f33a060
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -718,7 +746,10 @@ void Hud_DrawStatusGauges(void) {
+@@ -718,7 +747,11 @@ void Hud_DrawStatusGauges(void) {
      FlushCache(0);
      if (game_work_state.cam_anchor_flag_a == 0 && game_work_state.menu_request == 0) {
          HudMessage_Update();
-+        /* PC: in a wider picture the ring bar goes to its right edge, the gauges to its left */
++        /* PC: in a wider picture the ring bar goes to its right edge, the gauges to its left; and they may fade */
++        native_fade(HudWatch_Fade());
 +        native_anchor(1);
          RingSelectBar_Draw();
 +        native_anchor(-1);
          GsState_SetAlpha(0, 1, 0, 1, 0, 1);
          rgba[0] = 0x70;
          rgba[1] = 0x70;
-@@ -1006,6 +1037,8 @@ void Hud_DrawStatusGauges(void) {
+@@ -1006,6 +1039,9 @@ void Hud_DrawStatusGauges(void) {
          } else if (charge < 0) {
              item_act_h_draw_text_fmt_b(144, 23, "_944\241\337");
          }
 +
 +        native_anchor(0); /* PC */
++        native_fade(1.0f);
      }
  
      RingCharge_Update();
@@ -308,6 +311,28 @@ index d55881d1a16d02d1938ca64a3f9ee3da01847540..07b914069582a1ab9038d591d2a9432f
  
  void LoadMenu_PickCard(void) {
      /* retail reserves this frame space and never uses it */
+diff --git a/src/game/ui/menu_panel.c b/src/game/ui/menu_panel.c
+index 0cd2e65fcb32f9ecab8eb4f22be699e4b30b36e1..bab3781c9f56d531dfe0a958220c54811bfa74ae 100644
+--- a/src/game/ui/menu_panel.c
++++ b/src/game/ui/menu_panel.c
+@@ -3,6 +3,7 @@
+ #include "game/gfx.h"
+ #include "game/item.h"
+ #include "game/ui.h"
++#include "port/native_draw.h"
+ 
+ void UiPanel_DrawBackground(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alpha) {
+     s32 pos[2][4];
+@@ -31,7 +32,9 @@ void UiPanel_DrawBackground(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alp
+     pos[1][2] = 0;
+     pos[0][3] = 0;
+     pos[0][2] = 0;
++    native_whole_width(pos_x == 0 && width == 640); /* PC: behind the forge and a ring's details, all of the picture */
+     Hud_DrawTexturedSprite(rgba, pos, 0x400788055530A640ULL, tex_uv, 0x302B4000, 1);
++    native_whole_width(0);
+     GS_WAIT_TRANSFER_IDLE();
+ }
+ 
 diff --git a/src/game/ui/menu_particle_draw.c b/src/game/ui/menu_particle_draw.c
 index ea7d9b9a28a410592f892b9d991d8a2700545d18..6d10e9012c736496dc34e9ab3b88da6a8c0cd8a9 100644
 --- a/src/game/ui/menu_particle_draw.c

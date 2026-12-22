@@ -1,4 +1,6 @@
 /* 2D: the game's sprites, quads and points, whose places are the GS's 1/16 pixels. */
+#include <math.h>
+
 #include "bridge.h"
 #include "port/platform.h"
 
@@ -12,6 +14,16 @@ static RenderAnchor anchor = RENDER_ANCHOR_MIDDLE;
 
 void native_anchor(int side) {
     anchor = side < 0 ? RENDER_ANCHOR_LEFT : side > 0 ? RENDER_ANCHOR_RIGHT : RENDER_ANCHOR_MIDDLE;
+}
+
+void native_whole_width(int on) {
+    anchor = on ? RENDER_ANCHOR_STRETCH : RENDER_ANCHOR_MIDDLE;
+}
+
+static float seen = 1.0f;
+
+void native_fade(float share) {
+    seen = share;
 }
 
 void native_in_world(int on) {
@@ -35,7 +47,7 @@ static int style_of(const char *tag, uint64_t tex0, uint32_t prim, int nearest, 
     BridgeState s = bridge_state(prim & PRIM_CONTEXT_2 ? 2 : 1, prim);
     bool of_frame = false;
 
-    if (s.nothing) {
+    if (s.nothing || seen <= 0.0f) {
         return 0;
     }
     *style = (RenderStyle2d){0};
@@ -67,7 +79,22 @@ static RenderPoint2d point_of(const int32_t vert[4], const int32_t colour[4], fl
     RenderPoint2d p = {(float)(vert[0] & 0xFFFF) / 16.0f - ORIGIN_X, (float)(vert[1] & 0xFFFF) / 16.0f - ORIGIN_Y, s, t,
                        1.0f, {byte_of(colour[0]), byte_of(colour[1]), byte_of(colour[2]), byte_of(colour[3])}};
 
+    if (seen < 1.0f) {
+        p.colour[3] = (uint8_t)((float)p.colour[3] * seen + 0.5f);
+    }
     return p;
+}
+
+/* The menus' cursor and other things wait beside the PS2's screen, where nobody sees them; a wider picture would show them
+   there. What has another anchor is meant for the sides. */
+static bool beside_the_screen(const RenderPoint2d *points, uint32_t count) {
+    float left = points[0].x, right = points[0].x;
+
+    for (uint32_t i = 1; i < count; i++) {
+        left = fminf(left, points[i].x);
+        right = fmaxf(right, points[i].x);
+    }
+    return anchor == RENDER_ANCHOR_MIDDLE && (right <= 0.0f || left >= RENDER_SCREEN_W);
 }
 
 void native_sprite(const char *tag, const int32_t colour[4], const int32_t verts[2][4], uint64_t tex0,
@@ -87,7 +114,9 @@ void native_sprite(const char *tag, const int32_t colour[4], const int32_t verts
     for (int i = 0; i < 2; i++) {
         corners[i] = point_of(verts[i], colour, uv[i * 2] * scale[0], uv[i * 2 + 1] * scale[1]);
     }
-    render_sprite(&style, corners);
+    if (!beside_the_screen(corners, 2)) {
+        render_sprite(&style, corners);
+    }
 }
 
 void native_polygon(const char *tag, const int32_t (*colours)[4], const int32_t (*verts)[4], uint32_t count,
@@ -110,6 +139,9 @@ void native_polygon(const char *tag, const int32_t (*colours)[4], const int32_t 
     }
     for (uint32_t i = 0; i < count; i++) {
         corner[i] = point_of(verts[i], colours[i], uv ? uv[i][0] * scale[0] : 0, uv ? uv[i][1] * scale[1] : 0);
+    }
+    if (beside_the_screen(corner, count)) {
+        return;
     }
     for (uint32_t i = 2; i < count; i += type == PRIM_TRIANGLE ? 3 : 1) {
         out[n++] = corner[type == PRIM_FAN ? 0 : i - 2];

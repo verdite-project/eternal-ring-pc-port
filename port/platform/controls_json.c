@@ -121,9 +121,6 @@ static int add_action(cJSON *bindings, const PortControls *controls, int action)
 }
 
 cJSON *port_controls_to_json(const PortControls *controls) {
-    PortControls defaults = port_controls_defaults();
-
-    port_controls_apply_preset(&defaults, controls->play_preset); /* (a play action written when not its preset's) */
     cJSON *object = cJSON_CreateObject();
     cJSON *bindings;
     int ok;
@@ -144,7 +141,7 @@ cJSON *port_controls_to_json(const PortControls *controls) {
     bindings = ok ? cJSON_AddObjectToObject(object, "bindings") : NULL;
     ok = bindings != NULL;
     for (int action = 0; ok && action < ACTION_COUNT; action++) {
-        if (memcmp(controls->bindings[action], defaults.bindings[action], sizeof(defaults.bindings[action])) != 0) {
+        if (port_controls_changed(controls, action)) { /* (a play action: from its preset's) */
             ok = add_action(bindings, controls, action);
         }
     }
@@ -153,6 +150,13 @@ cJSON *port_controls_to_json(const PortControls *controls) {
         return NULL;
     }
     return object;
+}
+
+int port_controls_changed(const PortControls *controls, int action) {
+    PortControls defaults = port_controls_defaults();
+
+    port_controls_apply_preset(&defaults, controls->play_preset);
+    return memcmp(controls->bindings[action], defaults.bindings[action], sizeof(defaults.bindings[action])) != 0;
 }
 
 int port_controls_same(const PortControls *a, const PortControls *b) {

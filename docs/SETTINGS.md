@@ -24,13 +24,29 @@ version reaches everyone who never touched that setting.
 | `graphics.fullscreen` | `true`, `false` | `false` | at once |
 | `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |
 | `graphics.field_of_view` | 50 to 110, degrees across a 4:3 picture | 64, the game's | at once |
+| `graphics.hud_area` | `"edges"`, `"21:9"`, `"16:9"`, `"4:3"`: the widest that the gauges and the rings stand apart in a wide picture; the frame rate goes with them | `"edges"` | at once |
+| `graphics.hud_fade` | `"off"`, `"dim"` (to a quarter), `"hide"`: the gauges and the rings after 4 s without an attack, a spell or its charging, another ring, a hit or healing | `"off"` | at once |
 | `graphics.draw_distance` | `"1x"`, the game's own, or `"2x"`: how far away the stage is drawn | `"2x"` | at once |
 | `graphics.antialiasing` | `"off"`, `"2x"`, `"4x"`, `"8x"` | `"4x"` | at once |
 | `graphics.anisotropic_filtering` | `"off"`, `"2x"`, `"4x"`, `"8x"`, `"16x"` | `"16x"` | at once |
 | `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |
 | `graphics.vsync` | `true`, `false` | `true` | at once |
 | `graphics.bent_textures` | `true`: people, effects and the sky without perspective, as on the PS2 | `false` | at once |
-| `graphics.native_failed_on` | written by the game: the graphics card and driver that `"native"` did not draw on, or lost again and again. `"soft"` is used until either changes, or the player chooses the modern renderer in the menu again | none | next start |
+| `graphics.adaptive_sync` | `true`: the screen waits for the pictures (FreeSync, G-Sync), whatever `vsync` says; no rate goes over a little under the screen's (138 at 144 Hz) | `false` | at once |
+| `graphics.sharpening` | 0 to 100, percent; not with a screen shader | 0 | at once |
+| `graphics.screen_shader` | `"off"`, `"scanlines"`, `"crt"`, `"crt_curved"`, `"crt_hyllian"`, `"retro"` | `"off"` | at once |
+| `graphics.crt_mask` | Hyllian's CRT, as the next three: `"none"`, `"aperture"`, `"aperture_4k"`, `"slot"`, `"slot_4k"`, `"dot"`, `"dot_4k"`, `"tv"` | `"aperture"` | at once |
+| `graphics.crt_curvature` | `true`, `false` | `false` | at once |
+| `graphics.crt_scanlines`, `graphics.crt_brightness` | 0 to 100; 100 to 200, percent | 72; 100 | at once |
+| `graphics.retro_pixels`, `graphics.retro_bits` | Retro, as all that follow: 1 to 8 of the game's pixels a block; 1 to 8 bits a colour | 1; 5 | at once |
+| `graphics.retro_dither`, `graphics.retro_dither_amount` | `"off"`, `"bayer_2x2"`, `"bayer_4x4"`, `"bayer_8x8"`, `"noise"`; 0 to 100 | `"bayer_4x4"`; 100 | at once |
+| `graphics.retro_gray`, `graphics.retro_curvature` | `true`, `false` | `false` | at once |
+| `graphics.retro_tint` | `"none"`, `"sepia"`, `"green"`, `"amber"`, `"cold"`, `"purple"`, `"blue"`, `"red"`, `"pink"` | `"none"` | at once |
+| `graphics.retro_contrast`, `graphics.retro_gamma`, `graphics.retro_saturation`, `graphics.retro_brightness` | 50 to 200, 50 to 200, 0 to 200, 100 to 200 | 100 | at once |
+| `graphics.retro_scanlines`, `graphics.retro_vignette` | 0 to 100 | 0 | at once |
+| `graphics.retro_vhs_chroma` | 0 to 8 of the game's pixels | 0 | at once |
+| `graphics.retro_vhs_wobble`, `_noise`, `_cut`, `_slip`, `_bars` | 0 to 100 | 0 | at once |
+| `graphics.native_failed_on` | written by the game: the graphics cards, each with its driver, that `"native"` did not draw on, or lost again and again. Another card is used, or `"soft"`, until the driver changes, or the player chooses a card or the modern renderer in the menu again | none | next start |
 | `sound.volume` | 0 to 100 | 100 | at once |
 | `sound.mute` | `true`, `false` | `false` | at once |
 | `sound.music`, `sound.effects`, `sound.voice`, `sound.movies` | 0 to 100 | 100 | at once |
