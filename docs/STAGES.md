@@ -23,7 +23,7 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   the scripts: items below 200, weapons to 299, rings to 499, gems above.
 - `--do WHEN:VERB[:...]`, as often as wanted, or `--do @FILE` with one a line. WHEN is a vblank, or `+V`, V vblanks
   after play began. While the game is paused by a menu or a script an action waits up to 900 vblanks.
-  `stage:N[:PLACE]`, `cast:RING`, `use:ITEM`, `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`,
+  `stage:N[:PLACE]`, `home` (back to the stage of `--start-stage`), `cast:RING`, `use:ITEM`, `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`,
   `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `press:BUTTON[+BUTTON][:HOLD]`,
   `save:PLACE` (opens the save screen, as a save point), `flag:N[:VALUE]` (one of the world's flags; -1 only logs it),
   `look:DEGREES`, `survey` (the stage's light, fog and floors, and the floor under each entrance), `report`;

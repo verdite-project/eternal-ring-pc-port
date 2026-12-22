@@ -234,8 +234,12 @@ static void do_action(const DevAction *action) {
     ModelInstance *model;
 
     switch (action->verb) {
+    case DEV_HOME:
     case DEV_STAGE:
-        set_anchor(&action->stage);
+        if (action->verb == DEV_HOME && (dev_options.start.stage < 0 || dev_options.start.stage == current_stage_id)) {
+            break;
+        }
+        set_anchor(action->verb == DEV_HOME ? &dev_options.start : &action->stage);
         game_work_state.cam_anchor_flag_a = 1;
         game_work_state.cam_anchor_flag_b = 1;
         break;
