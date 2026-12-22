@@ -51,5 +51,6 @@ finds a forgotten one when it makes the game go another way.
 - `tools/state_test.py --exe EXE --disc DISC --out DIR [--native]`, about a minute: a run saves early and late, another
   loads the early state and saves late too, and the two late states must be the same byte for byte. Saved in play, in the
   game's menu and while a stage loads; loaded before the game starts and over a game in another stage. Then the pictures
-  after a load, and what is refused. (Two runs without a load are the same as well, but for a leftover word on a stack at
-  some moments, which nothing reads; the test's moments are others.)
+  after a load, and what is refused.
+- Two plain runs, without a load, can differ in one word of a thread's stack at some moments (in stage 0 after dying, at
+  vblank 900). It is not known what leaves it there; the runs went on the same. The test's moments do not have it.
