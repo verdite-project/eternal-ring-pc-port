@@ -194,6 +194,13 @@ static void check_player_mover(const char *name, void (*move)(void)) {
     add_actor(0, 60.0f, 0.0f, 0.0f);
     move();
     CHECK(near(game_camera.pos[0], 60.0f - 40.0f - 50.1f) && near(game_camera.pos[2], 0.0f));
+
+    /* pushed at the wall by more than the radius, as when two crowd the player: not through it (retail: through) */
+    make_world(0);
+    game_camera.pos[0] = 449.0f;
+    add_actor(0, 440.0f, 0.0f, 0.0f);
+    move();
+    CHECK(near(game_camera.pos[0], 450.0f));
 }
 
 static void check_layers(void) {

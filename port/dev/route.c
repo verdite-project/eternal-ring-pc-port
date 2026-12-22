@@ -499,6 +499,7 @@ static void next_line(void) {
 
 /* one decision on the way to x, z; 1 when there */
 static long long door_until;
+static int no_doors;
 
 static int door_in_front(void) {
     ModelInstance *model;
@@ -524,7 +525,7 @@ static int walk(f32 x, f32 z, f32 near) {
     if (way_at != stuck_way) {
         stuck_way = way_at;
         stuck_since = now;
-    } else if (now - stuck_since > 40 && now > door_until && door_in_front()) {
+    } else if (now - stuck_since > 40 && now > door_until && !no_doors && door_in_front()) {
         tap("cross");
         door_until = now + 400; /* (once, and time for it to open) */
         stuck_since = now;
@@ -592,6 +593,10 @@ static int walk(f32 x, f32 z, f32 near) {
 /* for port/dev/story.c */
 int dev_route_steer(const float *target, int go, int look) {
     return steer(target, go, look);
+}
+
+void dev_route_back(void) {
+    hold("down", PERIOD);
 }
 
 int dev_route_go(float x, float z, float near) {
@@ -663,9 +668,13 @@ static int use(const char *kind, int index, int item) {
     if (hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) > model->radius + 160.0f) {
         /* (rather on the storey the player is on, or that of the thing) */
         storey = fabsf(model->pos[1] - player_render_work.eye_height_offset) < 250.0f
-                     ? player_render_work.eye_height_offset : NAN;
-        walk(aim[0], aim[2], 10.0f);
+                     ? player_render_work.eye_height_offset
+                 : kind[0] == 'i' ? model->pos[1]
+                                  : NAN;
+        no_doors = hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) < model->radius + 700.0f;
+        walk(aim[0], aim[2], 10.0f); /* (near it a press is for it, and may need the item) */
         storey = NAN;
+        no_doors = 0;
     } else {
         /* and up and down it, 40 at a time, in case it has a hole there */
         if (aimed_line != line_at) {
