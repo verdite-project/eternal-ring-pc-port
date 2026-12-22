@@ -1,0 +1,125 @@
+/* The sound's two clocks (sound_clock.h) */
+#include "sound_clock.h"
+
+#include <string.h>
+#include <time.h>
+
+#include "sound_thread.h"
+
+#define CHUNK 512
+/* The device is gone when this many vblanks pass (half a second of the game's time) without its asking */
+#define SILENT_VBLANKS 30
+
+static SoundLock lock = SOUND_LOCK_INIT;
+static SoundSink sink;
+static int has_device;
+static int device_clock;
+static int silent_vblanks;
+static int64_t offset; /* the sound's frame at the game's frame 0 */
+static SoundClockStats counts;
+
+static double now_seconds(void) {
+#ifdef _WIN32
+    LARGE_INTEGER ticks;
+    LARGE_INTEGER rate;
+
+    QueryPerformanceCounter(&ticks);
+    QueryPerformanceFrequency(&rate);
+    return (double)ticks.QuadPart / (double)rate.QuadPart;
+#else
+    struct timespec t;
+
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+#endif
+}
+
+/* On the game's clock: makes the sound up to its present time */
+static void catch_up(uint64_t game_frame) {
+    static int16_t chunk[CHUNK * 2];
+    int64_t left = (int64_t)game_frame + offset - (int64_t)sound_time();
+
+    while (left > 0) {
+        int n = left < CHUNK ? (int)left : CHUNK;
+
+        sound_render(chunk, n);
+        if (sink != NULL) {
+            sink(chunk, n);
+        }
+        left -= n;
+    }
+}
+
+void sound_clock_start(int with_device, SoundSink to) {
+    sound_lock(&lock);
+    sink = to;
+    has_device = device_clock = with_device;
+    silent_vblanks = 0;
+    offset = 0;
+    memset(&counts, 0, sizeof(counts));
+    sound_unlock(&lock);
+}
+
+void sound_clock_vblank(uint64_t game_frame) {
+    sound_lock(&lock);
+    if (device_clock && ++silent_vblanks > SILENT_VBLANKS) {
+        device_clock = 0;
+        offset = (int64_t)sound_time() - (int64_t)game_frame;
+        counts.fallbacks++;
+    }
+    if (!device_clock) {
+        catch_up(game_frame);
+    }
+    sound_unlock(&lock);
+}
+
+void sound_clock_enter(uint64_t game_frame) {
+    sound_lock(&lock);
+    if (!device_clock) {
+        catch_up(game_frame);
+    }
+}
+
+void sound_clock_leave(void) {
+    sound_unlock(&lock);
+}
+
+void sound_clock_pull(int16_t *out, int frames) {
+    double start = now_seconds();
+    double busy;
+    int all = frames;
+
+    /* a chunk at a time, so that a call of the game's never waits long */
+    while (frames > 0) {
+        int n = frames < CHUNK ? frames : CHUNK;
+
+        sound_lock(&lock);
+        silent_vblanks = 0;
+        device_clock = has_device;
+        sound_render(out, n);
+        sound_unlock(&lock);
+        out += n * 2;
+        frames -= n;
+    }
+    busy = all > 0 ? (now_seconds() - start) * SOUND_RATE / all : 0.0;
+    sound_lock(&lock);
+    counts.pulls++;
+    counts.frames += (uint64_t)all;
+    if (busy > counts.busiest) {
+        counts.busiest = busy;
+    }
+    sound_unlock(&lock);
+}
+
+void sound_clock_stats(SoundClockStats *stats) {
+    sound_lock(&lock);
+    *stats = counts;
+    stats->device_clock = device_clock;
+    sound_unlock(&lock);
+}
+
+void sound_clock_realign(uint64_t game_frame) {
+    sound_lock(&lock);
+    offset = (int64_t)sound_time() - (int64_t)game_frame;
+    sound_unlock(&lock);
+}

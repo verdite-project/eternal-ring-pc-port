@@ -1,0 +1,195 @@
+/* The sound's two clocks and its disc reader (sound_clock.h, sound_disc.h). The sound device is a thread of the test's
+   that pulls; no real one is opened. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "sound_clock.h"
+#include "sound_disc.h"
+#include "sound_rig.h"
+#include "sound_thread.h"
+
+static int failures;
+static int checks;
+
+static void check(int ok, const char *what, double got, double want) {
+    checks++;
+    if (!ok) {
+        failures++;
+        printf("FAIL: %s: got %g, want %g\n", what, got, want);
+    }
+}
+
+#define FIELD(n) ((uint64_t)((n) * 800.8)) /* the game's vblanks: 48000 / 59.94 frames */
+
+static uint32_t sum;
+static uint64_t sunk;
+
+static void sink(const int16_t *frames, int count) {
+    sum = rig_crc(sum, frames, (size_t)count * 4);
+    sunk += (uint64_t)count;
+}
+
+/* The game's clock: exactly the game's time, however the calls fall, and the same each time */
+static uint32_t game_run(int calls) {
+    int n;
+
+    rig_start(&rig_port);
+    sum = 0;
+    sunk = 0;
+    sound_clock_start(0, sink);
+    for (n = 1; n <= 300; n++) {
+        sound_clock_vblank(FIELD(n));
+        if (calls && n % 3 == 0) {
+            sound_clock_enter(FIELD(n) + 100);
+            sound_clock_leave();
+        }
+    }
+    check(sunk == FIELD(300) + (calls ? 100 : 0), "the game's clock: frames made", (double)sunk, (double)FIELD(300));
+    return sum;
+}
+
+/* The device: a thread that pulls 1024 frames at a time with a millisecond's rest between, as the game's thread calls the driver */
+static SoundLock device_lock = SOUND_LOCK_INIT;
+static uint64_t pulled;
+static uint64_t pulls_wanted;
+
+static uint64_t pulls_left(void) {
+    uint64_t left;
+
+    sound_lock(&device_lock);
+    left = pulls_wanted;
+    sound_unlock(&device_lock);
+    return left;
+}
+
+static void rest(void) {
+#ifdef _WIN32
+    Sleep(1);
+#else
+    nanosleep(&(struct timespec){0, 1000000}, NULL);
+#endif
+}
+
+SOUND_THREAD_FUNCTION(fake_device, argument) {
+    static int16_t frames[1024 * 2];
+
+    (void)argument;
+    while (pulls_left() > 0) {
+        sound_clock_pull(frames, 1024);
+        rest();
+        sound_lock(&device_lock);
+        pulled += 1024;
+        pulls_wanted--;
+        sound_unlock(&device_lock);
+    }
+    SOUND_THREAD_END;
+}
+
+static void test_device(void) {
+    static int16_t frames[1024 * 2];
+    SoundClockStats s;
+    SoundThread thread;
+    uint64_t before;
+    int n;
+
+    rig_start(&rig_port);
+    sound_clock_start(1, NULL);
+    before = sound_time();
+    sound_clock_vblank(FIELD(1));
+    sound_clock_enter(FIELD(2));
+    sound_clock_leave();
+    check(sound_time() == before, "the game's time does not move the device's", (double)sound_time(), (double)before);
+    sound_clock_pull(frames, 1024);
+    check(sound_time() == before + 1024, "a pull moves it by its frames", (double)sound_time(), (double)before + 1024);
+
+    pulls_wanted = 200;
+    check(sound_thread_start(&thread, fake_device, NULL), "a thread", 0, 1);
+    n = 0;
+    while (pulls_left() > 0) {
+        sound_clock_enter(FIELD(3));
+        rig_remote(0x10, 0, 0, 0, 0, 0);
+        sound_clock_leave();
+        if (++n % 20 == 0) {
+            rest(); /* the lock is not a fair one: calls without a pause would keep the device out */
+        }
+    }
+    sound_thread_join(thread);
+    check(sound_time() == before + 1024 + pulled, "calls while it pulls: no frame lost or made twice",
+          (double)sound_time(), (double)(before + 1024 + pulled));
+    sound_clock_stats(&s);
+    check(s.device_clock && s.fallbacks == 0, "the device's clock is still in use", s.fallbacks, 0);
+
+    /* it stops asking: half a second later the game's clock takes over, from there; then it asks again */
+    before = sound_time();
+    for (n = 10; n < 100; n++) {
+        sound_clock_vblank(FIELD(n));
+    }
+    sound_clock_stats(&s);
+    check(!s.device_clock && s.fallbacks == 1, "no device: the game's clock", s.fallbacks, 1);
+    check(sound_time() == before + FIELD(99) - FIELD(40), "and the sound goes on by the game's time",
+          (double)(sound_time() - before), (double)(FIELD(99) - FIELD(40)));
+    before = sound_time();
+    sound_clock_pull(frames, 1024);
+    sound_clock_vblank(FIELD(200));
+    sound_clock_stats(&s);
+    check(s.device_clock && sound_time() == before + 1024, "the device is back", (double)sound_time(), (double)before + 1024);
+}
+
+/* The reader: any order of reads gives the disc's bytes, and one that goes on does not wait */
+#define SECTORS 4000u
+
+static int fake_read(uint32_t lsn, uint32_t sectors, void *buffer) {
+    uint32_t i;
+
+    if (lsn + sectors > SECTORS) {
+        return 0;
+    }
+    for (i = 0; i < sectors; i++) {
+        memset((uint8_t *)buffer + i * 2048u, (int)((lsn + i) * 7u & 0xFF), 2048);
+        memcpy((uint8_t *)buffer + i * 2048u, &(uint32_t){lsn + i}, 4);
+    }
+    return 1;
+}
+
+static int right(uint32_t lsn, uint32_t sectors) {
+    static uint8_t got[64 * 2048];
+    static uint8_t want[64 * 2048];
+
+    return sound_disc_ahead_read(lsn, sectors, got) && fake_read(lsn, sectors, want) &&
+           memcmp(got, want, sectors * 2048u) == 0;
+}
+
+static void test_reader(void) {
+    static uint8_t buffer[64 * 2048];
+    uint32_t seed = 1;
+    uint32_t lsn;
+    int wrong = 0;
+    int i;
+
+    check(sound_disc_ahead_start(fake_read), "the reader starts", 0, 1);
+    for (lsn = 100; lsn < 3900; lsn += 16) {
+        wrong += !right(lsn, 16);
+    }
+    for (i = 0; i < 3000; i++) {
+        seed = seed * 1103515245u + 12345u;
+        wrong += !right((seed >> 8) % (SECTORS - 64), 1 + (seed >> 24) % 64);
+    }
+    check(wrong == 0, "reads that gave other bytes", wrong, 0);
+    check(!sound_disc_ahead_read(SECTORS - 8, 16, buffer), "a read past the disc's end fails", 1, 0);
+    check(right(SECTORS - 8, 8), "its last sectors do not", 0, 1);
+    check(right(5, 3), "and it goes on after", 0, 1);
+    sound_disc_ahead_stop();
+}
+
+int main(void) {
+    uint32_t first = game_run(0);
+
+    check(game_run(0) == first, "the game's clock: the same sound each time", 0, 0);
+    game_run(1);
+    test_device();
+    test_reader();
+    printf("%d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}
