@@ -36,7 +36,8 @@ struct SettingRow {
     int (*get)() = nullptr;               // choice: one of the choices' values; toggle: 0 or 1; number: the value
     void (*set)(int value) = nullptr;
     void (*act)() = nullptr; // action
-    // the value's text: a number's always (nullptr: the number); a choice's when it writes one (empty: the label)
+    // the value's text: a number's always (nullptr: the number); a choice's when it writes one (empty: the label); an
+    // action's, what is with it (nullptr: "Enter" when it has the focus)
     void (*describe)(int value, char *out, size_t size) = nullptr;
     bool (*shown)() = nullptr;       // nullptr: always
     bool (*enabled)() = nullptr;     // nullptr: always

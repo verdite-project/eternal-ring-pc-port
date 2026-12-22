@@ -18,6 +18,10 @@ void port_save_seal(void *image);
 int port_save_intact(const void *image);
 /* Whether a slot's title, `bytes` bytes of icon.sys read, gives a number, a level and a place that the list can show */
 int port_save_title_good(const char *title, int bytes);
+/* Both, for a save from outside: its image and its whole icon.sys (port/include/port/card_import.h) */
+int port_save_whole(const void *image, const void *icon_sys);
+/* The name of the place whose number is in a title */
+const char *port_save_place(int area);
 
 #ifdef __cplusplus
 }

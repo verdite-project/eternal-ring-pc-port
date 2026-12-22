@@ -1,0 +1,17 @@
+#! --frames 60000
+# Stage 18 again: the key of kind 8 opens door 4 (18.3), and behind it is the way to stage 13's hall with the four
+# pedestals. From here on: tools/routes/finale
+fight well
+safe on
+walk 1200 -1700 60 0
+use prop 4 item 8
+until flag18.3 = 1
+walk 1200 -4250 40
+stage 13
+until free = 1 within 3000
+check have4 = 1
+check have6 = 1
+check have7 = 1
+check have8 = 1
+save 0
+end

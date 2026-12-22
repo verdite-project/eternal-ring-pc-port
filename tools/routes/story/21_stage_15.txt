@@ -1,0 +1,33 @@
+#! --frames 150000
+# Stage 15, all of it: the bosses of the lower floors (actors 1 to 3), up the west lift to prop 6 (15.8) and down again,
+# actors 4 to 6, up the east lift to prop 4 (15.7) and down, down the middle lift, and out in the south to stage 9
+level 30
+fight well
+safe on
+boss 1
+boss 2
+boss 3
+meet -1200 0 20
+until free = 1 within 3000
+use prop 6
+until flag15.8 = 1
+until free = 1 within 3000
+meet -1200 0 20
+until free = 1 within 3000
+boss 4
+boss 5
+boss 6
+meet 2400 0 20
+until free = 1 within 3000
+use prop 4
+until flag15.7 = 1
+until free = 1 within 3000
+meet 2400 0 20
+until free = 1 within 3000
+meet 600 0 20
+until free = 1 within 3000
+walk -2800 10250 60
+stage 9
+until free = 1 within 3000
+save 0
+end

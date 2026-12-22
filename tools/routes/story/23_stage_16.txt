@@ -1,0 +1,13 @@
+#! --frames 60000
+# Stage 16: the fight that starts in its middle opens the way out (16.4 is 2)
+level 34
+fight well
+safe on
+meet 300 800 100
+until flag16.4 = 2 within 20000
+until free = 1 within 3000
+walk 300 -3600 60
+stage 18
+until free = 1 within 3000
+save 0
+end

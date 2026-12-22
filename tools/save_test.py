@@ -13,6 +13,7 @@ import argparse
 import concurrent.futures
 import pathlib
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -257,6 +258,78 @@ def damaged(case, change, loads=False):
     case.check(loaded(case) == loads, "the changed save did not load" if loads else "a damaged save was loaded")
 
 
+def card_image(folders, ecc):
+    """A memory card as PCSX2 and RetroArch keep one, 8 MB: {folder: {file: bytes}}"""
+    clusters, area = 8192, 41
+    image = bytearray(clusters * 1024)
+    fat = [0x7FFFFFFF] * clusters
+    used = 0
+
+    def chain(blob):
+        nonlocal used
+        count = max(1, (len(blob) + 1023) // 1024)
+        first, used = used, used + count
+        image[(area + first) * 1024:(area + first) * 1024 + len(blob)] = blob
+        for n in range(first, used):
+            fat[n] = 0xFFFFFFFF if n == used - 1 else 0x80000000 | (n + 1)
+        return first
+
+    def entry(mode, length, cluster, name):
+        return struct.pack("<HHI8xI44x", 0x8400 | mode, 0, length, cluster) + name.encode().ljust(448, b"\0")
+
+    dots = [entry(0x27, 0, 0, "."), entry(0x27, 0, 0, "..")]
+    root = list(dots)
+    chain(bytes(1024 * (1 + len(folders) // 2)))
+    for folder, files in folders.items():
+        inside = dots + [entry(0x17, len(blob), chain(blob), name) for name, blob in files.items()]
+        root.append(entry(0x27, len(inside), chain(b"".join(inside)), folder))
+    root[0] = entry(0x27, len(root), 0, ".")
+    image[area * 1024:area * 1024 + 512 * len(root)] = b"".join(root)
+    image[:0x28] = b"Sony PS2 Memory Card Format 1.2.0.0".ljust(0x28, b"\0")
+    struct.pack_into("<HHHHIIII", image, 0x28, 512, 2, 16, 0xFF00, clusters, area, clusters - area, 0)
+    struct.pack_into("<I", image, 0x50, 8)
+    struct.pack_into("<32I", image, 8 * 1024, *range(9, 41))
+    struct.pack_into(f"<{clusters}I", image, 9 * 1024, *fat)
+    if not ecc:
+        return bytes(image)
+    return b"".join(image[at:at + 512] + b"\xEC" * 16 for at in range(0, len(image), 512))
+
+
+def imported(case, kind):
+    """A save made on one card, put on an emulator's, and brought from there onto a card with a save in the first slot"""
+    new_save(case, slot=2, play=("+60:hurt:20",))
+    if not data(case.card, 2).exists():
+        case.check(False, "no save to begin with")
+        return
+    folder = {p.name: p.read_bytes() for p in data(case.card, 2).parent.iterdir()}
+    image = bytearray(folder["BISLUS-2001502"])
+    image[SEAL:SEAL + 8] = bytes(8)  # (as a PS2's: without a checksum)
+    folder["BISLUS-2001502"] = bytes(image)
+    source = case.dir / "Mcd001.ps2"
+    if kind == "folder":
+        for name, blob in folder.items():
+            (source / "BISLUS-2001502").mkdir(parents=True, exist_ok=True)
+            (source / "BISLUS-2001502" / name).write_bytes(blob)
+        (source / "_pcsx2_superblock").write_bytes(bytes(512))
+    else:
+        source.write_bytes(card_image({"BASLUS-12345": {"icon.sys": b"x"}, "BISLUS-2001502": folder}, kind == "ecc"))
+    shutil.rmtree(case.card / "BISLUS-2001502")
+    new_save(case)
+    before = content(case.card)
+    given = content(source) if kind == "folder" else source.read_bytes()
+    load(case, "--import-card", str(source), slot=1)
+    case.check(loaded(case), "the imported save did not load")
+    case.check(" hp 44 " in case.log, "not the health of the imported save")  # (the one in the first slot has 64)
+    case.check((content(source) if kind == "folder" else source.read_bytes()) == given, "the source was changed")
+    after = content(case.card)
+    case.check(len(after) == 6 and all(after.get(k) == v for k, v in before.items()), "the save that was there changed")
+    case.check(data(case.card, 1).exists() and data(case.card, 1).read_bytes() == bytes(image), "not the same data")
+    title = data(case.card, 1).with_name("icon.sys").read_bytes()
+    case.check(title[0xC0 + 0x1F] == 0x51 and len(title) == len(folder["icon.sys"]), "the title does not say slot 2")
+    load(case, "--import-card", str(source), slot=1)  # (once more: it is there already)
+    case.check(content(case.card) == after, "the second import wrote something")
+
+
 def flip(at):
     return lambda b: b[:at] + bytes([b[at] ^ 0x40]) + b[at + 1:]
 
@@ -280,6 +353,9 @@ CASES = {
     "data_changed": lambda c: damaged(c, flip(0x4000)),
     "data_cut": lambda c: damaged(c, lambda b: b[:30000]),
     "data_empty": lambda c: damaged(c, lambda b: b""),
+    "import_ecc": lambda c: imported(c, "ecc"),
+    "import_plain": lambda c: imported(c, "plain"),
+    "import_folder": lambda c: imported(c, "folder"),
     "from_a_ps2": lambda c: damaged(c, lambda b: b[:SEAL] + bytes(8) + b[SEAL + 8:], loads=True),
 }
 
