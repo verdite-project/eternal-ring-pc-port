@@ -1436,26 +1436,36 @@ void test_window() {
     ui::Frame menu = menu_frame(800, 450);
     menu.draws.pop_back();
     render_ui(&menu);
-    bool resized = false;
+    // (the thread that has the window says how large it is, as port/game_render/native.c does each vblank)
+    auto resize = [](int w, int h) {
+#ifdef RENDER_SDL
+        int windows = 0;
+        SDL_Window **window = SDL_GetWindows(&windows);
+        if (windows) {
+            SDL_SetWindowSize(window[0], w, h);
+            SDL_PumpEvents();
+            SDL_GetWindowSizeInPixels(window[0], &w, &h);
+        }
+        SDL_free(window);
+#endif
+        render_window_size(w, h);
+    };
     for (int i = 0; i < 12; i++) {
         settings(false, [&](RenderSettings &s) { s.vsync = i % 2 != 0; });
         begin(uint8_t(i * 20), 0, 0);
         sprite(style_of(RENDER_OPAQUE), 100, 50, 200, 100, 255, 255, 255, 128);
         render_frame_end();
         CHECK(render_present(1), "picture %d was not presented", i);
-#ifdef RENDER_SDL
-        int windows = 0;
-        SDL_Window **window = SDL_GetWindows(&windows);
-        if (i == 6 && windows) {
-            SDL_SetWindowSize(window[0], 400, 500);
-            SDL_PumpEvents();
-            resized = true;
+        if (i == 6)
+            resize(400, 500);
+        if (i == 8) {
+            render_window_size(0, 0);
+            CHECK(!render_present(1), "a minimised window was drawn on");
+            resize(400, 500);
         }
-        SDL_free(window);
-#endif
     }
     Picture p = read("window");
-    CHECK((p.w <= 400 || !resized) && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
+    CHECK(p.w <= 400 && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
 }
 
 } // namespace
