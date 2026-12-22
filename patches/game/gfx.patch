@@ -344,7 +344,7 @@ index 217d8ead324f5b3396c2ddde556c39b4f66001de..3360558b84d6843c06adf7a593ae9685
 +    GifDma_SendChainWithTag(EE_WORD(gs_tex2_packet), (u32)((p.word - gs_tex2_packet) / 4));
  }
 diff --git a/src/game/gfx/model_anim.c b/src/game/gfx/model_anim.c
-index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7c4dd8e6e 100644
+index 88b219facb74895694c1f47c7ba1778c8d9769f5..77e5944c0afab605ce3914c8071501218d6aba9b 100644
 --- a/src/game/gfx/model_anim.c
 +++ b/src/game/gfx/model_anim.c
 @@ -58,7 +58,7 @@ void ModelAnim_StepActiveClip(ModelInstance *model) {
@@ -404,7 +404,17 @@ index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7
      src = model->bones[part].verts;
      for (i = 0; i < model->part_defs[part].vert_count; i++) {
          if (i == 5 || i == 7 || i == 0 || i == 1) {
-@@ -350,9 +350,9 @@ void Model_FindFirstMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_p
+@@ -337,6 +337,9 @@ void Model_FindFirstMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_p
+ 
+     (void)unused;
+     bone = Model_FindPartBone(model, part_id);
++    /* PC: a part without a marker (the sentries of stage 20 have none) left the caller's vector as it
++       was, which no caller has set: what the PS2's stack held. The bone's own place, instead. */
++    Vector_Copy(out_pos, model->bones[bone].mat[3]);
+     if (model->render_flags & 1) {
+         part = model->anim_bank->tracks[model->anim_bank->active_slot][bone].part_index;
+         if (part == 0xFFFF) {
+@@ -350,9 +353,9 @@ void Model_FindFirstMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_p
          goto walk_packet;
      }
  
@@ -416,7 +426,23 @@ index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7
      do {
          raw_verts = strip.head->tri_count;
          strip.head++;
-@@ -458,9 +458,9 @@ void Model_FindMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_pos, s
+@@ -424,6 +427,7 @@ walk_packet:
+         }
+     }
+ 
++    return;
+ transform_position:
+     Vector_ApplyMatrix(out_pos, model->bones[bone].mat, out_pos);
+ }
+@@ -445,6 +449,7 @@ void Model_FindMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_pos, s
+ 
+     (void)unused;
+     bone = Model_FindPartBone(model, part_id);
++    Vector_Copy(out_pos, model->bones[bone].mat[3]); /* PC: as in the first */
+     if (model->render_flags & 1) {
+         part = model->anim_bank->tracks[model->anim_bank->active_slot][bone].part_index;
+         if (part == 0xFFFF) {
+@@ -458,9 +463,9 @@ void Model_FindMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_pos, s
          goto walk_packet;
      }
  
@@ -428,7 +454,7 @@ index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7
      do {
          raw_verts = strip.head->tri_count;
          strip.head++;
-@@ -587,7 +587,7 @@ s32 Model_CountMarkerStrips(ModelInstance *model, s32 part_id) {
+@@ -587,7 +592,7 @@ s32 Model_CountMarkerStrips(ModelInstance *model, s32 part_id) {
      }
  
      if (model->render_flags & 0x4000) {
