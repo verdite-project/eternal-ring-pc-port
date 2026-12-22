@@ -148,7 +148,9 @@ def plan_rings(stage, info, ids):
     for first in range(0, len(ids["rings"]), 16):
         s = Script(f"rings {stage} {first}")
         s.advance(2)
-        for ring in ids["rings"][first:first + 16]:
+        for i, ring in enumerate(ids["rings"][first:first + 16]):
+            if info["actors"]:  # (at somebody, as many look for one)
+                s.do(f"near:actor:{(first + i) % info['actors']}", 20)
             s.do(f"cast:{ring}", 200)
         s.do("report", 30)
         scripts.append(s)
@@ -159,6 +161,7 @@ def plan_items(stage, info, ids):
     s = Script(f"items {stage}")
     s.advance(2)
     for item in ids["items"]:
+        s.do("home", 30)  # (one leads to another stage)
         s.do(f"use:{item}", 90)
         s.advance(1)
     s.do("report", 30)
@@ -282,7 +285,7 @@ def main():
     parser.add_argument("--pictures", type=int, default=6, help="about how many of each run (0: none)")
     parser.add_argument("--renderer", default="soft")
     parser.add_argument("--rings", default="1-127", help="what the plan rings casts, and the others choose from")
-    parser.add_argument("--items", default="1-60", help="what the plan items uses")
+    parser.add_argument("--items", default="1-127", help="what the plan items uses")
     parser.add_argument("--mortal", action="store_true", help="without --invincible")
     parser.add_argument("--also", default="", help="more options for the game, such as --float-check")
     options = parser.parse_args()

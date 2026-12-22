@@ -260,6 +260,10 @@ static void do_action(const DevAction *action) {
         wear_ring(action->number - 1, action->count);
         break;
     case DEV_USE:
+        if (action->number <= 0 || action->number >= 128 || item_info_table[action->number].name[0] == 0) {
+            port_log("dev: there is no item %d", action->number);
+            break;
+        }
         give(action->number, 1);
         item_use_request.item_id = (s16)action->number;
         item_use_request.pending = 1;
