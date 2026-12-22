@@ -86,6 +86,22 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
              if (msg->fade < 16 && msg->fading_out == 0) {
                  msg->fade++;
                  if (msg->fade == 16) {
+diff --git a/src/game/ui/load_save_shop.c b/src/game/ui/load_save_shop.c
+index d55881d1a16d02d1938ca64a3f9ee3da01847540..07b914069582a1ab9038d591d2a9432f759555ad 100644
+--- a/src/game/ui/load_save_shop.c
++++ b/src/game/ui/load_save_shop.c
+@@ -14,9 +14,9 @@
+ #include "game/input.h"
+ 
+ /* retail calls it with the text alone and no prototype in scope (implicit int) */
+-extern s32 item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
++extern void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
+ /* retail calls it with the text alone and no prototype in scope (implicit int) */
+-extern s32 item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text);
++extern void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
+ 
+ void LoadMenu_PickCard(void) {
+     /* retail reserves this frame space and never uses it */
 diff --git a/src/game/ui/menu_particle_draw.c b/src/game/ui/menu_particle_draw.c
 index ea7d9b9a28a410592f892b9d991d8a2700545d18..351e863539032a8193c467edd199bf4d921b186c 100644
 --- a/src/game/ui/menu_particle_draw.c
@@ -122,9 +138,18 @@ index a0fd870ca7c3e1c8a104098fd216e7bcf22b8281..a4e5f7fcf12c40e2872246c35c238980
          Hud_DrawSmallTextWithAlpha((difference >> 1) + 444, 28,
                  spell_entry_table[game_work_state.equipped_rings[bar->slot]].name, alpha / 16);
 diff --git a/src/game/ui/status_panel.c b/src/game/ui/status_panel.c
-index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..a479ae768aa6e9baf26a0bd3ce3c1178a0b7756b 100644
+index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a3017692bb6 100644
 --- a/src/game/ui/status_panel.c
 +++ b/src/game/ui/status_panel.c
+@@ -18,7 +18,7 @@
+ #include "game/script.h"
+ 
+ /* retail calls it without a prototype, with three arguments */
+-extern void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text, ...);
++extern void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
+ /* retail calls it without a prototype, with three or four arguments */
+ extern void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
+ 
 @@ -378,7 +378,7 @@ void StatusPanel_DrawClock(s32 pos_x, s32 pos_y) {
      corner_dy[3] = cosf(2.3561945f - dial_angle) * 31.112698f;
      UiPanel_DrawFrame(pos_x, pos_y, 0xA0, 0x34, 0x80);
