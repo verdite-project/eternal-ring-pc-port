@@ -356,6 +356,7 @@ static void test_strips(void) {
     static const float verts[4][4] = {{-200, -100, 0, 1}, {-200, 100, 0, 1}, {-100, -100, 0, 1}, {-100, 100, 0, 1}};
     static const float norms[1][4] = {{0, 0, -1, 0}};
     static const float yellow[4] = {200, 200, 0, 128};
+    static const float from_the_eye[4][4] = {{0}, {0}, {-1, 0, 0, 0}}, red_light[4][4] = {{1, 0, 0, 0}};
     float linked[4][4];
     const float *bones[1] = {&unit[0][0]};
     Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4);
@@ -379,6 +380,29 @@ static void test_strips(void) {
     take();
     PIXEL(270, 112, 128, 128, 128);
     PIXEL(170, 112, 0x10, 0x20, 0x30);
+
+    /* the normals' own count says which of them the other bone turns, whatever moves the place: here it turns them away
+       from the light */
+    memcpy(linked, unit, sizeof linked);
+    linked[0][0] = linked[2][2] = -1;
+    part.link_verts = 0;
+    m.light = from_the_eye;
+    m.colours = red_light;
+    begin();
+    native_strips_lit(&m, &part, 0);
+    take();
+    PIXEL(170, 112, 128, 0, 0);
+    part.link_norms = 1;
+    begin();
+    native_strips_lit(&m, &part, 0);
+    take();
+    PIXEL(170, 112, 0, 0, 0);
+    m.light = no_light;
+    m.colours = ambient;
+    part.link_norms = 0;
+    memcpy(linked, unit, sizeof linked);
+    linked[3][0] = 300;
+    part.link_verts = 2;
 
     /* a normal past the last is held, and counted */
     strip.at[2].normal = 7;

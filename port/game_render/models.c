@@ -457,7 +457,7 @@ static size_t part_strips_size(const NativePart *part) {
 
 static bool any_link(const NativeModel *m, const NativePart *parts) {
     for (uint32_t i = 0; i < m->part_count; i++) {
-        if (parts[i].link_verts) {
+        if (parts[i].link_verts || parts[i].link_norms) {
             return true;
         }
     }
