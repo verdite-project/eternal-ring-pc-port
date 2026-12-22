@@ -69,7 +69,7 @@ struct GpuPush {
 };
 static_assert(sizeof(GpuInstance) == 192 && sizeof(GpuPoint) == 48 && sizeof(GpuScene) == 80 && sizeof(GpuPush) == 32);
 
-enum { FLAG_ONLY_HOLES = 1, FLAG_BLED_LAYER = 2, FLAG_NEAREST = 4, FLAG_CLAMP = 8 };
+enum { FLAG_ONLY_HOLES = 1, FLAG_BLED_LAYER = 2, FLAG_NEAREST = 4, FLAG_CLAMP = 8, FLAG_DECAL = 16 };
 enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT };
 
 struct Texture {
@@ -105,6 +105,24 @@ uint32_t levels_of(uint32_t w, uint32_t h) {
         n++;
     }
     return n;
+}
+
+// A colour of a tag's own, the same in every run: a hue, bright or pale, from the letters.
+void colour_of_tag(const char *tag, uint8_t out[3]) {
+    uint32_t h = 2166136261u;
+    for (const char *p = tag ? tag : "?"; *p; p++)
+        h = (h ^ uint8_t(*p)) * 16777619u;
+    h ^= h >> 15;
+    float hue = float(h % 360) / 60, pale = float(h >> 12 & 3) * 0.15f;
+    for (int i = 0; i < 3; i++) {
+        float k = std::fmod(hue + float(i) * 2, 6.0f), v = std::clamp(std::fabs(k - 3) - 1, 0.0f, 1.0f);
+        out[i] = uint8_t(255 * (pale + (1 - pale) * v));
+    }
+}
+float packed_colour(const char *tag) {
+    uint8_t c[3];
+    colour_of_tag(tag ? tag : "(no tag)", c);
+    return float(c[0] | c[1] << 8 | c[2] << 16);
 }
 
 // The holes' colour made from the texels around them, so that filtering does not draw a rim of what the PS2 hid.
@@ -219,6 +237,7 @@ public:
     float shape() const { return settings.strict ? 1.0f : std::max(1.0f, settings.aspect / (4.0f / 3.0f)); }
     float fov() const { return settings.strict ? 1.0f : settings.fov_scale; }
     void set_settings(const RenderSettings &s);
+    uint32_t tags(RenderTag *out, uint32_t room) const;
     bool picture(float t, uint32_t *pixels, int width, int height); // pixels null: to the window
     void record(VkCommandBuffer cmd, const Frame &now, const Frame *before, float t);
 
@@ -809,6 +828,32 @@ void Renderer::end() {
         forget_unused();
 }
 
+uint32_t Renderer::tags(RenderTag *out, uint32_t room) const {
+    std::vector<RenderTag> all;
+    auto add = [&](const char *tag) {
+        if (!tag)
+            tag = "(no tag)";
+        for (RenderTag &t : all)
+            if (!strcmp(t.tag, tag)) {
+                t.draws++;
+                return;
+            }
+        RenderTag t{tag, {}, 1};
+        colour_of_tag(tag, t.colour);
+        all.push_back(t);
+    };
+    for (size_t i = 0; now_ && i < now_->items.size(); i++) {
+        const SceneItem &item = now_->items[i];
+        if (item.kind == SceneItem::INSTANCE)
+            add(now_->instances[item.index].in.tag);
+        else if (item.kind == SceneItem::FLAT)
+            add(now_->flats[item.index].style.tag);
+    }
+    for (uint32_t i = 0; i < room && i < all.size(); i++)
+        out[i] = all[i];
+    return uint32_t(all.size());
+}
+
 // ---- Pictures ----
 
 void Renderer::set_settings(const RenderSettings &in) {
@@ -1090,13 +1135,14 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
             g.fog_colour[k] = s.fog_colour[k];
             g.eye[k] = in.environment_eye[k];
         }
+        g.eye[3] = settings.tags ? packed_colour(in.tag) : 0;
         g.camera = in.camera;
         g.first_bone = s.first_bone;
         g.lights = s.lights;
         g.shade = in.shade;
         g.blend = in.state.blend;
         g.holes = in.state.holes;
-        g.fogged = in.state.fog;
+        g.fogged = !in.state.fog ? 0 : in.fog_from_vertex ? 2 : 1;
         g.fix = in.state.fix;
         memcpy(instances.data + i * sizeof g, &g, sizeof g);
     }
@@ -1107,6 +1153,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         g.blend = f.style.blend;
         g.holes = f.style.cut_holes ? RENDER_HOLES_CUT : RENDER_HOLES_DRAWN;
         g.fix = f.style.fix;
+        g.eye[3] = settings.tags ? packed_colour(f.style.tag) : 0;
         memcpy(instances.data + (now.instances.size() + i) * sizeof g, &g, sizeof g);
         float across = f.stretch ? 1 : wide;
         float edge = f.stretch                               ? 0
@@ -1150,6 +1197,8 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
     };
     VkPipeline bound = VK_NULL_HANDLE;
     auto use = [&](bool is_flat, RenderBlend blend, VkCompareOp test, bool z_test, bool z_write) {
+        if (settings.tags && blend != RENDER_OPAQUE)
+            blend = RENDER_OVER;
         GpuBlend b = blend == RENDER_OPAQUE ? GPU_OPAQUE : blend == RENDER_SUBTRACT ? GPU_SUBTRACT : GPU_ADD;
         VkPipeline p = pipeline(is_flat, b);
         if (p != bound)
@@ -1210,7 +1259,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
                 const RenderMeshPart &part = s.mesh->parts[p];
                 name_texture(push, s.textures[p], part.nearest, s.in.clamp_texture, true,
                              state.holes == RENDER_HOLES_CUT);
-                push.flags |= again ? FLAG_ONLY_HOLES : 0;
+                push.flags |= (again ? FLAG_ONLY_HOLES : 0) | (part.decal ? FLAG_DECAL : 0);
                 send(push);
                 vkCmdDrawIndexed(cmd, part.index_count, 1, part.first_index, 0, 0);
                 stats.draw_calls++;
@@ -1362,6 +1411,18 @@ void render_texmem_upload(int block, int buffer_width, int format, int x, int y,
     self->memory.upload(uint32_t(block), uint32_t(buffer_width), format, x, y, width, height, data);
 }
 
+void render_texmem_clear(void) { self->memory.clear(); }
+bool render_texmem_loaded(uint64_t tex0) {
+    render::TextureMemory::Tex0 t(tex0);
+    return render::TextureMemory::known(int(t.format)) && self->memory.loaded(t);
+}
+void render_texmem_download(int block, int buffer_width, int format, int x, int y, int width, int height, void *data) {
+    if (!render::TextureMemory::known(format)) {
+        self->log("render: a download of a format not known: " + std::to_string(format));
+        return;
+    }
+    self->memory.download(uint32_t(block), uint32_t(buffer_width), format, x, y, width, height, data);
+}
 void render_texmem_copy(int src_block, int src_width, int src_x, int src_y, int dst_block, int dst_width, int dst_x,
                         int dst_y, int format, int width, int height) {
     if (!render::TextureMemory::known(format)) {
@@ -1457,6 +1518,8 @@ void render_stats(RenderStats *stats) {
     self->count();
     *stats = self->stats;
 }
+
+uint32_t render_tags(RenderTag *tags, uint32_t room) { return self->tags(tags, room); }
 
 uint32_t render_over_above_one(const char **tags, uint32_t room) {
     for (uint32_t i = 0; i < room && i < self->over_tags.size(); i++)

@@ -134,14 +134,17 @@ Hash128 hash_bytes(const void *data, size_t size, Hash128 seed) {
     return {mix(a), mix(b)};
 }
 
-TextureMemory::TextureMemory() : mem_(BLOCKS * BLOCK_BYTES), hashes_(BLOCKS), stale_(BLOCKS, 1) {}
+TextureMemory::TextureMemory() : mem_(BLOCKS * BLOCK_BYTES), hashes_(BLOCKS), stale_(BLOCKS, 1), loaded_(BLOCKS) {}
+
+void TextureMemory::clear() { *this = TextureMemory(); }
 
 bool TextureMemory::known(int f) { return f == CT32 || f == CT24 || f == CT16 || f == CT16S || f == T8 || f == T4; }
 
 TextureMemory::Tex0::Tex0(uint64_t v)
     : block(v & 0x3FFF), width_64((v >> 14) & 63), format((v >> 20) & 63),
       width(1u << std::min<uint64_t>((v >> 26) & 15, 10)), height(1u << std::min<uint64_t>((v >> 30) & 15, 10)),
-      clut_block((v >> 37) & 0x3FFF), clut_format((v >> 51) & 15), clut_entry((v >> 56) & 31) {}
+      clut_block((v >> 37) & 0x3FFF), clut_format((v >> 51) & 15), clut_entry((v >> 56) & 31),
+      own_alpha((v >> 34) & 1) {}
 
 uint32_t TextureMemory::read(int format, uint32_t block, uint32_t width_64, uint32_t x, uint32_t y) const {
     const Layout &l = layout_of(format);
@@ -170,7 +173,7 @@ void TextureMemory::write(int format, uint32_t block, uint32_t width_64, uint32_
     uint32_t b = block_at(format, block, width_64, x / l.block_w, y / l.block_h);
     uint8_t *p = &mem_[b * BLOCK_BYTES];
     uint32_t unit = unit_table(format)[(y % l.block_h) * l.block_w + x % l.block_w];
-    stale_[b] = 1;
+    stale_[b] = loaded_[b] = 1;
     switch (l.units) {
     case 64:
         memcpy(p + unit * 4, &value, format == CT24 ? 3 : 4);
@@ -220,6 +223,35 @@ void TextureMemory::upload(uint32_t block, uint32_t width_64, int format, int x0
     }
 }
 
+void TextureMemory::download(uint32_t block, uint32_t width_64, int format, int x0, int y0, int w, int h,
+                             void *data) const {
+    uint8_t *to = static_cast<uint8_t *>(data);
+    size_t i = 0;
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++, i++) {
+            uint32_t v = read(format, block, width_64, uint32_t(x0 + x), uint32_t(y0 + y));
+            switch (format) {
+            case CT32:
+                memcpy(to + i * 4, &v, 4);
+                break;
+            case CT24:
+                memcpy(to + i * 3, &v, 3);
+                break;
+            case CT16:
+            case CT16S:
+                memcpy(to + i * 2, &v, 2);
+                break;
+            case T8:
+                to[i] = uint8_t(v);
+                break;
+            case T4:
+                to[i >> 1] = uint8_t(i & 1 ? (to[i >> 1] & 15) | v << 4 : v);
+                break;
+            }
+        }
+    }
+}
+
 void TextureMemory::copy(uint32_t src_block, uint32_t src_width_64, int sx, int sy, uint32_t dst_block,
                          uint32_t dst_width_64, int dx, int dy, int format, int w, int h) {
     // (read whole first: the game's scrolls copy within one texture)
@@ -252,10 +284,24 @@ void TextureMemory::hash_area(Hash128 &h, int format, uint32_t block, uint32_t w
         }
 }
 
+bool TextureMemory::loaded(const Tex0 &t) const {
+    auto area = [&](int format, uint32_t block, uint32_t width_64, uint32_t w, uint32_t h) {
+        const Layout &l = layout_of(format);
+        for (uint32_t y = 0; y * l.block_h < h; y++)
+            for (uint32_t x = 0; x * l.block_w < w; x++)
+                if (!loaded_[block_at(format, block, width_64, x, y)])
+                    return false;
+        return true;
+    };
+    return area(int(t.format), t.block, t.width_64, t.width, t.height) &&
+           (!t.indexed() || (t.format == T8 ? area(int(t.clut_format), t.clut_block, 1, 16, 16)
+                                             : area(int(t.clut_format), t.clut_block, 1, 8, 2)));
+}
+
 Hash128 TextureMemory::identity(const Tex0 &t) {
     // The place in memory is left out: the same picture at another address is the same texture.
-    uint32_t shape[6] = {t.format,   t.width, t.height, t.indexed() ? t.clut_format : 0, t.indexed() ? t.clut_entry : 0,
-                         t.indexed()};
+    uint32_t shape[7] = {t.format,   t.width, t.height, t.indexed() ? t.clut_format : 0, t.indexed() ? t.clut_entry : 0,
+                         t.indexed(), t.own_alpha};
     Hash128 h = hash_bytes(shape, sizeof shape);
     hash_area(h, int(t.format), t.block, t.width_64, t.width, t.height);
     if (t.indexed())
@@ -285,7 +331,7 @@ std::vector<uint32_t> TextureMemory::decode(const Tex0 &t) const {
                 v = (v & 0xFFFFFF) | 0x80000000u;
             else if (t.format == CT16 || t.format == CT16S)
                 v = rgba_of_16(v);
-            out[size_t(y) * t.width + x] = v;
+            out[size_t(y) * t.width + x] = t.own_alpha ? v : (v & 0xFFFFFF) | 0x80000000u;
         }
     return out;
 }

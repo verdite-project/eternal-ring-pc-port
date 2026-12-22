@@ -23,7 +23,7 @@ extern "C" {
 
 #define RENDER_SCREEN_W 640
 #define RENDER_SCREEN_H 224
-#define RENDER_MAX_BONES 256
+#define RENDER_MAX_BONES 1024
 
 typedef uint32_t RenderTexture; /* 0: no texture (white) */
 typedef uint32_t RenderMesh;    /* 0: none */
@@ -46,6 +46,7 @@ typedef struct {
     int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */
     bool vsync;
     bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
+    bool tags;           /* developers: each draw in its tag's colour, to see which of the game's draws a pixel is */
     bool half_line;      /* strict only: the field sceGsSetHalfOffset moves up by half a line */
 } RenderSettings;
 
@@ -69,6 +70,11 @@ void render_texmem_upload(int block, int buffer_width, int format, int x, int y,
                           const void *data);
 void render_texmem_copy(int src_block, int src_width, int src_x, int src_y, int dst_block, int dst_width, int dst_x,
                         int dst_y, int format, int width, int height);
+void render_texmem_download(int block, int buffer_width, int format, int x, int y, int width, int height, void *data);
+/* All of it 0 and never loaded, as at the start. */
+void render_texmem_clear(void);
+/* False if some of a TEX0's texture or palette is where nothing was ever loaded (developers). */
+bool render_texmem_loaded(uint64_t tex0);
 /* The texture a TEX0 value names as memory is now. Good for this frame, and as long as a mesh has it; ask again for the
  * next frame (cheap when nothing changed). 0 if the format is not known. */
 RenderTexture render_texture_tex0(uint64_t tex0);
@@ -92,6 +98,7 @@ typedef struct {
     uint32_t first_index, index_count;
     RenderTexture texture;
     bool nearest;
+    bool decal; /* the texture's colour as it is, whatever the light */
 } RenderMeshPart;
 
 /* Triangles: three indices each. */
@@ -188,6 +195,7 @@ typedef struct {
     float point_light[4];       /* world place, radius; radius 0: none */
     float point_colour[3];
     float fog[2];               /* F = fog[0] + fog[1] / W; 255 none */
+    bool fog_from_vertex;       /* F is the vertex's normal[0] instead (not with the lit shades) */
     float z_bias;               /* added to z_scale */
     float z_offset_bias;        /* added to z_offset */
     float projection[4][4];     /* RENDER_SHADE_PROJECTED: world to s and t */
@@ -247,6 +255,16 @@ typedef struct {
 } RenderStats;
 
 void render_stats(RenderStats *stats);
+
+typedef struct {
+    const char *tag;
+    uint8_t colour[3];
+    uint32_t draws;
+} RenderTag;
+
+/* The tags in the frame ended last, with the colours that settings.tags shows them in. Returns how many there are;
+ * fills in at most `room`. */
+uint32_t render_tags(RenderTag *tags, uint32_t room);
 
 /* The tags of the "over" draws whose alpha may have passed 1.0 since the start, which the renderer cannot draw exactly
  * (DESIGN.md, Materials). Each is also logged once. Returns how many there are; fills in at most `room`. */
