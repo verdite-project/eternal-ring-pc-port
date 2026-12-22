@@ -271,6 +271,7 @@ private:
     void make_samplers();
     VkPipeline pipeline(bool flat, GpuBlend blend);
     bool make_targets();
+    bool make_targets(int width, int height, uint32_t samples);
     void drop_targets();
     void name_image(uint32_t index, VkImageView view);
     std::shared_ptr<HeldBuffer> make_held(const void *data, size_t size, VkBufferUsageFlags usage);
@@ -308,6 +309,8 @@ private:
     std::map<uint32_t, VkPipeline> pipelines_;
 
     Image colour_, depth_, picture_, captures_[CAPTURES + 1]; // the last: the newest capture of any frame
+    Image halved_[4]; // the picture at a half, a quarter ...: made when it is shown that much smaller
+    uint32_t wanted_samples_ = 0; // (samples_ is less when there is no memory for them)
     bool new_captures_ = false, kept_drawn_ = false;
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
 };
@@ -973,6 +976,8 @@ void Renderer::drop_targets() {
     gpu.release(picture_);
     for (Image &i : captures_)
         gpu.release(i);
+    for (Image &i : halved_)
+        gpu.release(i);
 }
 
 bool Renderer::make_targets() {
@@ -986,9 +991,20 @@ bool Renderer::make_targets() {
     uint32_t samples = settings.strict ? 1 : uint32_t(settings.samples);
     while (samples > 1 && !(can & samples))
         samples /= 2;
-    if (picture_.image && picture_.width == uint32_t(w) && picture_.height == uint32_t(h) &&
-        samples_ == VkSampleCountFlagBits(samples))
+    if (picture_.image && picture_.width == uint32_t(w) && picture_.height == uint32_t(h) && wanted_samples_ == samples)
         return true;
+    wanted_samples_ = samples;
+    while (!make_targets(w, h, samples)) {
+        if (samples == 1)
+            return false;
+        samples /= 2;
+        log("render: no memory for a picture of " + std::to_string(w) + "x" + std::to_string(h) + " with " +
+            std::to_string(samples * 2) + " samples: " + std::to_string(samples));
+    }
+    return true;
+}
+
+bool Renderer::make_targets(int w, int h, uint32_t samples) {
     // The captures' places in the descriptor set are written again below: nothing may be reading them.
     gpu.wait_idle();
     drop_targets();
@@ -1399,7 +1415,24 @@ void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t wi
         gpu.barrier(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     }
-    blit(cmd, picture_.image, picture_.width, picture_.height, to, (int(width) - w) / 2, (int(height) - h) / 2, w, h);
+    // One reading of four texels does for up to half the size; a picture made larger still is halved first, all of it counted.
+    const Image *from = &picture_;
+    for (Image &half : halved_) {
+        if (from->width <= uint32_t(w) * 2 && from->height <= uint32_t(h) * 2)
+            break;
+        if (!half.image)
+            half = gpu.make_image(picture_.format, (from->width + 1) / 2, (from->height + 1) / 2,
+                                  VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+        if (!half.image)
+            break;
+        gpu.barrier(half.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        blit(cmd, from->image, from->width, from->height, half.image, 0, 0, int(half.width), int(half.height));
+        gpu.barrier(half.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, TRANSFER,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);
+        from = &half;
+    }
+    blit(cmd, from->image, from->width, from->height, to, (int(width) - w) / 2, (int(height) - h) / 2, w, h);
     VkImageLayout now = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkPipelineStageFlags2 stage = TRANSFER;
     VkAccessFlags2 access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
