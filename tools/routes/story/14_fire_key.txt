@@ -16,16 +16,30 @@ walk 1500 -950 40 -630
 use prop 16
 until flag11.12 = 2 within 1500
 # The platform (prop 8) has gone to its far end. From there over the ledge to the row of platforms in the west: the
-# lever prop 15 sends prop 7 across with the player on it, and there it holds prop 8 before the cabin on its way back
+# lever prop 15 sends prop 7 across with the player on it, and there it holds prop 8 before the cabin on its way back.
+# Prop 8 starts back 1500 ticks after it came, and prop 7 must have left by then, but not more than some 1000 earlier, or
+# it is home again too. Turning by the pad takes too long for that. Then prop 7 has to come to a stop.
+controls modern
+walk 180 -903 60 -630
+wait 800
 use prop 15
 until flag11.12 = 1 within 3000
 until flag11.12 = 2 within 3000
+wait 250
 walk 1050 -300 60 -630
 use prop 43
 until flag11.29 = 1
 until free = 1
+# It lies on the lower floor: down the shaft of the first lift, which is below again (it cannot be called from above)
+walk 300 2550 40 0
+drop 300 2150
+walk 1523 1340 60 870
 use item 0
 until have6 = 1
+walk 300 2150 40 870
+use prop 11
+until flag11.2 = 1 within 600
+until flag11.2 = 2 within 3000
 use prop 20 item 6
 until flag11.28 = 1
 until free = 1

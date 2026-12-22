@@ -417,7 +417,7 @@ static void tap(const char *button) {
     if (now >= tapped + 16) {
         tapped = now;
         if (modern && game_work_state.clock_pause_b == 0) {
-            act(strcmp(button, "triangle") == 0 ? "attack" : "interact", 6);
+            act(strcmp(button, "triangle") == 0 ? "attack" : strcmp(button, "square") == 0 ? "cast" : "interact", 6);
         } else {
             hold(button, 6);
         }
@@ -483,9 +483,11 @@ static int fight(void) {
 }
 
 /* ---- The file's lines ---------------------------------------------------------------------------- */
+static int was_free; /* the player was free once since the line began: a scene that begins after that ends `meet` */
+
 static void next_line(void) {
     line_at++;
-    line_began = 0;
+    line_began = was_free = 0;
     stuck_times = uses = 0;
     fight_until = 0;
     way_count = 0;
@@ -495,6 +497,26 @@ static void next_line(void) {
         port_log("route: done at vblank %lld, stage %d, hp %d", (long long)port_vblank_count(), current_stage_id,
                  game_work_state.cur_hp);
     }
+}
+
+/* straight on over an edge to x, z, deeper than `walk` would fall; 1 once the player stands below */
+static int drop(f32 x, f32 z) {
+    static f32 from;
+    static int line = -1;
+    f32 target[4] = {x, game_camera.pos[1], z, 1.0f};
+
+    if (line != line_at) {
+        line = line_at;
+        from = player_render_work.eye_height_offset;
+    }
+    if (player_render_work.falling) {
+        return 0;
+    }
+    if (player_render_work.eye_height_offset > from + 100.0f) {
+        return 1;
+    }
+    steer(target, 1, 0);
+    return 0;
 }
 
 /* one decision on the way to x, z; 1 when there */
@@ -588,6 +610,11 @@ static int walk(f32 x, f32 z, f32 near) {
     }
     steer(target, 1, 0);
     return 0;
+}
+
+/* for port/dev/story.c: 1 while the player fights somebody else, who stands in the way */
+int dev_route_in_the_way(const ModelInstance *wanted) {
+    return (long long)port_vblank_count() < fight_until && enemy_near(350.0f) != wanted && fight();
 }
 
 /* for port/dev/story.c */
@@ -770,11 +797,11 @@ void dev_route_frame(void) {
     } else if (game_work_state.clock_pause_b != 0 || game_work_state.menu_request != 0 ||
                game_work_state.cam_anchor_flag_b != 0) {
         way_count = 0;
-        if ((strcmp(word, "use") == 0 && uses > 0) || strcmp(word, "meet") == 0) {
+        if ((strcmp(word, "use") == 0 && uses > 0) || (strcmp(word, "meet") == 0 && was_free)) {
             next_line();
         }
         return; /* (the game has the player) */
-    } else if (current_stage_id != line_stage) {
+    } else if ((was_free = 1) && current_stage_id != line_stage) {
         done = 1; /* the way led out of the stage */
     } else if ((fighting || now < fight_until) && fight()) {
         return;
@@ -782,6 +809,8 @@ void dev_route_frame(void) {
         storey = NAN;
         done = sscanf(text, "%*s %f %f %f %f", &a, &b, &c, &storey) >= 2 && walk(a, b, c);
         storey = NAN;
+    } else if (strcmp(word, "drop") == 0) {
+        done = sscanf(text, "%*s %f %f", &a, &b) == 2 && drop(a, b);
     } else if (strcmp(word, "face") == 0) {
         f32 target[4] = {0.0f, game_camera.pos[1], 0.0f, 1.0f};
 

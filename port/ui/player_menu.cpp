@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <string>
 
+#include "card_saves.hpp"
 #include "key_glyphs.hpp"
 #include "menu_hint.hpp"
 #include "menu_model.hpp"
@@ -307,6 +308,7 @@ void PlayerMenu::State::set_open(bool now) {
             rows.set_pad_family(pad_family);
         }
         SDL_free(pads);
+        card_saves_menu_opened();
         model.open_at(model.tab());
         shown_page = -1; // (from the top)
         document->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
@@ -733,6 +735,7 @@ void PlayerMenu::update(float dp) {
         s.pad_next_ms = now + PAD_REPEAT_MS;
         s.press(MenuInput(s.pad_held));
     }
+    card_saves_update();
     s.model.rows_changed(); // (a row may have gone dim or come back: a setting changed elsewhere)
     if (s.open) {
         s.write(dp);

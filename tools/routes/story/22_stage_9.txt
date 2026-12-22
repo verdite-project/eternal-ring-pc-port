@@ -1,0 +1,14 @@
+#! --frames 30000
+# Stage 9 from the south: prop 11 opens the way to stage 16
+level 33
+fight well
+safe on
+use prop 11
+talk
+use prop 11
+talk
+walk 2000 -3700 60
+stage 16
+until free = 1 within 3000
+save 0
+end

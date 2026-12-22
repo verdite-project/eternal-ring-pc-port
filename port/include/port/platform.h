@@ -43,6 +43,9 @@ extern PortOptions port_options;
 
 /* The data folder (port/include/port/data_dir.h): saves, settings, captures */
 const char *port_data_dir(void);
+/* The folder that is a memory card (0 or 1), made when it is not there; NULL when it cannot be (port/sdk/libmc.c). Until the
+   next call. */
+const char *port_card_folder(int port);
 
 /* ---- Host time (port/platform/host_time.c) --------------------------------------------------- */
 

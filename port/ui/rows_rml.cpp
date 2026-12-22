@@ -133,7 +133,14 @@ std::string rows_rml(const RowSource &rows, const MenuModel &model) {
         rml_escaped(out, r.label);
         out += "</label>";
         if (shape.kind == RowKind::action) {
-            out += focused && shape.enabled ? "<value>Enter</value>" : "";
+            const std::string text = rows.value_text(tab, row);
+            if (!text.empty()) {
+                out += "<value>";
+                rml_escaped(out, text);
+                out += "</value>";
+            } else {
+                out += focused && shape.enabled ? "<value>Enter</value>" : "";
+            }
         } else if (shape.kind == RowKind::binding) {
             slots_rml(out, rows, model, tab, row, shape, focused);
         } else {
