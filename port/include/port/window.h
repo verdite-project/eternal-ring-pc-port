@@ -36,6 +36,8 @@ int port_window_fullscreen(void);
 void port_window_set_fullscreen(int on);
 /* A last word to the player before the program ends: in a box over the window, in the log without a visible one. */
 void port_window_say(const char *text);
+/* The same before there is a window too, and not logged: for a player's PORT_FATAL (port/host.h) */
+void port_window_say_fatal(const char *text);
 /* How many pictures a second the window's screen shows; 60 when it does not say. */
 double port_window_refresh_rate(void);
 
