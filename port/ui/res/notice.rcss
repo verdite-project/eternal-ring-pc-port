@@ -1,0 +1,31 @@
+/* A notice's look (notice.rml), in the menu's colours. Near the head of the picture: the game's own messages are at its
+   foot. */
+div {
+	display: block;
+}
+
+body {
+	display: block;
+	font-family: Barlow;
+	font-size: 19dp;
+	color: #f0eadb;
+	width: 100%;
+	height: 100%;
+}
+
+#box {
+	position: absolute;
+	top: 26dp;
+	left: 0;
+	right: 0;
+	text-align: center;
+}
+
+/* (its lines do not wrap: RmlUi would shrink it to its narrowest word) */
+#text {
+	display: inline-block;
+	padding: 8dp 20dp;
+	border: 1dp #7a683f;
+	white-space: nowrap;
+	decorator: vertical-gradient(#0e1717e8 #070c0df0);
+}

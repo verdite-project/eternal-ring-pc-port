@@ -16,6 +16,11 @@ void port_window_close(void);
 int port_window_is_open(void);
 /* Shows a picture's pixels (none when its size is 0) and handles the window's events: closing it ends the program. */
 void port_window_present(const PortGsFrame *frame);
+/* The window over the whole screen or not (F11, and the setting graphics.fullscreen); nothing without a window. */
+int port_window_fullscreen(void);
+void port_window_set_fullscreen(int on);
+/* How many pictures a second the window's screen shows; 60 when it does not say. */
+double port_window_refresh_rate(void);
 
 /* The port's own menu, for the window: every call on the game's thread. */
 typedef struct {
@@ -23,9 +28,11 @@ typedef struct {
     int (*is_open)(void);
     /* An SDL_Event, before anyone but a key binding that waits for its key (port_controls_event): 1 when taken */
     int (*event)(const void *sdl_event);
-    /* One of the port's own actions pressed (ACTION_*, port/include/port/controls.h), but for ACTION_FULLSCREEN, which
-       the window does itself */
+    /* One of the port's own actions pressed (ACTION_*, port/include/port/controls.h) */
     void (*action)(int action);
+    /* Draws the menu with the window's SDL_Renderer over the picture just drawn (NULL: nothing to draw). Not called with
+       the native renderer, which draws it itself (port_ui_window_frame, port/include/port/ui.h) */
+    void (*draw)(void *sdl_renderer);
 } PortWindowMenu;
 /* The menu to use from now on (it is kept, not copied); NULL: none. */
 void port_window_set_menu(const PortWindowMenu *menu);

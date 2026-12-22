@@ -135,6 +135,11 @@ const char *port_settings_take_problem(void);
    --set's changes, and gives port_options the renderer and the disc the command line did not name. NULL, or the change
    that names no setting or value. */
 const char *port_settings_start(const char *const *assignments, int count);
+/* 1 when this run is one a person plays. A test or a measurement must be the same whatever the player chose, and change
+   nothing. */
+int port_run_is_played(void);
+/* 1 when settings.json, not the command line, named the renderer: the start may then go on with another. */
+int port_settings_chose_renderer(void);
 /* Puts the settings that changed since the last call into effect (each one the first time), and has the file written.
    The game's thread, each vblank, once the window and the sound are there. */
 void port_settings_apply(void);

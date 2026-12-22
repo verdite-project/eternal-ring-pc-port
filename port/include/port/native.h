@@ -20,5 +20,7 @@ void port_native_present(void);
    field (0 even, 1 odd), at 640x224 whatever the settings; otherwise at the settings' size. rgba has room for
    PORT_GS_FRAME_PIXELS. */
 int port_native_picture(int strict, int field, uint32_t *rgba, uint32_t *width, uint32_t *height);
+/* What a window of that size would show, the player menu included; 0 when there is no frame yet. */
+int port_native_window_picture(uint32_t *rgba, int width, int height);
 
 #endif

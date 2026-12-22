@@ -1,0 +1,28 @@
+<rml>
+<head>
+	<title>Eternal Ring</title>
+	<link type="text/rcss" href="menu.rcss"/>
+</head>
+<!-- The player menu (port/ui/player_menu.cpp fills #emblem, #tabs, #version, #rows, #help and #prompts): the title and
+     the sections' rings along the top, the section's rows and the focused row's help under them, the keys at the foot -->
+<body>
+	<div id="shade"></div>
+	<div id="window">
+		<div id="frame">
+			<div id="header">
+				<div id="emblem"></div>
+				<div id="title"><div id="name">ETERNAL RING</div><div id="subtitle">Settings</div></div>
+				<div id="tabs"></div>
+			</div>
+			<div id="main">
+				<div id="rows"></div>
+				<div id="help"></div>
+			</div>
+			<div id="foot">
+				<div id="prompts"></div>
+				<div id="version"></div>
+			</div>
+		</div>
+	</div>
+</body>
+</rml>

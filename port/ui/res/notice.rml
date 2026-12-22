@@ -1,0 +1,11 @@
+<rml>
+<head>
+	<title>Eternal Ring notice</title>
+	<link type="text/rcss" href="notice.rcss"/>
+</head>
+<!-- A notice (port/include/port/notice.h): a line near the head of the picture for a few seconds. port/ui/ui.cpp
+     writes #text. -->
+<body>
+	<div id="box"><div id="text"></div></div>
+</body>
+</rml>

@@ -245,6 +245,7 @@ add_library(er_port STATIC
     port/platform/fiber.c
     port/platform/file_replace.c
     port/platform/gs.c
+    port/platform/hold.c
     port/platform/host_keys.c
     port/platform/host_time.c
     port/platform/input.c
@@ -263,6 +264,7 @@ add_library(er_port STATIC
     port/platform/settings.c
     port/platform/settings_apply.c
     port/platform/settings_table.c
+    port/platform/shots.c
     port/platform/vblank_list.c
     port/platform/vif1.c
     port/platform/vu1.c
@@ -331,9 +333,11 @@ find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
     target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/controls_sdl.c)
     target_link_libraries(er_port PRIVATE SDL3::SDL3)
+    include(cmake/ui.cmake) # the player menu (port/ui)
 else()
     message(STATUS "SDL3 not found: no window (headless only)")
-    target_sources(er_port PRIVATE port/platform/window_none.c port/platform/controls_none.c)
+    target_sources(er_port PRIVATE port/platform/window_none.c port/platform/controls_none.c
+        port/ui/ui_none.c)
 endif()
 
 # ---- The parts in folders of their own (the list at the top) ----------------------------------------
@@ -436,6 +440,24 @@ er_test(quick_history port/platform/quick_history_rules.c)
 er_test(quick_info port/platform/quick_info.c)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
+# the player menu's parts (port/ui): tests/ui_NAME_test.cpp
+function(er_ui_test name)
+    cmake_parse_arguments(T "" "" "LIBS" ${ARGN})
+    add_executable(ui_${name}_test ${CMAKE_SOURCE_DIR}/tests/ui_${name}_test.cpp ${T_UNPARSED_ARGUMENTS})
+    target_include_directories(ui_${name}_test PRIVATE port/ui port/render port/include)
+    target_link_libraries(ui_${name}_test PRIVATE ${T_LIBS})
+    set_target_properties(ui_${name}_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(ui_${name}_test PRIVATE -Wall -Wextra -Wshadow)
+    add_test(NAME ui_${name} COMMAND ui_${name}_test)
+endfunction()
+er_ui_test(menu port/ui/menu_model.cpp)
+er_ui_test(rows port/ui/menu_model.cpp port/ui/setting_row.cpp port/ui/rows_rml.cpp port/platform/controls_none.c
+    port/platform/play_controls.c)
+if(SDL3_FOUND) # (SDL's controller types and labels)
+    er_ui_test(pad_glyphs port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
+    er_ui_test(menu_hint port/ui/menu_hint.cpp port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
+    er_ui_test(key_glyphs LIBS er_ui_pictures)
+endif()
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)
 er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)

@@ -15,12 +15,15 @@
 #include "port/input.h"
 #include "port/log_ring.h"
 #include "port/native.h"
+#include "port/notice.h"
 #include "port/platform.h"
 #include "port/quicksave.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
+#include "port/shots.h"
 #include "port/sound_iop.h"
 #include "port/thread_name.h"
+#include "port/ui.h"
 #include "port/vblank_list.h"
 #include "port/version.h"
 #include "port/window.h"
@@ -77,7 +80,10 @@ static void usage(FILE *out) {
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
         "  --quick-load [V:]SLOT,...  quick load, the same way; or a quick save's file (docs/QUICK_SAVES.md)\n"
-        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4)\n"
+        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4); or the\n"
+        "                     menu's: menu.down, menu.page.sound...; or shot[=NAME] (docs/PLAYER_MENU.md)\n"
+        "  --shots DIR        where --keys' shots go: pictures of the window's contents, menu included, in the sizes\n"
+        "                     of --shot-sizes WxH,... (1280x720)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
@@ -130,6 +136,9 @@ static int set_count;
 /* --quick-save-at and --quick-load */
 static const char *quick_save_at, *quick_load;
 
+/* --shots and --shot-sizes */
+static const char *shots, *shot_sizes;
+
 static void bad_option(const char *option, const char *wants, const char *got) {
     fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
     exit(2);
@@ -167,7 +176,8 @@ static void parse_options(int argc, char **argv) {
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
-        {"--quick-load", &quick_load},
+        {"--quick-load", &quick_load},            {"--shots", &shots},
+        {"--shot-sizes", &shot_sizes},
         {"--record-gs", &port_options.record_gs},
     };
     static const struct {
@@ -384,6 +394,9 @@ int main(int argc, char **argv) {
     if (!port_quick_options(quick_save_at, quick_load)) {
         bad_option("--quick-save-at", "V[:SLOT],... and --quick-load [V:]SLOT|FILE,..., slots 0 to 9, in order", "this");
     }
+    if (!port_shots_options(shots, shot_sizes)) {
+        bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
@@ -395,13 +408,24 @@ int main(int argc, char **argv) {
         return port_dev_list_stages();
     }
     port_gs_init();
+    port_ui_init(port_run_is_played());
     port_host_keys_start();
     if (!port_options.headless && !port_window_open(port_native_on)) {
         port_log("no window: running headless");
         port_options.headless = 1;
     }
     if (port_native_on && !port_native_open(port_window_handle())) {
-        PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
+        if (!port_settings_chose_renderer() || !port_gs_has_renderer("soft")) {
+            PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
+        }
+        /* (the setting stays: a driver's update may be all it needs) */
+        port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
+        port_window_close();
+        port_options.renderer = "soft";
+        port_gs_init();
+        if (!port_options.headless && !port_window_open(0)) {
+            PORT_FATAL("no window");
+        }
     }
     /* a headless run is silent */
     port_sound_init(!port_options.headless && !port_options.no_audio);
