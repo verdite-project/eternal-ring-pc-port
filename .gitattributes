@@ -2,3 +2,5 @@
 *.png binary
 *.ttf binary
 *.otf binary
+# (CRLF in the repository too: people download this one file by itself)
+build-and-play.bat -text
