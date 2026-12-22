@@ -273,7 +273,7 @@ static void draw_or_skip(void) {
 /* The native renderer's vblank: the newest frame shown, and the pictures asked for */
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
-    int dumping = dumping_now();
+    int dumping = dumping_at(vblanks);
     int drawn = dumping && port_native_picture(reference != NULL, field, frame.rgba, &frame.width, &frame.height);
 
     if (reference == NULL) {
