@@ -33,17 +33,29 @@ bool Window::prepare(void *sdl_window, GpuConfig &config) {
 #endif
 }
 
-void Window::size(int &w, int &h) const {
-    w = h = 0;
-#ifdef RENDER_SDL
-    if (sdl_)
-        SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(sdl_), &w, &h);
-#endif
+bool Window::prepare_nowhere(GpuConfig &config) {
+    config.instance_extensions = {VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME};
+    config.make_surface = [](VkInstance instance) {
+        VkSurfaceKHR s = VK_NULL_HANDLE;
+        VkHeadlessSurfaceCreateInfoEXT info{};
+        info.sType = VK_STRUCTURE_TYPE_HEADLESS_SURFACE_CREATE_INFO_EXT;
+        if (vkCreateHeadlessSurfaceEXT)
+            vkCreateHeadlessSurfaceEXT(instance, &info, nullptr, &s);
+        return s;
+    };
+    return true;
 }
 
 void Window::attach(Gpu *gpu, void *sdl_window) {
     gpu_ = gpu;
-    sdl_ = sdl_window;
+    int w = 640, h = 480;
+#ifdef RENDER_SDL
+    if (sdl_window)
+        SDL_GetWindowSizeInPixels(static_cast<SDL_Window *>(sdl_window), &w, &h);
+#else
+    (void)sdl_window;
+#endif
+    see_size(w, h);
     for (VkSemaphore &s : ready_) {
         VkSemaphoreCreateInfo info{};
         info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
@@ -67,7 +79,8 @@ void Window::detach() {
         vkDestroySwapchainKHR(gpu_->device, chain_, nullptr);
     for (VkSemaphore s : ready_)
         vkDestroySemaphore(gpu_->device, s, nullptr);
-    *this = Window();
+    gpu_ = nullptr;
+    chain_ = VK_NULL_HANDLE;
 }
 
 void Window::set_vsync(bool on) {
@@ -107,11 +120,13 @@ bool Window::make() {
     vkGetPhysicalDeviceSurfacePresentModesKHR(gpu_->physical, gpu_->surface, &n, nullptr);
     std::vector<VkPresentModeKHR> modes(n);
     vkGetPhysicalDeviceSurfacePresentModesKHR(gpu_->physical, gpu_->surface, &n, modes.data());
-    VkPresentModeKHR mode = VK_PRESENT_MODE_FIFO_KHR;
-    if (!vsync_)
-        for (VkPresentModeKHR want : {VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_MAILBOX_KHR})
-            if (std::find(modes.begin(), modes.end(), want) != modes.end())
-                mode = want;
+    // Neither tears nor keeps anyone waiting: the newest picture at each refresh. (Pictures are made one a refresh.)
+    VkPresentModeKHR want = vsync_ ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
+    if (!vsync_ && std::find(modes.begin(), modes.end(), want) == modes.end())
+        want = VK_PRESENT_MODE_MAILBOX_KHR;
+    VkPresentModeKHR mode =
+        std::find(modes.begin(), modes.end(), want) != modes.end() ? want : VK_PRESENT_MODE_FIFO_KHR;
+    queues = mode == VK_PRESENT_MODE_FIFO_KHR;
     drop();
     VkSwapchainCreateInfoKHR info{};
     info.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -159,18 +174,29 @@ VkImage Window::acquire(VkSemaphore &ready, VkSemaphore &drawn) {
     size(w, h);
     if (w <= 0 || h <= 0)
         return VK_NULL_HANDLE;
+    constexpr uint64_t LONGEST = 100000000; // nanoseconds
     for (int attempt = 0; attempt < 2; attempt++) {
-        if ((stale_ || uint32_t(w) != width || uint32_t(h) != height) && attempt == 0 && !make())
+        if (attempt == 0 && (stale_ || !chain_ || w != made_for_w_ || h != made_for_h_)) {
+            made_for_w_ = w;
+            made_for_h_ = h;
+            if (!make()) {
+                stale_ = true;
+                return VK_NULL_HANDLE;
+            }
+        }
+        if (attempt == 1 && !make()) {
+            stale_ = true;
             return VK_NULL_HANDLE;
-        if (attempt == 1 && !make())
-            return VK_NULL_HANDLE;
+        }
         ready = ready_[gpu_->slot()];
-        VkResult r = vkAcquireNextImageKHR(gpu_->device, chain_, UINT64_MAX, ready, VK_NULL_HANDLE, &image_);
+        VkResult r = vkAcquireNextImageKHR(gpu_->device, chain_, LONGEST, ready, VK_NULL_HANDLE, &image_);
         if (r == VK_SUCCESS || r == VK_SUBOPTIMAL_KHR) {
             stale_ = r == VK_SUBOPTIMAL_KHR;
             drawn = drawn_[image_];
             return images_[image_];
         }
+        if (r == VK_TIMEOUT || r == VK_NOT_READY)
+            return VK_NULL_HANDLE;
         if (r != VK_ERROR_OUT_OF_DATE_KHR) {
             gpu_->ok(r, "vkAcquireNextImageKHR");
             return VK_NULL_HANDLE;

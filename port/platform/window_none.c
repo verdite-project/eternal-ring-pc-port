@@ -1,6 +1,7 @@
 /* Built without SDL3: no window, and the host's devices give nothing (port/include/port/window.h, input.h). */
 #include "port/controls.h"
 #include "port/input.h"
+#include "port/platform.h"
 #include "port/window.h"
 
 int port_window_open(int for_vulkan) {
@@ -32,12 +33,27 @@ void port_window_present(const PortGsFrame *frame) {
     (void)frame;
 }
 
+void port_window_events(void) {
+}
+
+int port_window_read_mouse(void) {
+    return 0;
+}
+
+void port_window_place(PortWindowPlace *place) {
+    *place = (PortWindowPlace){0, 0, 0, 0};
+}
+
 int port_window_fullscreen(void) {
     return 0;
 }
 
 void port_window_set_fullscreen(int on) {
     (void)on;
+}
+
+void port_window_say(const char *text) {
+    port_log("%s", text);
 }
 
 double port_window_refresh_rate(void) {

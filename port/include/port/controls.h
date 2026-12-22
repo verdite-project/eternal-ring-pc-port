@@ -150,7 +150,7 @@ typedef struct {
     int mouse_look;     /* in play the mouse turns and tilts the view: 0 or 1 */
     double mouse_sensitivity; /* PORT_MOUSE_SENSITIVITY_MIN to _MAX: 1.0 is 0.15 degrees a pixel */
     int invert_y;       /* the mouse's tilt turned around (0 or 1) */
-    int mouse_lead;     /* the picture turns with the mouse between the game's steps, once a renderer can: 0 or 1 */
+    int mouse_lead;     /* the picture turns with the mouse between the game's steps, with the modern renderer: 0 or 1 */
     int play_preset;    /* the PlayPreset the play actions' slots started from (port/include/port/play_controls.h) */
 } PortControls;
 

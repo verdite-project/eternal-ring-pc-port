@@ -30,6 +30,9 @@ Controller Configuration screen therefore changes nothing; it is still there.
   a stick pushed all the way turns at `stick_turn_speed` percent of it (200).
 - **The mouse** turns the view by the distance it moved, 0.15 degrees a pixel at `mouse_sensitivity` 1. A spell that slows
   the player slows the sticks, not the mouse. In a menu, out of the window or with the port's menu open it is let go.
+- **`mouse_lead`** (Low-Latency Mouse Look, off by default as in Citadel) turns each picture by what the mouse has moved
+  since the game last took its motion. The game's own view and aim follow at its next step, unchanged
+  ([render/DESIGN.md](render/DESIGN.md), "Pictures between game frames").
 - **Rings** can be chosen by number and backwards, which the PS2 game could not.
 - **Rumble**: the game shakes the pad when the player is hit and where a script asks. `rumble` turns it off, and so does
   the game's own option.

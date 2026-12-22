@@ -7,7 +7,9 @@
 #include <string.h>
 
 #include "port/input.h"
+#include "port/mouse_hand.h"
 #include "port/pacing.h"
+#include "port/platform.h"
 #include "port/play_controls.h"
 #include "port/savestate.h"
 
@@ -33,6 +35,7 @@ static PortPlayMove current;
 
 /* ---- A script's actions (developers) --------------------------------------------------------------------------- */
 #define MAX_ACTS 16384
+#define MOUSE_READINGS 16 /* a step's motion of a scripted mouse in so many parts */
 
 typedef struct {
     long long from, hold;
@@ -123,16 +126,57 @@ int port_play_script_mouse(const char *text) {
     return 1;
 }
 
+static int acts_at(const Act *act, long long vblank) {
+    return vblank >= act->from && vblank - act->from < act->hold;
+}
+
+/* The mouse's motion of the step that ends at `vblank`, its next part of MOUSE_READINGS */
+static int mouse_parts_given;
+
+static int add_mouse_part(long long vblank, double at) {
+    int moves = 0;
+
+    for (int i = 0; i < act_count; i++) {
+        if (acts[i].action < 0 && acts_at(&acts[i], vblank)) {
+            port_play_mouse_motion(at, (float)acts[i].amount / MOUSE_READINGS, (float)acts[i].dy / MOUSE_READINGS);
+            moves = 1;
+        }
+    }
+    mouse_parts_given++;
+    return moves;
+}
+
+/* While the vblank due at `until` is waited for: a scripted mouse moves as time goes by, as a hand does */
+int port_play_script_moves(double until) {
+    double now = port_wall_seconds();
+    int moves = 0;
+
+    for (int i = 0; i < act_count && !moves; i++) {
+        moves = acts[i].action < 0 && acts_at(&acts[i], vblank_now + 1);
+    }
+    while (moves && mouse_parts_given < MOUSE_READINGS - 1) {
+        double at = until - PORT_STEP_SECONDS * (MOUSE_READINGS - 1 - mouse_parts_given) / MOUSE_READINGS;
+
+        if (at > now) {
+            break;
+        }
+        (void)add_mouse_part(vblank_now + 1, at);
+    }
+    return moves;
+}
+
 static void add_script(long long vblank) {
+    double now = port_step_due();
+
+    /* (what is left of the step's; all of it with --fast) */
+    while (mouse_parts_given < MOUSE_READINGS &&
+           add_mouse_part(vblank, now - PORT_STEP_SECONDS * (MOUSE_READINGS - 1 - mouse_parts_given) / MOUSE_READINGS)) {
+    }
+    mouse_parts_given = 0;
     for (int i = 0; i < act_count; i++) {
         const Act *act = &acts[i];
 
-        if (vblank < act->from || vblank - act->from >= act->hold) {
-            continue;
-        }
-        if (act->action < 0) {
-            port_play_mouse_motion((float)act->amount, (float)act->dy);
-        } else if (AMOUNT(act->action) < (float)act->amount) {
+        if (act->action >= 0 && acts_at(act, vblank) && AMOUNT(act->action) < (float)act->amount) {
             AMOUNT(act->action) = (float)act->amount;
         }
     }
@@ -192,15 +236,24 @@ int port_play_active(void) {
     return in_play && ours();
 }
 
-void port_play_mouse_motion(float dx, float dy) {
-    if (isfinite(dx) && isfinite(dy)) {
-        mouse_x += dx;
-        mouse_y += dy;
+void port_play_mouse_motion(double at, float dx, float dy) {
+    const PortControls *controls = port_controls();
+    float turn = 0.0f, look = 0.0f;
+
+    if (!isfinite(dx) || !isfinite(dy)) {
+        return;
     }
+    mouse_x += dx;
+    mouse_y += dy;
+    if (controls->mouse_look) {
+        play_mouse_turn(dx, dy, controls->mouse_sensitivity, controls->invert_y, &turn, &look);
+    }
+    port_hand_read(at, turn, look);
 }
 
 void port_play_mouse_released(void) {
     mouse_x = mouse_y = 0.0;
+    port_hand_dropped();
 }
 
 static double held_to(double value, double most) {
@@ -227,11 +280,16 @@ static const struct {
     {ACTION_GAME_MENU, PAD_START},
 };
 
+/* What came together since the last pass is taken, or not wanted */
 static void forget(void) {
     turned = looked = 0.0;
     turn_vblanks = 0;
     tapped = 0;
     port_play_mouse_released();
+}
+
+void port_play_view_turned(void) {
+    port_hand_turned_view();
 }
 
 int port_play_frame(int playing, unsigned *buttons) {
@@ -294,6 +352,7 @@ int port_play_frame(int playing, unsigned *buttons) {
             *buttons |= game_buttons[i].button;
         }
     }
+    port_hand_taken();
     forget();
     return 1;
 }
