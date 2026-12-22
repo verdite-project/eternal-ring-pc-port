@@ -309,6 +309,14 @@ void port_sound_sample(float gain) {
     sound_clock_sample(gain);
 }
 
+int port_sound_cue(int which, const void *list, int size) {
+    uint32_t saved = port_host_float_begin();
+    int done = sound_clock_cue(which, list, size);
+
+    port_host_float_end(saved);
+    return done;
+}
+
 void port_sound_vblank(void) {
     uint32_t saved = port_host_float_begin();
 

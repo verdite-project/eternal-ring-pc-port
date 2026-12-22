@@ -47,6 +47,13 @@ void port_sound_sample(float gain) {
     (void)gain;
 }
 
+int port_sound_cue(int which, const void *list, int size) {
+    (void)which;
+    (void)list;
+    (void)size;
+    return 1;
+}
+
 void port_sound_hold(int on) {
     (void)on;
 }
