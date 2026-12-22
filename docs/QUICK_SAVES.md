@@ -37,8 +37,9 @@ the key, move the lift. A load starts neither: the player stood before a boss th
 the patched script VM marks the script that switches an actor on and all that it starts from then on; while one of them
 runs, or the boss lives, the save is refused (`port_script_fight`). That covers stages 1, 11, 13, 18, 22, 23 and 73, the
 only ones that play leads to whose scripts do this; enemies that wake by themselves do not count. Before the fight a save is
-as good as anywhere: the trigger waits again. In stage 12 a script wakes the drake that hunts the player, but the stage's
-start does it again after a load, so there saving stays allowed.
+as good as anywhere: the trigger waits again. In stage 12 a script wakes the drake that hunts the player, and on the beach
+(71) the enemies there once the player comes back; the stage's start does both again after a load, so there saving stays
+allowed.
 
 Some stages have two layers with their own models, enemies and textures: the town's houses, the hall of stage 11's boss. A
 stage starts in the first and its doors change it, so a load puts the saved layer back (`port_quick_stage_loaded`).

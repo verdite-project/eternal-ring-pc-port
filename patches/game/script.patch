@@ -10,7 +10,7 @@ index a75ac93c01574a447b8fe60a22079b496b74f8c0..9d0f26680b581fcb14ae50350c888352
 +    return NULL; /* PC: retail set no value for a kind that does not exist */
  }
 diff --git a/src/game/script/script_vm.c b/src/game/script/script_vm.c
-index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..dc4162812267099b3715d3319056007ff67be4e9 100644
+index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..5a4cbe4b4bad1db4a72f3d10710b766fe0bf17d1 100644
 --- a/src/game/script/script_vm.c
 +++ b/src/game/script/script_vm.c
 @@ -1,10 +1,53 @@
@@ -37,8 +37,8 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..dc4162812267099b3715d3319056007f
 +    ptrdiff_t offset = (u8 *)addr - (u8 *)active_actor_slots;
 +    s32 i = (s32)(offset / (ptrdiff_t)sizeof(ActorCtrl));
 +
-+    if (current_stage_id == 12) {
-+        return; /* the drake that hunts the player: the stage's start script wakes it again (flag 12.20) */
++    if (current_stage_id == 12 || current_stage_id == 71) {
++        return; /* the drake that hunts the player (flag 12.20) and the beach's enemies (71.1): the start script wakes them */
 +    }
 +
 +    if (offset >= 0 && i < 0x100 && addr == &active_actor_slots[i].active) {

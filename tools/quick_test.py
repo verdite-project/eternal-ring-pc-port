@@ -9,7 +9,7 @@
   the same as the first one, but for what the game counts in frames
 - a save is refused, with the reason, on the title, in a menu, in an event and while dying; a load from an empty slot
   and from a damaged file is refused
-- a save is refused in a boss's fight and taken after it (stage 22, whose boss wakes at once)
+- a save is refused in a boss's fight and taken after it (stage 22, whose boss wakes at once), but not among the beach's enemies
 - a save in a house of the town, which is another layer of the stage, is loaded there: the player can go out by its door
 """
 import argparse
@@ -74,7 +74,7 @@ def main():
         return data[-IMAGE:]
 
     for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged", "elsewhere", "fight",
-                 "house"):
+                 "beach", "house"):
         # only what this test makes
         for part in ("data",):
             shutil.rmtree(os.path.join(args.out, name, part), ignore_errors=True)
@@ -92,6 +92,9 @@ def main():
         # the fight begins at vblank 462, and what follows the boss's death is over at 1130
         fight = pool.submit(run, "fight", 1500, "--start-stage", "22", "--do", "700:kill:1", "--press", "1000:cross", "--press",
                             "1050:cross", "--keys", "600:game_save,1400:game_save")
+        # and enemies that the stage's start script wakes are no such fight: the beach on the way back (flag 71.1)
+        beach = pool.submit(run, "beach", 800, "--start-stage", "72", "--do", "60:flag:4545:1", "--do",
+                            "200:stage:71:-2200,-150,296,-1.5", "--keys", "650:game_save")
         house = pool.submit(run, "house", 1500, "--start-stage", "70", "--route",
                             route("house", "do near:prop:66", "wait 30", "use prop 66", "until free = 1", "save 1", "end"))
         empty = pool.submit(run, "empty", 1100, "--keys", "700:game_save,1000:game_load")
@@ -145,6 +148,7 @@ def main():
     says("no save in an event", event.result()[1], "Can't quick save now: an event is under way")
     says("no save in a fight", fight.result()[1], "Can't quick save now: this fight must end first")
     says("a save after the fight", fight.result()[1], "Quick saved to slot 0")
+    says("a save on the beach", beach.result()[1], "Quick saved to slot 0")
     says("loaded in a house", out.result()[1], "Quick loaded slot 1\n")
     says("and out by its door", out.result()[1], "route: done", prefix="")
     says("no save on the title", empty.result()[1], "Can't quick save now: only in play")
