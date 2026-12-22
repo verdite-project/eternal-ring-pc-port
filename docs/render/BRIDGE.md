@@ -71,6 +71,10 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | at enemies, over 580 pictures (`--plan duel`, 16 stages; `--plan rings`, stages 17 and 60 to 62) | none over 1%; the most 0.38% |
 | play with menus, 304 pictures over 38 stages (`--plan walk`), soft drawing every frame | none over 1%; the most, 0.96%, are menus |
 
+Played, with the validation layer and no word from it: the story from New Game to the gate (`tools/story_test.py`), and
+from New Game to the first fight in real time at 240 pictures a second. A turn beside six enemies at 240 a second (stages 0,
+17, 61 and 62): each part of a close one comes and goes once, nothing goes on, off and on again.
+
 What is left, and named:
 
 - **Mipmaps.** A quarter of the models' strips read smaller copies of their textures from the disc when more than about 1,000
@@ -86,7 +90,8 @@ What is left, and named:
   `ER_SOFT_ALL_PALETTES=1` soft does too, and the difference goes.
 - **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
   is seen, and in the strict picture ours falls the other way. The normal picture has a rule (DESIGN.md, "Depth") and shows
-  the wall, as the PS2 does for the most part.
+  the wall, as the PS2 does for the most part. The wings of stage 4's moths lie in one plane within a model and flicker
+  a little in both renderers.
 - **Parts with no texture.** Some of the disc's triangles have a TEX0 of all but nothing, which the PS2 takes for one
   pixel in the middle of the frame buffer (stage 51's enemy has such a scrap, stage 88 whole pieces of floor: up to 7%).
   Here they have their material's own colour.

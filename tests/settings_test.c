@@ -119,15 +119,15 @@ static void test_only_choices_are_written(void) {
 static void test_when(void) {
     start_over();
     port_settings_open(path);
-    port_setting_choose(SETTING_RENDERER, PORT_RENDERER_NATIVE);
-    CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_SOFT); /* this run goes on */
-    CHECK(port_setting_next(SETTING_RENDERER) == PORT_RENDERER_NATIVE);
+    port_setting_choose(SETTING_RENDERER, PORT_RENDERER_SOFT);
+    CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_NATIVE); /* this run goes on */
+    CHECK(port_setting_next(SETTING_RENDERER) == PORT_RENDERER_SOFT);
     port_setting_choose(SETTING_VSYNC, 0);
     CHECK(port_setting(SETTING_VSYNC) == 0);
     port_setting_choose_text(SETTING_DISC, "D:/Games/\xC3\x89ternal \"Ring\"\\disc.iso");
     CHECK(port_settings_flush());
     port_settings_open(path);
-    CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_NATIVE);
+    CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_SOFT);
     CHECK(strcmp(port_setting_text(SETTING_DISC), "D:/Games/\xC3\x89ternal \"Ring\"\\disc.iso") == 0);
 }
 
@@ -217,9 +217,9 @@ static void test_this_run(void) {
     CHECK(port_setting_parse_for_this_run("graphics.frame_rate=screen"));
     CHECK(port_setting(SETTING_FRAME_RATE) == PORT_FRAME_RATE_SCREEN);
     CHECK(port_setting_parse_for_this_run("graphics.shape=21:9") && port_setting(SETTING_SHAPE) == PORT_SHAPE_21_9);
-    CHECK(port_setting_parse_for_this_run("graphics.renderer=native"));
-    CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_NATIVE);
-    CHECK(port_setting_next(SETTING_RENDERER) == PORT_RENDERER_SOFT);
+    CHECK(port_setting_parse_for_this_run("graphics.renderer=soft"));
+    CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_SOFT);
+    CHECK(port_setting_next(SETTING_RENDERER) == PORT_RENDERER_NATIVE);
     CHECK(!port_setting_parse_for_this_run("graphics.vsync"));
     CHECK(!port_setting_parse_for_this_run("graphics.vsync=7"));
     CHECK(!port_setting_parse_for_this_run("graphics.shape=5:4"));
