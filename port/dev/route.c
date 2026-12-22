@@ -386,6 +386,14 @@ static int fight(void) {
     memcpy(aim, enemy->pos, sizeof(aim));
     aim[1] -= enemy->height * 0.5f;
     far = hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) - enemy->radius;
+    if (far >= 200.0f) { /* not after it over an edge: it comes, or is left */
+        f32 there = 100.0f / (far + enemy->radius);
+
+        if (edge_near(game_camera.pos[0] + (aim[0] - game_camera.pos[0]) * there, player_render_work.eye_height_offset,
+                      game_camera.pos[2] + (aim[2] - game_camera.pos[2]) * there) != 0) {
+            return 0;
+        }
+    }
     if (steer(aim, far > 130.0f, 1) && far < 200.0f) {
         tap("triangle");
         fights++;
