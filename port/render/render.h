@@ -138,6 +138,7 @@ typedef struct {
     uint8_t clear[3];
     uint8_t fog_colour[3];
     float step_seconds; /* the game time from the frame before to this one; 0: 1/60 */
+    bool game_fov;      /* see render_use_game_fov */
     bool half_line;     /* strict only: a field that sceGsSetHalfOffset moves up by half a line */
     double at;          /* when its step was due, on RenderConfig.now's clock */
 } RenderFrameInfo;
@@ -151,6 +152,11 @@ void render_frame_hand(const double hand[2], bool follows);
 void render_frame_cut(void);
 /* The fog's colour from here on (the game changes it inside a frame). */
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue);
+/* The frame being built is seen with the game's field of view, whatever the settings'. */
+void render_use_game_fov(void);
+/* Black over the sides of a picture wider than `aspect`: `in` is how much of that, 0 to 1. Its place is found when the
+ * picture is drawn, whose shape may be another than when the frame was built. */
+void render_side_bars(float aspect, float in);
 
 /* x = centre[0] + focal[0] X / W, y likewise, Z = z_scale / W + z_offset, with (X, Y, W) = view * point. */
 typedef struct {
@@ -258,6 +264,8 @@ typedef enum {
     RENDER_ANCHOR_MIDDLE,  /* in the 4:3 middle */
     RENDER_ANCHOR_LEFT,    /* moved with the picture's left edge */
     RENDER_ANCHOR_RIGHT,
+    RENDER_ANCHOR_WORLD,   /* at a place of the world as the game's field of view shows it: moved as the settings' does */
+    RENDER_ANCHOR_SIDES,   /* render_side_bars' own */
     RENDER_ANCHOR_STRETCH  /* over the picture's whole width; quads that reach from 0 to 640 do so themselves */
 } RenderAnchor;
 

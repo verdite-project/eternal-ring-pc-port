@@ -108,6 +108,7 @@ constexpr Choice shapes[] = {{"4:3 (the game's)", PORT_SHAPE_4_3}, {"16:9", PORT
 void describe_view(int degrees, char *out, size_t size) {
     std::snprintf(out, size, degrees == PORT_FIELD_OF_VIEW_GAME ? "%d (the game's)" : "%d", degrees);
 }
+constexpr Choice distances[] = {{"1x (the game's)", 1}, {"2x", 2}};
 constexpr Choice samples[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}};
 constexpr Choice taps[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}};
 
@@ -150,6 +151,16 @@ const SettingRow graphics_rows[] = {
      nullptr,
      describe_view,
      native_takes<SETTING_FIELD_OF_VIEW>},
+    {"Draw Distance",
+     "How far away the world is still drawn. Its fog and darkness stay where they are, so many places look the same.",
+     RowKind::choice,
+     distances,
+     {},
+     get<SETTING_DRAW_DISTANCE>,
+     set<SETTING_DRAW_DISTANCE>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_DRAW_DISTANCE>},
     {"Quality", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, native_quality},
     {"Resolution",
      "The lines the picture is drawn with, then fitted to the window. The window's: as many as it has.\n"

@@ -150,8 +150,33 @@ not needed: the next frame draws all of it.
 - **2D**: every texture is read by a filter that goes through its texels (Catmull-Rom), sharp at any size, where the PS2 read
   most of it unfiltered. It never looks past the part of the sheet a quad shows, so tiles have no seams, and the game's
   "0.13 to 127.87" is put on the texels' edges where each was one of the PS2's pixels. Strict pictures keep all of the PS2's.
+- **Bent textures** (`bent_textures`): off, every texture is laid with depth. Some kinks stay, as in the planks along the
+  boat's hull in the opening: they are in the models' own texture coordinates, which turn by more than 4 degrees at those
+  edges even with the two triangles laid flat.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
-  around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
+  around the middle: more to see at the sides. 4:3 is the default, as the game was made; the picture is never narrower than
+  4:3 nor wider than 32:9. The field of view widens both ways; the weapon in the player's hand keeps its size.
+- **Culling** (`port/game/wide_view.c`, CENSUS section 10): the game's own test runs unchanged, with all it writes. Only where
+  it says "out" is the model tried again with the limits widened by `render_view_widening()` and `_heightening()`, and then
+  drawn with everything the drawing writes put back after it. So the game's memory is the same whatever the settings.
+  Shadows such models throw or take are kept in a list of their own. With `--compare` nothing is widened.
+- **Draw distance** (`draw_distance`): the game leaves out pieces of a stage beyond a distance of the stage's own (3,000 to
+  12,000 units), measured from the eye in all directions, while its fog goes by depth. In most stages the fog is whole before
+  that; in 2, 11, 12, 13, 15, 16, 18, 50, 51 and 82 it is not, and at the sides of a wide picture, where things are far but
+  not deep, black holes show in many more. So 2x is the default: seen while turning on the spot in 19 stages it closes the
+  holes and shows no edge of the world. 4x differed from 2x by 7 pixels in one picture of all those, so there is no more
+  than 2x. The fog and the light are not touched. The game's own test, whose flag the collision code reads, runs as before.
+  - People further than 4,096 units are drawn by the game as stiff pieces with gaps at the joints. At 2x they are whole up to
+    twice that (`WideView_DrawNear`).
+  - The game drops people's shadows beyond 3,600 units; that is left as it is.
+- **Scenes with a led camera** show the game's black bars above and below (`Screen_DrawLetterbox`). Their sets are built for
+  4:3; 16:9 still looks whole, wider shows where sea and cliffs end and the backs of the painted scenery. So such a scene is
+  no wider than 16:9, with black at the sides that comes in and goes as the game's bars do, and has the game's own field of
+  view. The rule goes by the bars: a led camera without them is as wide as play.
+- **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
+  conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
+  title and the movies are 4:3 pictures with black sides.
+- **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
   themselves. Fades and tints therefore fill any shape.
 
