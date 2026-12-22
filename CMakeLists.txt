@@ -27,6 +27,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "The build type (the presets': RelWithDebInfo)" FORCE)
 endif()
 project(eternal-ring C CXX)
+if(WIN32)
+    # Every program goes in one folder, beside the SDL3.dll copied there, and has the compiler's runtime (libc++,
+    # winpthread) in itself: it starts where neither is on the PATH.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(MINGW)
+        add_link_options(-static)
+    endif()
+endif()
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_EXTENSIONS ON)
@@ -53,7 +61,7 @@ if(WIN32)
     list(APPEND ER_GAME_FLAGS -mno-ms-bitfields)
 endif()
 # The 64-bit rules as errors: nothing may squeeze a 64-bit pointer into 32 bits or call a function it has
-# not declared (tools/port_abi_check.py checks what the compiler cannot: declarations against definitions).
+# not declared (tools/decl_check.py checks what the compiler cannot: declarations against definitions).
 set(ER_GAME_ERRORS
     -Werror=pointer-to-int-cast -Werror=int-to-pointer-cast -Werror=implicit-function-declaration
     -Werror=implicit-int -Werror=int-conversion -Werror=return-type)
@@ -387,3 +395,32 @@ er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
 er_test(vu1_disc port/platform/vu1.c port/platform/vif1.c port/platform/dmac.c port/data/sha1.c
     LIBS er_profile m ARGS ${ER_TEST_DISC})
 set_tests_properties(vu1_disc PROPERTIES SKIP_RETURN_CODE 77)
+if(ER_BUILD_GAME)
+    # the whole game with the test's main: its functions from the decomp's drafts, in a world of the test's own
+    add_executable(drafts_test tests/drafts_test.c ${ER_OBJECTS})
+    target_compile_options(drafts_test PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(drafts_test PRIVATE port/include ${ER_SRC}/include ${ER_SRC}/src/game)
+    target_link_options(drafts_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
+    target_link_libraries(drafts_test PRIVATE er_port m)
+    add_test(NAME drafts COMMAND drafts_test)
+endif()
+
+# ---- No error boxes on Windows (port/platform/no_error_boxes.c) ---------------------------------------
+function(er_no_error_boxes folder)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${targets})
+        get_target_property(type ${target} TYPE)
+        if(type STREQUAL "EXECUTABLE" AND NOT target STREQUAL "eternal-ring")
+            target_sources(${target} PRIVATE $<TARGET_OBJECTS:er_no_error_boxes>)
+        endif()
+    endforeach()
+    get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+    foreach(sub ${folders})
+        er_no_error_boxes(${sub})
+    endforeach()
+endfunction()
+if(WIN32)
+    add_library(er_no_error_boxes OBJECT port/platform/no_error_boxes.c)
+    er_no_error_boxes(${CMAKE_CURRENT_SOURCE_DIR})
+endif()

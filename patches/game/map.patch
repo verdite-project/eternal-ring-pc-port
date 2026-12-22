@@ -25,6 +25,30 @@ index 1e11e316ce2aa02f84431750e10d5b6391f4b234..d7923799f56d3ecec0aab152df1f4a53
 +
 +    return 0; /* PC: retail left v0 as it was; a step's result is not read */
  }
+diff --git a/src/game/map/map_w41_h.c b/src/game/map/map_w41_h.c
+index 9ddfbb1faacdbe714dbd0c831f8bac29597c6cf0..aa2a0c1cb5df23339ecae08caf3d4f9729dafc3e 100644
+--- a/src/game/map/map_w41_h.c
++++ b/src/game/map/map_w41_h.c
+@@ -8,8 +8,8 @@
+ #include "game/map.h"
+ #include "game/map_object.h"
+ 
+-// match: speed precedes flags in retail argument evaluation order
+-extern s32 mapobj_flyer_play_anim_b(ActorCtrl *ctrl, s8 anim_id, s32 blend, f32 speed, s32 flags);
++/* PC: the function's own order. The two are in registers of different kinds on the PS2, not on Windows. */
++extern s32 mapobj_flyer_play_anim_b(ActorCtrl *ctrl, s8 anim_id, s32 blend, s32 flags, f32 speed);
+ 
+ void map_w41_h_flyer_takeoff(ActorCtrl *ctrl, ModelInstance *actor) {
+     f32 anim_speed;
+@@ -17,7 +17,7 @@ void map_w41_h_flyer_takeoff(ActorCtrl *ctrl, ModelInstance *actor) {
+     switch (ctrl->step_state) {
+     case 0:
+         anim_speed = 1.0f;
+-        mapobj_flyer_play_anim_b(ctrl, 8, 1, anim_speed, 0);
++        mapobj_flyer_play_anim_b(ctrl, 8, 1, 0, anim_speed);
+         if (mapobj_flyer_play_anim_a(ctrl, 8, 1, 0, anim_speed) != 0) {
+             Actor_PlaySfx(ctrl, 3);
+             ACTOR_WORK(ctrl, ActorWorkAim)->active_flag = 1;
 diff --git a/src/game/map/map_w48_e2.c b/src/game/map/map_w48_e2.c
 index 5b0976c84a447c40dd7f056ac33c43636d269dc9..e94bffc2298f9ec0c9098643bbfbcd3e7e42fe6a 100644
 --- a/src/game/map/map_w48_e2.c
@@ -47,6 +71,43 @@ index 5b0976c84a447c40dd7f056ac33c43636d269dc9..e94bffc2298f9ec0c9098643bbfbcd3e
      entity_ctrl_add_strafe_xz_vel(ctrl, strafe_speed, 0, D_0035BEE4);
      sceVu0RotMatrixZ(rot_mat, identity_matrix, roll_angle);
      Matrix_Multiply(rot_mat, rot_mat, ctrl->actor->world_mat);
+diff --git a/src/game/map/stage_actor_hooks.c b/src/game/map/stage_actor_hooks.c
+index a3d1951ff9f80bf2dd36563ef1548e27f5dc40f7..0cc31268449f33726e81059e3148c6ea6dd38d7f 100644
+--- a/src/game/map/stage_actor_hooks.c
++++ b/src/game/map/stage_actor_hooks.c
+@@ -1,14 +1,10 @@
+ #include "common.h"
+ #include "actor.h"
+ #include "game/core.h"
++#include "game/entity.h"
+ #include "game/gfx.h"
+ #include "game/map.h"
+ 
+-/* retail calls it with no prototype in scope */
+-extern s32 entity_w31_a_update_actor_matrices(ModelInstance *actor);
+-/* retail calls it with no prototype in scope (the rate goes over as a double) */
+-extern void Bone_AimAtPoint(
+-        ModelInstance *actor, s32 bone_idx, s32 parent_idx, f32 *target_pos, ...);
+ 
+ void func_00127198(void) {
+     ModelInstance *model;
+@@ -130,11 +126,13 @@ void func_00127198(void) {
+     model->bones[21].hidden = 1;
+     model->bones[21].skip_anim = 1;
+     entity_w31_a_update_actor_matrices(model);
+-    Bone_AimAtPoint(model, 0x15, 2, game_camera.pos, NULL, 1.0);
++    /* PC: with its prototype. Retail has none in scope, so its 1.0 goes over as a double in an integer register, and
++       the function takes what is left in $f12 for the rate. */
++    Bone_AimAtPoint(model, 0x15, 2, game_camera.pos, NULL, 1.0f);
+     entity_w31_a_update_actor_matrices(model);
+-    Bone_AimAtPoint(model, 0x15, 2, game_camera.pos, NULL, 1.0);
++    Bone_AimAtPoint(model, 0x15, 2, game_camera.pos, NULL, 1.0f);
+     entity_w31_a_update_actor_matrices(model);
+-    Bone_AimAtPoint(model, 0x15, 2, game_camera.pos, NULL, 1.0);
++    Bone_AimAtPoint(model, 0x15, 2, game_camera.pos, NULL, 1.0f);
+ }
+ 
+ void func_001275B0(void) {
 diff --git a/src/game/map/stage_draw_hooks.c b/src/game/map/stage_draw_hooks.c
 index a62583452fd34d2fb8b2e9d3b44ed4e4dae2b8a1..ad0a732e5ca470614cf05676fd65e0076caf63b8 100644
 --- a/src/game/map/stage_draw_hooks.c

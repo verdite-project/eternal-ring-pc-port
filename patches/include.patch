@@ -613,7 +613,7 @@ index 53520cf9f38e32645a082456c00ea8324b385e5d..b6005789cd0f5a8307a6fed753ba49c4
  
  #endif
 diff --git a/include/game/collision.h b/include/game/collision.h
-index 1e81d60e35ea8e315d432305fce840e079239e41..87e5a9e6b6f7e5150db63eefe8a089977e586f87 100644
+index 1e81d60e35ea8e315d432305fce840e079239e41..d6fc1dacadef4e92ee72a01708058395da2750d7 100644
 --- a/include/game/collision.h
 +++ b/include/game/collision.h
 @@ -14,10 +14,10 @@ typedef struct CollisionResult {
@@ -630,6 +630,15 @@ index 1e81d60e35ea8e315d432305fce840e079239e41..87e5a9e6b6f7e5150db63eefe8a08997
  
  /* The same fields, each reached at its own constant address. Through COLLISION_RESULT-> a run of
     stores in one block shares a base register; retail addresses every field on its own there. */
+@@ -42,7 +42,7 @@ void bone_fx_release(BoneFxHandle **handle_ptr);
+ void sentinel_beacon_idle(void);
+ void guardian_entity_enter_a(void *ctrl);
+ void guardian_entity_enter_b(void *ctrl);
+-void colossus_on_die_fx(void);
++void colossus_on_die_fx(ActorCtrl *ctrl);
+ void colossus_set_core_visible(ModelInstance *actor, s32 hidden);
+ void colossus_aim_core_bone(ModelInstance *actor, f32 yaw);
+ void collision_w37_a_ease_wing_rot(ModelInstance *actor, s32 bone_idx, f32 rate);
 diff --git a/include/game/core.h b/include/game/core.h
 index f09f7708ca88652cdabe8c427b2e3ac14070f167..680c62045fa38dc9bc3ef806cdb576115a61f6ea 100644
 --- a/include/game/core.h
@@ -3075,6 +3084,19 @@ index 3f70f66a30d3d3df0d895fc62f8b017a067f0131..4d2637a806c4703d0ec10cc2c38e0e1c
  } Particle;
  
  /* A kind's init or update callback. */
+diff --git a/include/sdk/eekernel.h b/include/sdk/eekernel.h
+index a063adc4337e81475ca3b757297a7e12af33c07d..f30840628b824c31cbe97aeec5a5e100d22f4364 100644
+--- a/include/sdk/eekernel.h
++++ b/include/sdk/eekernel.h
+@@ -82,6 +82,8 @@ void ExitDeleteThread(void);
+ int TerminateThread(int id);
+ int ChangeThreadPriority(int id, int priority);
+ int RotateThreadReadyQueue(int priority);
++/* PC: Windows has a GetThreadId of its own, which the C runtime linked into the program calls */
++#define GetThreadId ps2_GetThreadId
+ int GetThreadId(void);
+ int ReferThreadStatus(int id, struct ThreadParam *info);
+ int SleepThread(void);
 diff --git a/include/sdk/eeregs.h b/include/sdk/eeregs.h
 index badf626c3fc770b58de78da13d7281e2c3b72684..506c68b07319a41a15595e5b79ca474e940b2bea 100644
 --- a/include/sdk/eeregs.h

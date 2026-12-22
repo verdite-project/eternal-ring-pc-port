@@ -22,6 +22,32 @@ index 318a80057760542f9093e46a2f87a5f77d2af6bd..2e9dc193c9d343d4a1015f92072ae709
  } EnemyActBEffect; /* 0x90 */
  
  void enemy_act_b_part_track_init(EnemyActBEffect *effect);
+diff --git a/src/game/enemy/enemy_act_c.c b/src/game/enemy/enemy_act_c.c
+index cd06a62da43b02dc647ba6652856e04b9f9bc35d..8b9e6d63991d1f6a2e09eeca15cff5d61fb44aee 100644
+--- a/src/game/enemy/enemy_act_c.c
++++ b/src/game/enemy/enemy_act_c.c
+@@ -8,7 +8,7 @@
+ void enemy_act_c_init(ActorCtrl *ctrl) {
+     ACTOR_WORK(ctrl, ActorWorkLinked)->track_target = 0;
+     entity_act_c_blend_channels(ctrl, 3, 0, ctrl->step_timer, 0x5A, 1, 0.1f);
+-    if (enemy_w30_a_dispatch_by_band(ctrl, enemy_act_c_wait_step, 0) != 0) {
++    if (enemy_w30_a_dispatch_by_band(ctrl, enemy_act_c_wait_step, NULL) != 0) {
+         ACTOR_WORK(ctrl, ActorWorkLinked)->track_target = 1;
+ 
+         return;
+diff --git a/src/game/enemy/enemy_act_c.h b/src/game/enemy/enemy_act_c.h
+index a2ee1094bd8c43b966168a2b30bef9b99cab5009..d4097df852688ef087c70516d1d0e10484725112 100644
+--- a/src/game/enemy/enemy_act_c.h
++++ b/src/game/enemy/enemy_act_c.h
+@@ -6,7 +6,7 @@
+ #include "actor.h"
+ #include "game/entity.h"
+ 
+-extern s32 enemy_w30_a_dispatch_by_band(ActorCtrl *ctrl, void *handler, s32 mode);
++extern s32 enemy_w30_a_dispatch_by_band(ActorCtrl *ctrl, void *mid_handler, void *far_handler);
+ 
+ extern AimLimits D_00330330;
+ extern f32 D_0035C0E4;
 diff --git a/src/game/enemy/enemy_w48_j.h b/src/game/enemy/enemy_w48_j.h
 index bb22c4739c094cc44cd08f897dbeefd419a61cf1..950817343c76bf38f25ba006249a0874402d1dcf 100644
 --- a/src/game/enemy/enemy_w48_j.h

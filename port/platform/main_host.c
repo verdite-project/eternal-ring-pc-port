@@ -324,6 +324,11 @@ int main(int argc, char **argv) {
     AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
 #endif
     parse_options(argc, argv);
+#ifdef _WIN32
+    if (port_options.headless) { /* nobody is there to click a box away */
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    }
+#endif
     port_log("Eternal Ring %s%s(%s)%s; data folder %s", port_version, port_version[0] ? " " : "", port_build_rev,
              port_build_optimized ? "" : ", NOT OPTIMIZED: slow, a developer's Debug build", port_data_dir());
     port_memory_init();

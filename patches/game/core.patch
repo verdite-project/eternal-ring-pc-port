@@ -186,7 +186,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4
 +    port_dmac_wake(); /* PC: the transfer runs now */
  }
 diff --git a/src/game/core/game_loop_a.c b/src/game/core/game_loop_a.c
-index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..cb16be0db769ea606ea906477681980c4529d8d5 100644
+index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..b136710ef3c1d3049c260a8054f51f778a0e2e9d 100644
 --- a/src/game/core/game_loop_a.c
 +++ b/src/game/core/game_loop_a.c
 @@ -4,6 +4,7 @@
@@ -236,7 +236,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..cb16be0db769ea606ea906477681980c
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -62,24 +68,29 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -62,24 +68,30 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C010014;
      *cursor++ = 0x30000001;
@@ -260,6 +260,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..cb16be0db769ea606ea906477681980c
  }
  
  void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
++    PORT_TODO("game_loop_a_send_vif1_matrix_packet: the census found no caller");
      u32 *cursor;
  
 +    if (PORT_NATIVE_ONLY) {
@@ -269,7 +270,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..cb16be0db769ea606ea906477681980c
      cursor = D_01ADC890;
      *cursor++ = 0x10000001;
      *cursor++ = 0;
-@@ -101,6 +112,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
+@@ -101,6 +113,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
      while (*D1_CHCR & D_CHCR_STR) {
      }
  
@@ -323,7 +324,7 @@ index be3c5e48b2790865db729de623d44650b830b0b5..35b7f0abf48e43512a959b8181f2b96b
 +    } while (slot < end);
  }
 diff --git a/src/game/core/game_sys.c b/src/game/core/game_sys.c
-index e330cee61189fdfcc31777d66167ec10ccda9405..5a367d7a6dc620997bbf3a4488643a65d01f126d 100644
+index e330cee61189fdfcc31777d66167ec10ccda9405..74c47eeb2327a7476e1dc43c7f3433d5003f648a 100644
 --- a/src/game/core/game_sys.c
 +++ b/src/game/core/game_sys.c
 @@ -5,6 +5,7 @@
@@ -334,7 +335,15 @@ index e330cee61189fdfcc31777d66167ec10ccda9405..5a367d7a6dc620997bbf3a4488643a65
  
  void stage_model_step_scroll_phase(ModelInstance *model) {
      u32 phase;
-@@ -63,5 +64,7 @@ void stage_model_draw_alt_pass(ModelInstance *model) {
+@@ -54,6 +55,7 @@ void stage_model_wave_scroll_phase(ModelInstance *model) {
+ }
+ 
+ void stage_model_draw_alt_pass(ModelInstance *model) {
++    PORT_TODO("stage_model_draw_alt_pass: the census found no caller");
+     sceVu0FMATRIX light_mat;
+     sceVu0FMATRIX color_mat;
+     sceVu0FMATRIX view_mat;
+@@ -63,5 +65,7 @@ void stage_model_draw_alt_pass(ModelInstance *model) {
      LightMatrix_BuildScaled(model, light_mat, color_mat);
      ModelPacket_BindAltBoneMatrices(model);
      sceGsSyncPath(0, 0);

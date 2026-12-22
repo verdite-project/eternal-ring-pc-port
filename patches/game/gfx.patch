@@ -118,6 +118,34 @@ index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bf
                      model->anim_bank->tracks[model->anim_bank->active_slot][i].sibling_offset;
          }
  
+diff --git a/src/game/gfx/backdrop_quad.c b/src/game/gfx/backdrop_quad.c
+index 62b06e2e0954a21b6610037f9b0d12e6b894ab49..bae9e074199eee8b07c339fe6bf6f1d18f6283fd 100644
+--- a/src/game/gfx/backdrop_quad.c
++++ b/src/game/gfx/backdrop_quad.c
+@@ -9,6 +9,7 @@ static f32 backdrop_scroll_y;
+ static f32 backdrop_scroll_z;
+ 
+ void Backdrop_DrawSkyQuad(void) {
++    PORT_TODO("Backdrop_DrawSkyQuad: the census found no caller");
+     s32 color[4];
+     SpriteVertex verts[2];
+     f32 tex_uv[4];
+@@ -33,6 +34,7 @@ void Backdrop_DrawSkyQuad(void) {
+ }
+ 
+ void Backdrop_DrawHorizonBand(void) {
++    PORT_TODO("Backdrop_DrawHorizonBand: the census found no caller");
+     s32 base_x;
+     s32 band;
+     s32 color[4];
+@@ -66,6 +68,7 @@ void Backdrop_DrawHorizonBand(void) {
+ }
+ 
+ void Backdrop_DrawDepthFogLayers(void) {
++    PORT_TODO("Backdrop_DrawDepthFogLayers: the census found no caller");
+     s32 color[4];
+     SpriteVertex verts[2];
+     s32 layer;
 diff --git a/src/game/gfx/frame_backup.c b/src/game/gfx/frame_backup.c
 index 16bf73b7b5d5a2f2e1b1f984f6d281e9ff49ed53..e5b866657d6cebca1da6b18275091cf3978bd2a1 100644
 --- a/src/game/gfx/frame_backup.c
@@ -152,11 +180,31 @@ index 16bf73b7b5d5a2f2e1b1f984f6d281e9ff49ed53..e5b866657d6cebca1da6b18275091cf3
      sceGsSyncPath(0, 0);
      if (context1_buffer_half != 0) {
          for (row = 0; row < 10; row++) {
+diff --git a/src/game/gfx/gfx_w28_c.c b/src/game/gfx/gfx_w28_c.c
+index 5c691dfe50ee9b9c9531c5ea6a106a97bba8c4e8..3ec91a629b2dfb69ad57e97091f5e44e70a9e4ad 100644
+--- a/src/game/gfx/gfx_w28_c.c
++++ b/src/game/gfx/gfx_w28_c.c
+@@ -5,6 +5,7 @@
+ #include "game/gfx.h"
+ 
+ void gfx_w28_c_draw_center_flash_quad(void) {
++    PORT_TODO("gfx_w28_c_draw_center_flash_quad: the census found no caller");
+     s32 color[4];
+     SpriteVertex verts[2];
+ 
 diff --git a/src/game/gfx/gfx_w28_h.c b/src/game/gfx/gfx_w28_h.c
-index fba64059bb5214a767a93673c84ce71a6de5d757..1e848ef38ea92b0d49960f02384484067ed77c9d 100644
+index fba64059bb5214a767a93673c84ce71a6de5d757..c4c0324496c95d9b678bef2af1a28287e2474bff 100644
 --- a/src/game/gfx/gfx_w28_h.c
 +++ b/src/game/gfx/gfx_w28_h.c
-@@ -18,7 +18,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
+@@ -5,6 +5,7 @@
+ #include "sdk/eekernel.h"
+ 
+ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
++    PORT_TODO("gfx_w28_h_send_vif1_part: the census found no caller");
+     u32 chain[32];
+     GfxW28HPartHeader *hdr = part->hdr;
+     u32 vif_call = hdr->vif_call;
+@@ -18,7 +19,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
      chain[6] = 0;
      chain[7] = 0x6C040000;
      chain[8] = 0x30000004;
@@ -165,7 +213,7 @@ index fba64059bb5214a767a93673c84ce71a6de5d757..1e848ef38ea92b0d49960f0238448406
      chain[10] = 0;
      chain[11] = 0;
      chain[12] = 0x10000001;
-@@ -30,7 +30,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
+@@ -30,7 +31,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
      chain[18] = 0;
      chain[19] = 0x6C01000C;
      chain[20] = 0x30000001;
@@ -174,7 +222,7 @@ index fba64059bb5214a767a93673c84ce71a6de5d757..1e848ef38ea92b0d49960f0238448406
      chain[22] = 0;
      chain[23] = 0;
      chain[24] = 0x20000000;
-@@ -43,6 +43,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
+@@ -43,6 +44,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
  
      *D1_QWC = 0;
      *D1_MADR = 0;
@@ -203,10 +251,18 @@ index db474d5abb90f7997dfb85582bafd7a6e0d0b591..f566a906ab4420e024c1e608b25e3fe4
  
  void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part);
 diff --git a/src/game/gfx/gfx_w32_g.c b/src/game/gfx/gfx_w32_g.c
-index 78068dc52a8b5cbcd72138e8e08a007e07548417..2bce0490ba787511305bb65f94adeb062a87cd82 100644
+index 78068dc52a8b5cbcd72138e8e08a007e07548417..7e5778ae4ab2e783b7f054e1fd0a4ac467c2ae7b 100644
 --- a/src/game/gfx/gfx_w32_g.c
 +++ b/src/game/gfx/gfx_w32_g.c
-@@ -92,9 +92,10 @@ void gfx_w32_g_copy_vram_1_to_0(void) {
+@@ -7,6 +7,7 @@
+ #include "sdk/eekernel.h"
+ 
+ void gfx_w32_g_copy_vram_1_to_0(void) {
++    PORT_TODO("gfx_w32_g_copy_vram_1_to_0: the census found no caller");
+     GfxW32GGifPacket packet;
+ 
+     *(Uint128 *)&packet.tag = 0;
+@@ -92,14 +93,16 @@ void gfx_w32_g_copy_vram_1_to_0(void) {
      packet.data[72] = 0;
      FlushCache(0);
      *D2_QWC = (s32)packet.tag.nloop + 1;
@@ -218,7 +274,13 @@ index 78068dc52a8b5cbcd72138e8e08a007e07548417..2bce0490ba787511305bb65f94adeb06
      while (*D2_CHCR & D_CHCR_STR) {
      }
  }
-@@ -185,9 +186,10 @@ void gfx_w32_g_copy_vram_0_to_1(void) {
+ 
+ void gfx_w32_g_copy_vram_0_to_1(void) {
++    PORT_TODO("gfx_w32_g_copy_vram_0_to_1: the census found no caller");
+     GfxW32GGifPacket packet;
+ 
+     *(Uint128 *)&packet.tag = 0;
+@@ -185,9 +188,10 @@ void gfx_w32_g_copy_vram_0_to_1(void) {
      packet.data[72] = 0;
      FlushCache(0);
      *D2_QWC = (s32)packet.tag.nloop + 1;
@@ -231,7 +293,7 @@ index 78068dc52a8b5cbcd72138e8e08a007e07548417..2bce0490ba787511305bb65f94adeb06
      }
  }
 diff --git a/src/game/gfx/gif_prim.c b/src/game/gfx/gif_prim.c
-index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..5594da60968dbf93a02820de2dd5064b2acd5d80 100644
+index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..46512c38a47437f379f585cf03e7b71c26a64c07 100644
 --- a/src/game/gfx/gif_prim.c
 +++ b/src/game/gfx/gif_prim.c
 @@ -2,6 +2,7 @@
@@ -368,7 +430,15 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..5594da60968dbf93a02820de2dd5064b
      SPR_GIF_AREA->prim_tag.words[0] = 0x8002;
      SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
      SPR_GIF_AREA->prim_tag.words[1] = prim;
-@@ -360,9 +401,9 @@ void GifPrim_DrawWorldLine(f32 *pos0, f32 *pos1, s32 *color0, s32 *color1, s32 d
+@@ -317,6 +358,7 @@ void func_00109090(s32 *color, SpriteVertex *verts, u32 prim) {
+ }
+ 
+ void GifPrim_DrawWorldLine(f32 *pos0, f32 *pos1, s32 *color0, s32 *color1, s32 depth_bias) {
++    PORT_TODO("GifPrim_DrawWorldLine: the census found no caller");
+     s32 screen[2][4];
+     GifCursor *cursor;
+     GifQword *q;
+@@ -360,9 +402,9 @@ void GifPrim_DrawWorldLine(f32 *pos0, f32 *pos1, s32 *color0, s32 *color1, s32 d
          cursor->qw += 2;
      }
  
@@ -380,7 +450,7 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..5594da60968dbf93a02820de2dd5064b
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -372,6 +413,11 @@ void GifPrim_DrawNearestSprite(s32 *color, SpriteVertex *verts, u64 tex0, f32 *t
+@@ -372,6 +414,11 @@ void GifPrim_DrawNearestSprite(s32 *color, SpriteVertex *verts, u64 tex0, f32 *t
      GsAdPair *texture;
      GsAdPair *palette;
  
@@ -594,7 +664,7 @@ index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7
          do {
              raw_strips--;
 diff --git a/src/game/gfx/model_gif_draw.c b/src/game/gfx/model_gif_draw.c
-index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22b58587f3 100644
+index e97724408b474bd09c29765bd3b07c0a6681e3c7..04aa2fcb8decfb3248c17164b60db6e650dc7310 100644
 --- a/src/game/gfx/model_gif_draw.c
 +++ b/src/game/gfx/model_gif_draw.c
 @@ -10,6 +10,7 @@
@@ -619,7 +689,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
  }
  
  static inline GifPointVertex *LitPacket_GetBufferInline(void) {
-@@ -61,11 +62,11 @@ static inline void LitPacket_FlushInline(SprGifArea *area) {
+@@ -61,15 +62,16 @@ static inline void LitPacket_FlushInline(SprGifArea *area) {
      s32 qwc;
  
      start = gif_packet_bufs[gif_packet_index];
@@ -634,7 +704,12 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
      }
  }
  
-@@ -118,7 +119,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
++    PORT_TODO("Model_DrawLitStrips: the census found no caller");
+     Vec4 color = model_strip_default_color;
+     SprGifArea *area;
+     Bone *bone;
+@@ -118,7 +120,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
              part_index = i;
          }
  
@@ -643,7 +718,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          Matrix_Multiply(area->matrix, world_view_matrix, model->bones[i].mat);
          bone = &model->bones[i];
          Matrix_Multiply(area->light, D_001F5880.m, bone->mat);
-@@ -126,9 +127,9 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -126,9 +128,9 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
          Vu0_LoadLightDirections(area->light);
          Vu0_LoadLightColors(entity_color_matrix.m);
          work.screen = gfx_work_buffer;
@@ -656,7 +731,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          for (n = area->vert_count / 3 - 1; n != -1; n--) {
              Vu0_ProjectToScreen3(&work.screen[0], &work.screen[1], &work.screen[2], source.vec[0],
                      source.vec[1], source.vec[2]);
-@@ -169,7 +170,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -169,7 +171,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
          }
  
          work.color = model_lit_colors;
@@ -665,7 +740,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          for (n = area->norm_count / 3 - 1; n != -1; n--) {
              Vu0_LightColor3(&work.color[0], &work.color[1], &work.color[2], source.vec[0],
                      source.vec[1], source.vec[2], color.vec, color.vec, color.vec);
-@@ -183,32 +184,32 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -183,32 +185,32 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
              source.vec++;
          }
  
@@ -712,7 +787,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              if (first_strip) {
                  first_strip = 0;
                  sceGsSyncPath(0, 0);
-@@ -288,6 +289,12 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -288,6 +290,12 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
          prim_bits = 0x300000;
      }
  
@@ -725,7 +800,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
      tag.words[2] = 0x412;
      tex_tag.words[0] = 0x8003;
      tex_tag.words[1] = 0x10004000;
-@@ -314,7 +321,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -314,7 +322,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
          link = &model->op2_extra[part_index];
          vert_count = part->vert_count;
          norm_count = part->norm_count;
@@ -734,7 +809,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          if (vert_count + norm_count >= 0x200) {
              screen = gfx_work_buffer;
              clipped = 0;
-@@ -354,7 +361,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -354,7 +362,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
                  continue;
              }
  
@@ -743,7 +818,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              colors = model_lit_colors;
              Vu0_LoadLightColors(light_colors);
              if (link->vert_count != 0) {
-@@ -381,7 +388,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -381,7 +389,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
  
              n = norm_count % 3 - 1;
              strips_left = part->strip_count;
@@ -752,7 +827,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              for (; n != -1; n--) {
                  VU0_LIGHT_COLOR_N(colors, source.vec, color);
                  colors++;
-@@ -431,8 +438,8 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -431,8 +439,8 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
                      sceGsSyncPath(0, 0);
                  }
  
@@ -763,7 +838,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
                  gif_packet_index = gif_packet_index == 0;
              } while (--strip_count != 0);
          } else {
-@@ -474,7 +481,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -474,7 +482,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
                  continue;
              }
  
@@ -772,7 +847,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              Vu0_LoadLightColors(light_colors);
              lit.screen = screen;
              if (link->norm_count != 0) {
-@@ -503,7 +510,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -503,7 +511,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
              n = norm_count % 3 - 1;
              strips_left = part->strip_count;
              packet_index = gif_packet_index;
@@ -781,7 +856,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              for (; n != -1; n--) {
                  VU0_LIGHT_COLOR_N(screen, source.vec, color);
                  screen++;
-@@ -577,8 +584,8 @@ next_vertex:
+@@ -577,8 +585,8 @@ next_vertex:
                      sceGsSyncPath(0, 0);
                  }
  
@@ -792,7 +867,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
                  gif_packet_index = gif_packet_index == 0;
                  dst.qw = gif_packet_bufs[gif_packet_index];
                  start = dst.qw;
-@@ -631,6 +638,11 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -631,6 +639,11 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
          prim_bits = 0x1100000;
      }
  
@@ -804,7 +879,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
      Vector_ToInt(color_int, color);
      tag.words[2] = 0x412;
      tex_tag.words[0] = 0x8003;
-@@ -659,7 +671,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -659,7 +672,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
          part = &model->part_defs[part_index];
          link = &model->op2_extra[part_index];
          vert_count = part->vert_count;
@@ -813,7 +888,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          screen = SPR_SHADOW_VERTS;
          clipped = 0;
          if (link->vert_count != 0) {
-@@ -780,7 +792,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -780,7 +793,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
          }
  
          strip_count = part->strip_count;
@@ -822,7 +897,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          dst.qw = gif_packet_bufs[gif_packet_index];
          start = dst.qw;
          for (;;) {
-@@ -815,7 +827,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -815,7 +828,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
                  sceGsSyncPath(0, 0);
              }
  
@@ -831,7 +906,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              gif_packet_index = gif_packet_index == 0;
              dst.qw = gif_packet_bufs[gif_packet_index];
              start = dst.qw;
-@@ -881,6 +893,11 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -881,6 +894,11 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          prim_bits = 0;
      }
  
@@ -843,7 +918,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
      area->prim_tag.words[2] = 0x412;
      area->tex_tag.words[0] = 0x8003;
      area->tex_tag.words[1] = 0x10004000;
-@@ -913,8 +930,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -913,8 +931,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          link = &model->op2_extra[part_index];
          SPR_GIF_AREA->vert_count = part->vert_count;
          SPR_GIF_AREA->norm_count = part->norm_count;
@@ -854,7 +929,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          screen = gfx_work_buffer;
          if (link->vert_count != 0) {
              Matrix_Multiply(
-@@ -1007,7 +1024,7 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1007,7 +1025,7 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          }
  
          colors = model_lit_colors;
@@ -863,7 +938,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          LightMatrix_Build(model, light, color_mat);
          Vu0_LoadLightColors(color_mat);
          if (link->vert_count != 0) {
-@@ -1044,8 +1061,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1044,8 +1062,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
              Vector_ApplyMatrix(eye, light, &game_camera);
              Vu0_ApplyMatrixNoTranslate(eye, D_001FF180, eye);
              sceVu0Normalize(eye, eye);
@@ -874,7 +949,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              for (n = SPR_GIF_AREA->norm_count / 3 - 1; n != -1; n--) {
                  EE_PREFETCH(0, source.vec + 3);
                  d0 = eye[0] * source.vec[0][0] + eye[1] * source.vec[0][1] +
-@@ -1105,8 +1122,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1105,8 +1123,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          }
  
          prim = prim_bits | 0x30004000;
@@ -885,7 +960,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
          do {
              tri_count = strip->tri_count;
              dst.qw = gif_packet_bufs[gif_packet_index];
-@@ -1144,14 +1161,14 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1144,14 +1162,14 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
              }
  
              strip = src.head;
@@ -904,7 +979,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22
              do {
                  tri_count = strip->tri_count;
                  dst.qw = gif_packet_bufs[gif_packet_index];
-@@ -1186,8 +1203,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1186,8 +1204,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
                  } while (--tri_count != 0);
  
                  strip = src.head;
@@ -1229,7 +1304,7 @@ index 0d2ae81a0dbf0328815e68d4723cdc15cf6df33a..347eb99298ffc171313cb32f1fe05335
      while (groups != -1) {
          entry = p.group->entries;
 diff --git a/src/game/gfx/model_shadow.c b/src/game/gfx/model_shadow.c
-index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c7a4bcc05 100644
+index 5f40cab4cf54f648a0457dbdadc30eddb3365030..484ea1d48ec08bd54f7f8e7c909d801aec3f844d 100644
 --- a/src/game/gfx/model_shadow.c
 +++ b/src/game/gfx/model_shadow.c
 @@ -14,10 +14,10 @@ static inline void ModelShadow_WriteTagInline(s32 n) {
@@ -1262,7 +1337,7 @@ index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c
  }
  
  static inline void ModelShadow_CopyVertexInline(SpriteVertex *screen, s32 adc) {
-@@ -44,7 +44,7 @@ static inline void ModelShadow_CopyVertexInline(SpriteVertex *screen, s32 adc) {
+@@ -44,11 +44,12 @@ static inline void ModelShadow_CopyVertexInline(SpriteVertex *screen, s32 adc) {
  
  static inline void ModelShadow_WriteColorInline(GifQword *color) {
      SPR_GIF_AREA->cursor.qw[0] = *color;
@@ -1271,7 +1346,12 @@ index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c
      SPR_GIF_AREA->cursor.qw += 2;
  }
  
-@@ -92,11 +92,11 @@ void ModelShadow_Draw(ModelInstance *model) {
+ void ModelShadow_Draw(ModelInstance *model) {
++    PORT_TODO("ModelShadow_Draw: the census found no caller");
+     /* Retail copies this initial colour even though it sends black. */
+     Vec4 base_color = { { 128.0f, 128.0f, 128.0f, 255.0f } };
+     GifQword color;
+@@ -92,11 +93,11 @@ void ModelShadow_Draw(ModelInstance *model) {
              part = i;
          }
  
@@ -1286,7 +1366,7 @@ index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c
          screen = gfx_work_buffer;
          for (n = SPR_GIF_AREA->vert_count / 3 - 1; n != -1; n--) {
              VU0_PROJECT3_LOAD(verts[0], verts[1], verts[2]);
-@@ -115,10 +115,10 @@ void ModelShadow_Draw(ModelInstance *model) {
+@@ -115,10 +116,10 @@ void ModelShadow_Draw(ModelInstance *model) {
              screen++;
          }
  
@@ -1300,7 +1380,7 @@ index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c
              ModelShadow_WriteTagInline(triangles);
              adc = 0;
              for (triangles--; triangles != -1; triangles--) {
-@@ -129,21 +129,21 @@ void ModelShadow_Draw(ModelInstance *model) {
+@@ -129,21 +130,21 @@ void ModelShadow_Draw(ModelInstance *model) {
              }
  
              ModelShadow_AdvanceStripInline();
@@ -1327,7 +1407,7 @@ index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c
              SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
          }
 diff --git a/src/game/gfx/model_strip_draw.c b/src/game/gfx/model_strip_draw.c
-index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..2c97cedb9df5b52910ced2337f6394d37668201b 100644
+index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..4929545d4d0fa649a1d8cae6e78fcb97be92ee72 100644
 --- a/src/game/gfx/model_strip_draw.c
 +++ b/src/game/gfx/model_strip_draw.c
 @@ -11,6 +11,7 @@
@@ -1661,7 +1741,15 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..2c97cedb9df5b52910ced2337f6394d3
                      gif_packet_index = gif_packet_index == 0;
                      start = gif_packet_bufs[gif_packet_index];
                      dst.qw = start;
-@@ -1169,9 +1203,9 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+@@ -1114,6 +1148,7 @@ static void DrawEnv_PutScreen(void);
+ static void Model_ProjectVertices(SpriteVertex *dst, sceVu0FVECTOR *src, s32 count);
+ 
+ void ModelShadow_DrawSilhouette(ModelInstance *model) {
++    PORT_TODO("ModelShadow_DrawSilhouette: the census found no caller");
+     sceVu0IVECTOR color = { 0x20, 0x20, 0x20, 0x80 };
+     GifQword tag;
+     sceVu0FMATRIX mat;
+@@ -1169,9 +1204,9 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
          part_limit = part->vert_count;
          if (part_limit >= 512) {
              screen = gfx_work_buffer;
@@ -1673,7 +1761,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..2c97cedb9df5b52910ced2337f6394d3
              VU0_LOAD_STRIP_COLOR(color);
              dst.qw = gif_packet_bufs[gif_packet_index];
              do {
-@@ -1190,16 +1224,16 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+@@ -1190,16 +1225,16 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
                  } while (--strip_vertices != 0);
  
                  strip = src;
@@ -1694,7 +1782,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..2c97cedb9df5b52910ced2337f6394d3
              VU0_LOAD_STRIP_COLOR(color);
              dst.qw = gif_packet_bufs[gif_packet_index];
              for (;;) {
-@@ -1223,8 +1257,8 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+@@ -1223,8 +1258,8 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
                      continue;
                  }
  
@@ -1996,11 +2084,31 @@ index 0000000000000000000000000000000000000000..f2c728d0b7c55b7a39797329b8049ed2
 +    sceVu0InversMatrix(to_caster, to_caster);
 +    native_strips_shadow(&draw, parts, (NativeMatrix)to_caster, scale, tex0);
 +}
+diff --git a/src/game/gfx/screen_overlay.c b/src/game/gfx/screen_overlay.c
+index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..702134179ffaad40a6a78415502716a6dc53a257 100644
+--- a/src/game/gfx/screen_overlay.c
++++ b/src/game/gfx/screen_overlay.c
+@@ -4,6 +4,7 @@
+ #include "game/gfx.h"
+ 
+ void Screen_DrawAfterimage(void) {
++    PORT_TODO("Screen_DrawAfterimage: the census found no caller");
+     s32 color[4];
+     SpriteVertex verts[2];
+     f32 tex_uv[4];
 diff --git a/src/game/gfx/tex_ops_a.c b/src/game/gfx/tex_ops_a.c
-index 242f2a8aa95065e86f28eab8266ca313cb229233..30c2f2eaf2ba601485bc9123284a9a1d6ab225be 100644
+index 242f2a8aa95065e86f28eab8266ca313cb229233..7dea0b270d4c5df93c7ec5e9ddd2898bfeb95485 100644
 --- a/src/game/gfx/tex_ops_a.c
 +++ b/src/game/gfx/tex_ops_a.c
-@@ -110,7 +110,7 @@ void Texture_CaptureTableToSlot(void *buf, s32 slot) {
+@@ -6,6 +6,7 @@
+ #include "sdk/eekernel.h"
+ 
+ void tex_ops_a_load_vram_pair(s32 use_alt) {
++    PORT_TODO("tex_ops_a_load_vram_pair: the census found no caller");
+     sceGsLoadImage load_img;
+ 
+     *TEX_OPS_A_GIF_MODE |= 4;
+@@ -110,7 +111,7 @@ void Texture_CaptureTableToSlot(void *buf, s32 slot) {
      sceGsExecStoreImage(&store_img, stage_asset_buf_a + VRAM_SAVE_HALF);
      entry = table->entries;
      for (i = 0; i < table->entry_count; i++) {
@@ -2023,10 +2131,10 @@ index d831c890331451b8f1416e0c66896db1b2070d48..717fab647c159146032011e9caad72f8
  extern u8 tex_slot_page_bufs[];
  extern u8 tex_slot_clut_bufs[];
 diff --git a/src/game/gfx/tex_ops_b.c b/src/game/gfx/tex_ops_b.c
-index d01f62c52d6add9f89f9b5eca545652a885551f8..225a3ae7127136e7c7c91d07016d5b0847ac849c 100644
+index d01f62c52d6add9f89f9b5eca545652a885551f8..ad034abdf31ccd258c6613473cf493f2d132bc77 100644
 --- a/src/game/gfx/tex_ops_b.c
 +++ b/src/game/gfx/tex_ops_b.c
-@@ -3,19 +3,21 @@
+@@ -3,19 +3,22 @@
  #include "gfx/tex_ops_b.h"
  
  u8 *tex_ops_b_select_lod_packet(ModelInstance *inst) {
@@ -2043,6 +2151,7 @@ index d01f62c52d6add9f89f9b5eca545652a885551f8..225a3ae7127136e7c7c91d07016d5b08
 -            :
 -            : "r"(inst->view_mat), "r"(world_view_matrix), "r"(inst->world_mat)
 -            : "memory");
++    PORT_TODO("tex_ops_b_select_lod_packet: the census found no caller");
 +    {
 +        void *vu_p0 = inst->view_mat;
 +        const void *vu_p1 = world_view_matrix;
@@ -2061,7 +2170,7 @@ index d01f62c52d6add9f89f9b5eca545652a885551f8..225a3ae7127136e7c7c91d07016d5b08
      if (inst->view_mat[3][3] < 1024.0f) {
          ModelPacket_BindBoneMatrices(inst);
  
-@@ -32,19 +34,21 @@ s32 tex_ops_b_check_depth_cull(ModelInstance *inst) {
+@@ -32,19 +35,21 @@ s32 tex_ops_b_check_depth_cull(ModelInstance *inst) {
          return 1;
      }
  
@@ -2148,7 +2257,7 @@ index f80773d613be5472c37ddff2b757c94fbc537c3b..734f6bf24a147b81eeb5386d7562d7e1
      }
  }
 diff --git a/src/game/gfx/vram_copy.c b/src/game/gfx/vram_copy.c
-index 5e989c6d58372d8c4038b50e74f38714a10a98ab..13e10bd6b6c330967039f5312ae6a0f6aa4d8729 100644
+index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d424981cf9a 100644
 --- a/src/game/gfx/vram_copy.c
 +++ b/src/game/gfx/vram_copy.c
 @@ -4,11 +4,17 @@
@@ -2178,8 +2287,19 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..13e10bd6b6c330967039f5312ae6a0f6
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
      }
  }
-@@ -78,6 +84,11 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+@@ -55,6 +61,7 @@ void GsVram_ShiftDown(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_y)
+ }
+ 
+ void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x) {
++    PORT_TODO("GsVram_ShiftLeft: the census found no caller");
+     sceGsLoadImage load_img;
+     sceGsStoreImage store_img;
+     s32 buf_w;
+@@ -76,8 +83,14 @@ void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x)
+ 
+ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width, s32 height,
          s32 dbp, s32 dbw, s32 dpsm, s32 dst_x, s32 dst_y) {
++    PORT_TODO("GsVram_CopyRect: the census found no caller");
      GsAdCursor p;
  
 +    native_copy(sbp, sbw, src_x, src_y, dbp, dbw, dst_x, dst_y, dpsm, width, height);
@@ -2190,7 +2310,7 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..13e10bd6b6c330967039f5312ae6a0f6
      p.word = gs_copy_packet;
      *p.word++ = 0x8004;
      *p.word++ = 0x10004000;
-@@ -95,7 +106,7 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+@@ -95,12 +108,13 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
      p.pair[2].data = 2;
      p.pair[2].reg = GS_REG_TRXDIR;
      p.pair = p.pair + 3;
@@ -2199,6 +2319,12 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..13e10bd6b6c330967039f5312ae6a0f6
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
      }
  }
+ 
+ void GsVram_ShiftUp(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_y) {
++    PORT_TODO("GsVram_ShiftUp: the census found no caller");
+     sceGsLoadImage load_img;
+     sceGsStoreImage store_img;
+     s32 buf_w;
 diff --git a/src/game/gfx/vu1_model_send.c b/src/game/gfx/vu1_model_send.c
 index d7b892619d3d3509679b280ac5439b33c0603233..857ec71ae7daa833f632b1a185b2621edde4d67a 100644
 --- a/src/game/gfx/vu1_model_send.c
