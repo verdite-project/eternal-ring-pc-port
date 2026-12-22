@@ -198,6 +198,7 @@ def play(options, name, place, script):
     command = [options.exe, "--headless", "--no-audio", "--fast", "--clock", "2001-01-01T00:00:00", "--disc", options.disc,
                "--renderer", options.renderer, "--frames", str(frames), "--start-stage", place, "--give", "all",
                "--do", f"@{folder / 'do.txt'}"]
+    command += options.also.split()
     if not options.mortal:
         command.append("--invincible")
     if options.pictures and options.renderer != "none":
@@ -265,6 +266,7 @@ def main():
     parser.add_argument("--rings", default="1-127", help="what the plan rings casts, and the others choose from")
     parser.add_argument("--items", default="1-60", help="what the plan items uses")
     parser.add_argument("--mortal", action="store_true", help="without --invincible")
+    parser.add_argument("--also", default="", help="more options for the game, such as --float-check")
     options = parser.parse_args()
     options.out = str(pathlib.Path(options.out).resolve())
     pathlib.Path(options.out).mkdir(parents=True, exist_ok=True)

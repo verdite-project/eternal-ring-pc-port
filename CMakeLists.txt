@@ -226,6 +226,7 @@ endif()
 set_source_files_properties(port/platform/vu1.c PROPERTIES COMPILE_OPTIONS "-frounding-math")
 add_library(er_port STATIC
     port/dev/dev_options.c
+    port/dev/float_check.c
     port/platform/crash_note.c
     port/platform/data_dir.c
     port/platform/disc.c

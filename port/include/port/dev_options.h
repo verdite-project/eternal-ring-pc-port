@@ -50,6 +50,7 @@ typedef struct {
     DevStage start;
     int invincible;  /* --invincible: neither dies nor runs out of magic */
     int give_all;    /* --give all */
+    int float_check; /* --float-check: port/dev/float_check.c */
     int list_stages; /* --list-stages */
     DevAction actions[DEV_MAX_ACTIONS];
     int action_count;
@@ -64,5 +65,7 @@ int dev_option_do(const char *text);   /* one action, or @FILE: a file with one 
 
 /* Prints the stages of the disc and the entrances into them (after port_data_init). Returns the exit code. */
 int port_dev_list_stages(void);
+/* Lets the calling thread's float operations trap that the EE answers otherwise; again each frame. */
+void port_dev_float_check(void);
 
 #endif

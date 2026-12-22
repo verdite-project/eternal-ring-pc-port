@@ -296,6 +296,9 @@ void port_dev_frame(void) {
     static s32 last_stage = -1;
     long long now = (long long)port_vblank_count();
 
+    if (dev_options.float_check) {
+        port_dev_float_check();
+    }
     if (!dev_options.active) {
         return;
     }
