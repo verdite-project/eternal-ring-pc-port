@@ -95,7 +95,8 @@ precise everywhere, finer than the PS2's far away.
 - Not covered: parts of one moving model that come into one plane as it moves (a moth's wings).
 
 Measured by drawing one frame of the game ten times with the camera moved by a hair, and counting pixels that go from one
-draw to another and back: of 38 stages' views at 1920x1440, one place in stage 12 flickered (4,700 pixels a step; 0 with the
+draw to another and back: of 38 stages' views at 1920x1440, one place in stage 12 flickered (4,700 pixels a step, 9,400 with
+4x anti-aliasing; 0 in both with the
 rule), stage 4's moths do, the rest came to under 40 pixels. Rejected: a bias by the order of drawing (388 draws deep to
 settle a handful of pairs, and it would sink decals), a constant bias alone (stage 12 kept 7,000).
 
