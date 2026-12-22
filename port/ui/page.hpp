@@ -29,7 +29,7 @@ class Page {
     int event(const SDL_Event &event);
     void set_text(const char *id, const std::string &text);
     void set_rml(const char *id, const std::string &rml);
-    void scroll_to_end(const char *id); // once it is laid out
+    void scroll_to_end(const char *id); // and keeps it there, in every size, until the wheel is turned
     const Frame *frame(int width, int height);
 
   private:

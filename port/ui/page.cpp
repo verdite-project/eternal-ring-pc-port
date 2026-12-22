@@ -151,6 +151,7 @@ int Page::event(const SDL_Event &event) {
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         return state_->mouse(event);
     case SDL_EVENT_MOUSE_WHEEL:
+        state_->scroll_to_end.clear();
         state_->context->ProcessMouseWheel(Rml::Vector2f(0.0f, -event.wheel.y), 0);
         break;
     default:
@@ -188,7 +189,6 @@ const Frame *Page::frame(int width, int height) {
     s.context->Update();
     if (Rml::Element *element = s.scroll_to_end.empty() ? nullptr : s.document->GetElementById(s.scroll_to_end)) {
         element->SetScrollTop(element->GetScrollHeight());
-        s.scroll_to_end.clear();
         s.context->Update();
     }
     s.context->Render();

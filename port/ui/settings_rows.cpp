@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -750,9 +751,27 @@ const SettingRow gameplay_rows[] = {
 
 // ---- Quit -----------------------------------------------------------------------------------------------------------
 
+// Asked for twice, since nothing is saved: within some seconds, and not by one double click
+using Clock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds quit_soonest{350}, quit_latest{6000};
+std::optional<Clock::time_point> quit_asked;
+
+bool quit_waits() { return quit_asked && Clock::now() - *quit_asked < quit_latest; }
+void quit() {
+    if (!quit_waits()) {
+        quit_asked = Clock::now();
+    } else if (Clock::now() - *quit_asked >= quit_soonest) {
+        quit_asked.reset();
+        port_window_quit();
+    }
+}
+const char *quit_note() { return quit_waits() ? "Press again to quit." : nullptr; }
+
 const SettingRow quit_rows[] = {
-    {"Quit to Desktop", "Closes Eternal Ring. What you did since your last save or quick save is lost.", RowKind::action,
-     {}, {}, nullptr, nullptr, port_window_quit, nullptr, nullptr, [] { return port_window_is_open() != 0; }},
+    {"Quit to Desktop",
+     "Closes Eternal Ring, when pressed twice.\nNothing is saved for you: what you did since your last save or quick "
+     "save is lost.",
+     RowKind::action, {}, {}, nullptr, nullptr, quit, nullptr, nullptr, nullptr, quit_note},
 };
 
 void know_gpus() {

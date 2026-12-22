@@ -159,6 +159,21 @@ void bindings_reset() {
     port_controls_set(&defaults);
 }
 
+// One press of Quit to Desktop only asks, and a double click is one press
+void quit_asks() {
+    const ui::SettingsRows rows;
+    const int tab = rows.tab_count() - 1;
+    const ui::SettingRow &row = rows.row(tab, 0);
+    CHECK(std::strcmp(row.label, "Quit to Desktop") == 0 && row.note() == nullptr);
+    ui::row_activate(row);
+    CHECK(row.note() != nullptr);
+    ui::row_activate(row);
+    CHECK(row.note() != nullptr);
+    SDL_Delay(400);
+    ui::row_activate(row);
+    CHECK(row.note() == nullptr); // (it has quit; there is no window here)
+}
+
 // The counter shows without the menu, and only while its setting is on
 void counter() {
     CHECK(port_ui_frame(1280, 720) == nullptr);
@@ -245,6 +260,7 @@ int main() {
     graphics_cards();
     rows_changed();
     bindings_reset();
+    quit_asks();
     counter();
     drawn();
     notice();

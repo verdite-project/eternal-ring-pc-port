@@ -45,6 +45,18 @@ void lines() {
     CHECK(ui::last_lines("", 3).empty() && ui::last_lines("\n\n", 3).empty());
 }
 
+void write_pictures(ui::StoppedPage &page, ui::PixelDrawer &drawer, int argc, char **argv) {
+    for (int i = 2; i < argc; i++) {
+        int width = 0, height = 0;
+        if (std::sscanf(argv[i], "%dx%d", &width, &height) == 2) {
+            std::vector<uint32_t> pixels(size_t(width) * size_t(height), 0xFF000000u);
+            drawer.draw(*page.frame(width, height), pixels.data(), width, height);
+            const std::string path = std::string(argv[1]) + "/stopped_" + argv[i] + ".png";
+            CHECK(port_png_write(path.c_str(), pixels.data(), uint32_t(width), uint32_t(height)));
+        }
+    }
+}
+
 void page(int argc, char **argv) {
     std::string log;
     for (int i = 0; i < 300; i++) {
@@ -55,6 +67,8 @@ void page(int argc, char **argv) {
     ui::PixelDrawer drawer;
     std::vector<uint32_t> end(1280 * 720), up = end;
     drawer.draw(*page.frame(1280, 720), end.data(), 1280, 720);
+    write_pictures(page, drawer, argc, argv);
+    page.frame(1280, 720); // (laid out in this size again, for the mouse)
     CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::again);
     page.event(key(SDL_SCANCODE_DOWN));
     CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::folder);
@@ -77,16 +91,6 @@ void page(int argc, char **argv) {
         changed += end[size_t(i)] != up[size_t(i)];
     }
     CHECK(changed > 1000);
-
-    for (int i = 2; i < argc; i++) {
-        int width = 0, height = 0;
-        if (std::sscanf(argv[i], "%dx%d", &width, &height) == 2) {
-            std::vector<uint32_t> pixels(size_t(width) * size_t(height), 0xFF000000u);
-            drawer.draw(*page.frame(width, height), pixels.data(), width, height);
-            const std::string path = std::string(argv[1]) + "/stopped_" + argv[i] + ".png";
-            CHECK(port_png_write(path.c_str(), pixels.data(), uint32_t(width), uint32_t(height)));
-        }
-    }
 }
 
 // The page's window with that event waiting for it. (SDL forgets its hints when it ends, as it does after each page:
