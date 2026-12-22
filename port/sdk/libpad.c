@@ -1,0 +1,134 @@
+/* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
+/* libpad for the PC port (sdk/libpad.h): one DualShock 2 in port 0, connected, in analog mode and stable,
+   reporting what port/platform/input.c says is held at each vblank, with each button's pressure once the game
+   asks for it. */
+#include <string.h>
+
+#include "port/host.h"
+#include "port/input.h"
+#include "port/platform.h"
+#include "port/savestate.h"
+#include "sdk/libpad.h"
+
+#define PAD_STATE_STABLE 6
+#define PAD_REQ_COMPLETE 0
+
+static unsigned char held[PORT_PAD_REPORT_BYTES];
+static PortPadMode pad_mode = PORT_PAD_ANALOG; /* pressure once the game enters it */
+
+void port_pad_poll(long long vblank) {
+    port_pad_report(port_input_state(vblank), pad_mode, held);
+}
+
+int scePadInit(int mode) {
+    (void)mode;
+    port_pad_poll(0);
+    return 1;
+}
+
+int scePadPortOpen(int port, int slot, void *addr) {
+    (void)slot;
+    (void)addr;
+    return port == 0 ? 1 : 0;
+}
+
+int scePadGetState(int port, int slot) {
+    (void)slot;
+    return port == 0 ? PAD_STATE_STABLE : 0;
+}
+
+int scePadGetReqState(int port, int slot) {
+    (void)port;
+    (void)slot;
+    return PAD_REQ_COMPLETE;
+}
+
+int scePadRead(int port, int slot, void *rdata) {
+    (void)slot;
+    if (port != 0) {
+        return 0;
+    }
+    memcpy(rdata, held, sizeof(held));
+    return (int)sizeof(held);
+}
+
+/* InfoMode: the current ID (term 1) is a DualShock's 7; the ID table (term 4) has the digital and analog
+   modes; the extended ID (term 2) says DualShock 2 */
+int scePadInfoMode(int port, int slot, int term, int offs) {
+    (void)port;
+    (void)slot;
+    switch (term) {
+    case 1: /* InfoModeCurID */
+        return 7;
+    case 2: /* InfoModeCurExID */
+        return 7;
+    case 3: /* InfoModeCurExOffs */
+        return 1;
+    case 4: /* InfoModeIdTable */
+        if (offs == -1) {
+            return 2;
+        }
+        return offs == 0 ? 4 : 7;
+    }
+    return 0;
+}
+
+int scePadSetMainMode(int port, int slot, int offs, int lock) {
+    (void)port;
+    (void)slot;
+    (void)offs;
+    (void)lock;
+    return 1;
+}
+
+/* InfoAct: two actuators (the small motor and the large) */
+int scePadInfoAct(int port, int slot, int actno, int term) {
+    (void)port;
+    (void)slot;
+    (void)term;
+    return actno == -1 ? 2 : 0;
+}
+
+int scePadSetActAlign(int port, int slot, char *data) {
+    (void)port;
+    (void)slot;
+    (void)data;
+    return 1;
+}
+
+int scePadSetActDirect(int port, int slot, unsigned char *data) {
+    (void)port;
+    (void)slot;
+    (void)data;
+    return 1;
+}
+
+int scePadInfoPressMode(int port, int slot) {
+    (void)port;
+    (void)slot;
+    return 1;
+}
+
+int scePadEnterPressMode(int port, int slot) {
+    (void)slot;
+    if (port != 0) {
+        return 0;
+    }
+    pad_mode = PORT_PAD_PRESSURE;
+    return 1;
+}
+
+int scePadExitPressMode(int port, int slot) {
+    (void)slot;
+    if (port != 0) {
+        return 0;
+    }
+    pad_mode = PORT_PAD_ANALOG;
+    return 1;
+}
+
+/* (a save state) the report the game last read and the pad's mode */
+void port_pad_state(PortStateIo *io) {
+    PORT_STATE(io, held);
+    PORT_STATE(io, pad_mode);
+}
