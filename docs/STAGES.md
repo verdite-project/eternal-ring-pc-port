@@ -23,7 +23,7 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - `--do WHEN:VERB[:...]`, as often as wanted, or `--do @FILE` with one a line. WHEN is a vblank, or `+V`, V vblanks
   after play began. While the game is paused by a menu or a script an action waits up to 900 vblanks.
   `stage:N[:PLACE]`, `cast:RING`, `use:ITEM`, `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`,
-  `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `press:BUTTON[+BUTTON][:HOLD]`, `report`;
+  `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `flag:N[:VALUE]` (one of the world's flags), `look:DEGREES`, `press:BUTTON[+BUTTON][:HOLD]`, `report`;
   KIND is `prop`, `actor`, `item` or `model`.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and
@@ -49,8 +49,9 @@ everything but the pictures.
   do not run without a renderer.) Left: stage 99, where one key of an enemy's animation has a rotation of 4.4e33 on the
   disc. It is no fault of the port's.
 - The plan `actors` for stage 64, on Windows: the Colossus stands there with an effect on each hand.
-- The plan `views` for stages 1 and 2. In stage 1 the round hall has walls and no floor when one is put there; not yet
-  known whether that is the game's (a script swaps the stage's pieces) or a fault.
+- The plan `views` for stages 1 and 2. The round hall of stage 1 has no floor when one is put there, which is the game's
+  way: world flag 69 says which pieces of the stage are shown (1 the corridor, 2 the hall). With `flag:69:2` the hall
+  is whole.
 
 Not run yet: the other entrances, and the plans `actors`, `things`, `rings` and `items` for the rest; bosses, the game
 over and the ending; the ring menu's own pages.

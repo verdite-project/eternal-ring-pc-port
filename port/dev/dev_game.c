@@ -279,6 +279,15 @@ static void do_action(const DevAction *action) {
         report();
         break;
     case DEV_PRESS:
+    case DEV_FLAG:
+        if (action->number >= 0 && action->number < 0x2DB) {
+            stage_world_flags[action->number] = (u8)action->count;
+        }
+        break;
+    case DEV_LOOK:
+        game_camera.rot[0] = 0.0f;
+        game_camera.rot[1] = DEG_TO_RAD((f32)(action->number % 360 > 180 ? action->number % 360 - 360 : action->number % 360));
+        break;
     case DEV_VERBS:
         break;
     }

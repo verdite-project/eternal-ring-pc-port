@@ -42,6 +42,8 @@ int main(void) {
     CHECK(dev_option_do("+1:near:model:0") && last()->kind == DEV_MODEL);
     CHECK(dev_option_do("+1:stage:5:1") && last()->stage.stage == 5 && last()->stage.entrance == 1);
     CHECK(dev_option_do("+1:goto:1,2,3") && last()->stage.place[2] == 3.0f);
+    CHECK(dev_option_do("+1:flag:69:2") && last()->verb == DEV_FLAG && last()->number == 69 && last()->count == 2);
+    CHECK(dev_option_do("+1:look:90") && last()->verb == DEV_LOOK && last()->number == 90);
     CHECK(dev_option_do("+1:press:up+circle:30") && strcmp(last()->text, "up+circle:30") == 0);
     CHECK(dev_option_do("+1:report"));
     CHECK(!dev_option_do("+1:touch:door:7") && !dev_option_do("+1:cast") && !dev_option_do("cast:1") &&
