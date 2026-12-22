@@ -81,9 +81,9 @@ disc's tables as the game loaded them. `--pictures native` (or `soft`) takes a p
 
 It uses `--console`: the game stands still at every vblank it is told to stop at and does what it reads from its
 standard input, one command a line; its answers begin with `> `. `run N`, `hold B[+B]`, `key NAME`, `act ACTION`,
-`do VERB...`, `state` (the game's numbers), `set NAME[.I] N`, `texts` (what the last frame wrote, and where),
-`card FAULT` (as `--card-fault`, or `ok`),
-`names` (the disc's tables of things), `picture`, `quit`. `tools/console.py` is the Python side of it.
+`do VERB...`, `state` (the game's numbers), `set NAME[.I] N`, `flag N` (a world flag), `texts` (what the last frame
+wrote, and where), `names` (the disc's tables of things), `card FAULT` (as `--card-fault`, or `ok`), `picture`, `quit`.
+`tools/console.py` is the Python side of it.
 
 ## What was run
 
