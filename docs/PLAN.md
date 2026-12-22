@@ -51,4 +51,4 @@ Kept current by each pull request.
 
 | part | state |
 | --- | --- |
-| Foundation | started 2026-12-21 |
+| Foundation | build, CI, patch tooling, platform layer, SDK stand-ins in place; the game's code comes next |
