@@ -1,0 +1,2 @@
+// The manifest inside eternal-ring.exe. CMake fills in the path: resource compilers resolve relative ones differently.
+1 24 "@ER_MANIFEST@"

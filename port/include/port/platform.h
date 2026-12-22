@@ -20,7 +20,7 @@ typedef struct {
     int headless;            /* --headless: no window */
     int no_audio;            /* --no-audio: no sound device is opened */
     int trace_kernel;        /* --trace-kernel: log thread and semaphore calls */
-    const char *renderer;    /* --renderer: none, or one of port/platform/gs.c's table */
+    const char *renderer;    /* --renderer: native, or one of port/platform/gs.c's table */
     const char *compare;     /* --compare NAME: a second renderer given the same packets, its pictures compared */
     const char *dump_frames; /* --dump-frames DIR: the scanned-out pictures as PNG files there */
     long long dump_every;    /* --dump-every N: every Nth vblank's picture (1) */
@@ -28,6 +28,7 @@ typedef struct {
     const char *dump_at;     /* --dump-at V,V,...: only these vblanks' pictures dumped (with --dump-frames) */
     int draw_for_dumps;      /* --draw-for-dumps: only what a dumped picture needs is drawn */
     const char *saves;       /* --saves DIR: where the memory card's folder is (the data folder's saves) */
+    const char *settings;    /* --settings FILE: this run's settings.json, in place of the data folder's */
     const char *record_gs;   /* --record-gs FILE: what the GS is given, recorded (port/include/port/gs_stream.h) */
     long long record_from;   /* --record-from V: from vblank V (0) */
     int clock_fixed;         /* --clock: the drive's clock starts at clock_fields and runs with the EE's time */
@@ -162,6 +163,8 @@ void port_gs_read_back(void *data, size_t bytes);
 
 /* Starts the renderer --renderer names (after the disc and before the game). */
 void port_gs_init(void);
+/* 1 when this build has the renderer of that name. */
+int port_gs_has_renderer(const char *name);
 /* The window and the renderers closed, before the program exits. Again later does nothing. */
 void port_gs_shutdown(void);
 void port_gs_vblank(void);            /* port/platform/gs.c: the field turns over, the picture is shown */

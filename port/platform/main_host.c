@@ -8,14 +8,15 @@
 #include <string.h>
 
 #include "port/crash_note.h"
-#include "port/data_dir.h"
 #include "port/dev_options.h"
 #include "port/game_data.h"
 #include "port/host.h"
 #include "port/input.h"
 #include "port/log_ring.h"
+#include "port/native.h"
 #include "port/platform.h"
 #include "port/sanitize.h"
+#include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/thread_name.h"
 #include "port/vblank_list.h"
@@ -59,9 +60,9 @@ static void usage(FILE *out) {
         "  --fast             do not hold the game to 59.94 vblanks a second\n"
         "  --headless         no window, and no sound device\n"
         "  --no-audio         no sound device\n"
-        "  --renderer NAME    native, soft (the reference), gs (paraLLEl-GS) or none, as far as built in; the first\n"
-        "                     of these that is there by default\n"
-        "  --compare NAME     a second renderer draws too; --dump-frames writes both pictures and says how they\n"
+        "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
+        "                     or none; soft by default for now\n"
+        "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
@@ -70,6 +71,8 @@ static void usage(FILE *out) {
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
         "  --saves DIR        the memory card is the folder DIR/mc0 (the data folder's saves/mc0)\n"
+        "  --settings FILE    this run's settings, in place of the data folder's settings.json (docs/SETTINGS.md)\n"
+        "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
@@ -114,6 +117,11 @@ static int parse_clock(const char *text) {
     return 1;
 }
 
+/* --set's, made once the settings file is read */
+#define MOST_SETS 64
+static const char *sets[MOST_SETS];
+static int set_count;
+
 static void bad_option(const char *option, const char *wants, const char *got) {
     fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
     exit(2);
@@ -150,6 +158,7 @@ static void parse_options(int argc, char **argv) {
         {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
+        {"--settings", &port_options.settings},
         {"--record-gs", &port_options.record_gs},
     };
     static const struct {
@@ -194,7 +203,13 @@ static void parse_options(int argc, char **argv) {
                     known = 1;
                 }
             }
-            if (strcmp(arg, "--clock") == 0) {
+            if (strcmp(arg, "--set") == 0) {
+                if (set_count == MOST_SETS) {
+                    bad_option(arg, "no more than 64 changes", value);
+                }
+                sets[set_count++] = value;
+                known = 1;
+            } else if (strcmp(arg, "--clock") == 0) {
                 if (!parse_clock(value)) {
                     bad_option(arg, "YYYY-MM-DDTHH:MM:SS (2000 to 2099)", value);
                 }
@@ -327,33 +342,31 @@ static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
 }
 #endif
 
-static const char *read_env(const char *name) {
-    return getenv(name);
-}
-
-const char *port_data_dir(void) {
-    static char folder[4096];
-
-    if (folder[0] == 0 && !data_dir_resolve(data_dir_this_system(), read_env, folder, sizeof(folder))) {
-        PORT_FATAL("the data folder's name is too long");
-    }
-    return folder;
-}
-
 static int read_disc(void *disc, uint32_t lsn, uint32_t sectors, void *buffer) {
     (void)disc;
     return port_disc_read(lsn, sectors, buffer);
 }
 
 int main(int argc, char **argv) {
+    const char *bad_set;
+
     port_name_thread("eternal-ring"); /* (the game's thread: the frame profiler's lane) */
 #ifdef _WIN32
     SetUnhandledExceptionFilter(crash_report);
     AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
 #endif
     parse_options(argc, argv);
+#ifdef _WIN32
+    if (port_options.headless) { /* nobody is there to click a box away */
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+    }
+#endif
     port_log("Eternal Ring %s%s(%s)%s; data folder %s", port_version, port_version[0] ? " " : "", port_build_rev,
              port_build_optimized ? "" : ", NOT OPTIMIZED: slow, a developer's Debug build", port_data_dir());
+    bad_set = port_settings_start(sets, set_count);
+    if (bad_set != NULL) {
+        bad_option("--set", "NAME=VALUE, a setting and a value it can have (docs/SETTINGS.md)", bad_set);
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
@@ -365,9 +378,12 @@ int main(int argc, char **argv) {
         return port_dev_list_stages();
     }
     port_gs_init();
-    if (!port_options.headless && !port_window_open()) {
+    if (!port_options.headless && !port_window_open(port_native_on)) {
         port_log("no window: running headless");
         port_options.headless = 1;
+    }
+    if (port_native_on && !port_native_open(port_window_handle())) {
+        PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
     }
     /* a headless run is silent */
     port_sound_init(!port_options.headless && !port_options.no_audio);

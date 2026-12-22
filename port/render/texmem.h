@@ -25,6 +25,7 @@ public:
     // A TEX0 register's fields.
     struct Tex0 {
         uint32_t block, width_64, format, width, height, clut_block, clut_format, clut_entry;
+        bool own_alpha; // TCC; else the texture leaves the vertex's alpha as it is
         explicit Tex0(uint64_t bits);
         bool indexed() const { return format == T8 || format == T4; }
     };
@@ -34,6 +35,10 @@ public:
     void upload(uint32_t block, uint32_t width_64, int format, int x, int y, int w, int h, const void *data);
     void copy(uint32_t src_block, uint32_t src_width_64, int sx, int sy, uint32_t dst_block, uint32_t dst_width_64,
               int dx, int dy, int format, int w, int h);
+    void download(uint32_t block, uint32_t width_64, int format, int x, int y, int w, int h, void *data) const;
+    void clear();
+    // Whether something was ever uploaded or copied to all of a texture's and its palette's place.
+    bool loaded(const Tex0 &t) const;
     // What a texture's bytes are now: the same for the same content in the same shape.
     Hash128 identity(const Tex0 &t);
     // RGBA, alpha as the GS has it.
@@ -47,7 +52,7 @@ private:
 
     std::vector<uint8_t> mem_;
     std::vector<Hash128> hashes_;
-    std::vector<uint8_t> stale_;
+    std::vector<uint8_t> stale_, loaded_;
 };
 
 } // namespace render

@@ -34,8 +34,13 @@ render_frame_begin -> add_camera, draw, sprite, triangles, capture ... (any orde
 - A **mesh** is made once from a model's packet or strip data: triangles, vertices of position, normal, uv, colour and
   bone index, and parts (a run of triangles with one texture). Skinned actors, sky, particles and shadow receivers are
   the same mesh type. 
-- Packets the game edits in place (colour, waves, mirroring) are handled by what the edit means: a tint and uv or normal
-  wave are instance parameters; anything else marks the mesh dirty and it is made again.
+- **A mesh's identity is its content too.** The game edits packets in place (colours, waves, mirroring, TEX0 and PRIM)
+  from two dozen functions, draws one packet several times a frame with another colour each time, and loads the next
+  stage's models over the last one's. So each draw hashes its model's data and finds the mesh made from the same bytes
+  before, or makes one. No edit has to be declared, so none can be forgotten; a save state or a stage change needs
+  nothing either. A mesh stays as long again as it has been used, so one that is new every frame goes at once. The cost:
+  hashing runs at about 6 GB/s; all of the heaviest stage at once, nothing left out, is 42 MB and 8 ms, and the game
+  draws a fraction of that.
 - An **instance** has bone matrices, lights, fog, tint, material overrides and an **identity**.
 - One vertex shader does programs 0 and 1 and the EE's lit strips (the same formula), the environment map, the sky and the
   shadow blob's projection, chosen by a per-draw mode. Programs 2 and 3 are unused on the disc.
@@ -159,6 +164,7 @@ step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limit
 | Programmable blending or interlock | three fixed-function blends cover the census |
 | D16 or D24 depth | too coarse, or missing on AMD |
 | Sorting by material | breaks the order the game relies on; draw counts are small |
+| Meshes marked dirty by the functions that edit them | two dozen places to find, and a forgotten one is a wrong picture |
 | Texture identity by address or file name | one address holds several textures in a frame |
 | UV offsets for scrolling textures | 60 Hz steps are enough for now; could come later per texture |
 | Interpolating by draw order or shape | wrong partners when something enters view |
@@ -169,6 +175,6 @@ step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limit
 ## Risks
 
 - An "over" draw with alpha above 1.0 (named in the log).
-- Every in-place packet edit must be found when patching; a debug check hashes packets of clean meshes and reports a
-  change nobody declared.
+- Hashing a model at each draw costs the game's thread time in the heaviest views; if it shows, models no patch edits
+  can be hashed once a stage.
 - Culling widened too little shows as pop-in at the sides; each stage is toured at 21:9.

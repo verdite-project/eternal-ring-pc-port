@@ -1,0 +1,572 @@
+/* The game's kinds of data, made up here, through the bridge and the renderer, and the pictures checked by number.
+ * Exit 77: no Vulkan 1.3 here (a failure when ER_RENDER_NEEDS_GPU is set). */
+#include <math.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "bridge.h"
+#include "port/gs_backend.h"
+#include "port/platform.h"
+
+PortOptions port_options;
+
+void port_log(const char *fmt, ...) {
+    va_list args;
+
+    va_start(args, fmt);
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+    fputc('\n', stderr);
+}
+
+static int checks, failures;
+
+#define CHECK(ok, ...)                                                                                                 \
+    do {                                                                                                               \
+        checks++;                                                                                                      \
+        if (!(ok)) {                                                                                                   \
+            failures++;                                                                                                \
+            printf("%s:%d: ", __FILE__, __LINE__);                                                                     \
+            printf(__VA_ARGS__);                                                                                       \
+            printf("\n");                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+static uint32_t picture[PORT_GS_FRAME_PIXELS];
+static uint32_t width, height;
+
+static void take(void) {
+    native_frame_end();
+    CHECK(port_native_picture(1, 1, picture, &width, &height) && width == 640 && height == 224, "no picture");
+}
+
+static int near_to(int x, int y, int r, int g, int b) {
+    uint32_t c = picture[(uint32_t)y * 640 + (uint32_t)x];
+
+    return abs((int)(c & 255) - r) <= 1 && abs((int)(c >> 8 & 255) - g) <= 1 && abs((int)(c >> 16 & 255) - b) <= 1;
+}
+
+#define PIXEL(x, y, r, g, b)                                                                                           \
+    CHECK(near_to(x, y, r, g, b), "%d,%d is %06X (blue green red), not %d %d %d", x, y,                                \
+          (unsigned)(picture[(y) * 640 + (x)] & 0xFFFFFF), r, g, b)
+
+/* ---- Made-up data ---- */
+
+/* A TEX0: T32 or so of 8 x 8 at a block. */
+static uint64_t tex0_of(uint32_t block, uint32_t format, int own_alpha, int decal) {
+    return block | 1ull << 14 | (uint64_t)format << 20 | 3ull << 26 | 3ull << 30 | (uint64_t)own_alpha << 34 |
+           (uint64_t)decal << 35;
+}
+
+static void load_plain(uint32_t block, uint32_t texel) {
+    uint32_t texels[64];
+
+    for (int i = 0; i < 64; i++) {
+        texels[i] = texel;
+    }
+    native_upload((int)block, 1, 0, 0, 0, 8, 8, texels);
+}
+
+static uint8_t data[1 << 16];
+static size_t used;
+
+static void put(const void *p, size_t n) {
+    memcpy(data + used, p, n);
+    used += n;
+}
+
+static void put_words(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+    const uint32_t w[4] = {a, b, c, d};
+
+    put(w, 16);
+}
+
+static void put_pair(uint64_t value, uint64_t address) {
+    put(&value, 8);
+    put(&address, 8);
+}
+
+static void put_floats(float a, float b, float c, float d) {
+    const float f[4] = {a, b, c, d};
+
+    put(f, 16);
+}
+
+/* A strip of an OMD's packet; its corners at z 0, `rgb` for all but the last, whose colour is `last`. */
+static void put_strip(uint32_t prim, uint64_t tex0, bool tex1_first, const float (*at)[2], uint32_t n, const float *rgb,
+                      const float *last) {
+    put_words(0x10000000 | (n * 4 + 5), 0, 0, 0);
+    put_words(0, 0, 0, 0);
+    put_words(0x8003, 0x10000000, 0xE, 0);
+    if (tex1_first) {
+        put_pair(0x60, 0x14);
+        put_pair(tex0, 0x06);
+    } else {
+        put_pair(tex0, 0x06);
+        put_pair(0x60, 0x14);
+    }
+    put_pair(0, 0x08);
+    put_words(0, 0, 0, 0);
+    put_words(0x8000 | n, prim << 15 | 0x30004000, 0x412, 0);
+    for (uint32_t i = 0; i < n; i++) {
+        const float *c = i + 1 == n ? last : rgb;
+
+        put_floats(at[i][0], at[i][1], 0, 1);
+        put_floats(0, 0, -1, 0);
+        put_floats(0.5f, 0.5f, 1, 0);
+        put_floats(c[0], c[1], c[2], 128);
+    }
+    put_words(0, 0, 0, 0x14000200);
+}
+
+static void put_mesh_head(void) {
+    for (int i = 0; i < 3; i++) {
+        put_words(0, 0, 0, 0);
+    }
+}
+
+/* 512 units before the eye a unit is a pixel across and half a line down. */
+static const float view[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 512, 1}};
+static const float screen[4][4] = {{512, 0, 0, 0}, {0, 256, 0, 0}, {2048, 2048, -256, 1}, {0, 0, 16777471.0f, 0}};
+static const float unit[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+/* No light but the ambient's, 1: a colour comes out as it is. */
+static const float no_light[4][4], ambient[4][4] = {{0}, {0}, {0}, {1, 1, 1, 0}};
+
+static void begin(void) {
+    native_frame_begin(0x80302010, 0x70FF5);
+    native_test(1, 0x70FF5);
+    native_test(2, 0x70FF5);
+    native_alpha(1, 0x44);
+    native_alpha(2, 0x44);
+    native_camera(view, screen);
+}
+
+static NativeModel model_of(const char *tag, const void *owner, uint32_t parts, const float *const *bones) {
+    NativeModel m = {0};
+
+    m.tag = tag;
+    m.owner = owner;
+    m.context = 1;
+    m.part_count = parts;
+    m.bones = bones;
+    m.light = no_light;
+    m.colours = ambient;
+    m.fog[0] = 255;
+    return m;
+}
+
+/* ---- The tests ---- */
+
+static void test_state(void) {
+    BridgeState s = bridge_state_of(0x44, 0x70FF5, PRIM_BLEND);
+
+    CHECK(s.blend == RENDER_OVER && s.holes == RENDER_HOLES_CUT && s.depth == RENDER_DEPTH_GREATER && s.depth_write &&
+              !s.nothing,
+          "the game's usual state");
+    s = bridge_state_of(0x44, 0x70FF5, 0);
+    CHECK(s.blend == RENDER_OPAQUE, "no blend without the PRIM's bit");
+    s = bridge_state_of(0x48, 0x70FF5, PRIM_BLEND);
+    CHECK(s.blend == RENDER_ADD, "add");
+    s = bridge_state_of(0x4000000068ull, 0x70FF5, PRIM_BLEND);
+    CHECK(s.blend == RENDER_ADD_FIX && s.fix == 0.5f, "add by a constant");
+    s = bridge_state_of(0x2000000021ull, 0x70FF5, PRIM_BLEND);
+    CHECK(s.blend == RENDER_MIX_FIX && s.fix == 0.25f, "mix by a constant");
+    s = bridge_state_of(0x2000000064ull, 0x70FF5, PRIM_BLEND);
+    CHECK(s.blend == RENDER_MIX_FIX && s.fix == 0.75f, "the same mix from the other side");
+    s = bridge_state_of(0x42, 0x70FF5, PRIM_BLEND);
+    CHECK(s.blend == RENDER_SUBTRACT, "subtract");
+    s = bridge_state_of(0x0A, 0x70FF5, PRIM_BLEND);
+    CHECK(s.blend == RENDER_OPAQUE, "the source as it is");
+    s = bridge_state_of(0x44, 0x71FF5, 0);
+    CHECK(s.holes == RENDER_HOLES_KEEP_DEPTH && s.depth_write, "holes that leave Z alone");
+    s = bridge_state_of(0x44, 0x71FF1, 0);
+    CHECK(!s.depth_write && s.holes == RENDER_HOLES_DRAWN && !s.nothing, "colour only");
+    s = bridge_state_of(0x44, 0x70FF1, 0);
+    CHECK(s.nothing, "a test that nothing passes");
+    s = bridge_state_of(0x44, 0x10000, 0);
+    CHECK(s.nothing, "a depth test that nothing passes");
+    s = bridge_state_of(0x44, 0x30000, 0);
+    CHECK(s.depth == RENDER_DEPTH_ALWAYS && !s.nothing, "no depth test");
+    s = bridge_state_of(0x44, 0x50000, 0);
+    CHECK(s.depth == RENDER_DEPTH_GEQUAL, "not further");
+}
+
+static void test_packet(void) {
+    static const float left[4][2] = {{-200, -100}, {-200, 100}, {-100, -100}, {-100, 100}};
+    /* a fan of a hexagon's half: as a strip it would leave a gap */
+    static const float fan[5][2] = {{0, 100}, {-60, 0}, {-30, -100}, {30, -100}, {60, 0}};
+    static const float right[4][2] = {{100, -100}, {100, 100}, {200, -100}, {200, 100}};
+    static const float red[3] = {200, 0, 0}, green[3] = {0, 200, 0}, blue[3] = {0, 0, 200};
+    static const uint8_t slots[2][16] = {{[10] = 2}, {[10] = 1}};
+    float moved[4][4];
+    const float *bones[2] = {&unit[0][0], &moved[0][0]};
+    NativeModel m = model_of("packet", slots, 2, bones);
+    NativeDrawStats before, after;
+
+    memcpy(moved, unit, sizeof moved);
+    load_plain(0x2300, 0x80404040); /* half of 128 */
+    used = 0;
+    put_mesh_head();
+    put_strip(PRIM_STRIP | PRIM_SMOOTH, 0, false, left, 4, red, red);
+    put_strip(PRIM_FAN | PRIM_SMOOTH, 0, true, fan, 5, green, green);
+    put_mesh_head();
+    put_strip(PRIM_STRIP | PRIM_TEXTURED | PRIM_SMOOTH, tex0_of(0x2300, 0, 1, 0), true, right, 4, blue, blue);
+
+    begin();
+    native_packet(&m, slots, data);
+    take();
+    PIXEL(170, 112, 200, 0, 0);
+    PIXEL(320, 70, 0, 200, 0);
+    PIXEL(350, 105, 0, 200, 0);
+    PIXEL(290, 105, 0, 200, 0);
+    PIXEL(470, 112, 0, 0, 100);
+    PIXEL(400, 112, 0x10, 0x20, 0x30);
+
+    /* the same data for another thing, moved; and a part hidden */
+    native_draw_stats(&before);
+    begin();
+    moved[3][0] = 40;
+    native_packet(&m, slots, data);
+    m.owner = bones;
+    bones[0] = NULL;
+    moved[3][0] = -300;
+    moved[3][2] = -10;
+    native_packet(&m, slots, data);
+    take();
+    native_draw_stats(&after);
+    CHECK(after.made == before.made, "data seen before made a new mesh");
+    CHECK(after.draws == before.draws + 2, "two draws, not %u", after.draws - before.draws);
+    PIXEL(430, 112, 0x10, 0x20, 0x30);
+    PIXEL(550, 112, 0, 0, 100);
+    PIXEL(170, 112, 0, 0, 100);
+}
+
+/* Data changed in place between two draws of one frame, and in every frame. */
+static void test_edits(void) {
+    static const float at[4][2] = {{-200, -100}, {-200, 100}, {-100, -100}, {-100, 100}};
+    static const float red[3] = {200, 0, 0};
+    static const uint8_t slots[1][16] = {{[10] = 1}};
+    float moved[4][4], colour[4] = {0, 200, 0, 128};
+    const float *bones[1] = {&moved[0][0]};
+    NativeModel m = model_of("edits", slots, 1, bones);
+    NativeDrawStats before, after;
+
+    memcpy(moved, unit, sizeof moved);
+    used = 0;
+    put_mesh_head();
+    put_strip(PRIM_STRIP | PRIM_SMOOTH, 0, false, at, 4, red, red);
+    native_checks(1);
+    native_draw_stats(&before);
+    begin();
+    native_packet(&m, slots, data);
+    for (int i = 0; i < 4; i++) {
+        memcpy(data + 0x30 + 0x80 + i * 0x40 + 0x30, colour, 16);
+    }
+    moved[3][0] = 300;
+    m.pass = 1;
+    native_packet(&m, slots, data);
+    /* (the head the game writes its matrices to is no part of the content) */
+    memset(data, 0x55, 0x30);
+    native_packet(&m, slots, data);
+    take();
+    native_draw_stats(&after);
+    PIXEL(170, 112, 200, 0, 0);
+    PIXEL(470, 112, 0, 200, 0);
+    CHECK(after.changed == before.changed + 1, "%u changes found, not 1", after.changed - before.changed);
+    CHECK(after.made == before.made + 2, "%u meshes made, not 2", (unsigned)(after.made - before.made));
+    for (int f = 0; f < 100; f++) {
+        colour[2] = (float)f;
+        memcpy(data + 0x30 + 0x80 + 0x30, colour, 16);
+        begin();
+        native_packet(&m, slots, data);
+        native_frame_end();
+    }
+    native_draw_stats(&after);
+    CHECK(after.models < 40, "%u meshes kept after a hundred new ones", after.models);
+    native_checks(0);
+}
+
+static void test_shading(void) {
+    static const float left[4][2] = {{-200, -100}, {-200, 100}, {-100, -100}, {-100, 100}};
+    static const float middle[4][2] = {{-50, -100}, {-50, 100}, {50, -100}, {50, 100}};
+    static const float right[4][2] = {{100, -100}, {100, 100}, {200, -100}, {200, 100}};
+    static const float red[3] = {200, 0, 0}, blue[3] = {0, 0, 200};
+    static const uint8_t slots[1][16] = {{[10] = 3}};
+    const float *bones[1] = {&unit[0][0]};
+    NativeModel m = model_of("shading", slots, 1, bones);
+
+    load_plain(0x2310, 0x20405060); /* (its alpha is to be left out) */
+    used = 0;
+    put_mesh_head();
+    /* one colour a triangle, the last corner's */
+    put_strip(PRIM_STRIP, 0, false, left, 4, red, blue);
+    /* the texture's colour whatever the vertex's */
+    put_strip(PRIM_STRIP | PRIM_TEXTURED | PRIM_SMOOTH, tex0_of(0x2310, 0, 0, 1), false, middle, 4, red, red);
+    /* one that blends among those that do not: half of it and half the clear colour */
+    put_strip(PRIM_STRIP | PRIM_TEXTURED | PRIM_SMOOTH | PRIM_BLEND, tex0_of(0x2320, 0, 1, 0), false, right, 4, red,
+              red);
+    load_plain(0x2320, 0x40808080);
+    begin();
+    native_packet(&m, slots, data);
+    take();
+    PIXEL(130, 70, 200, 0, 0);
+    PIXEL(210, 155, 0, 0, 200);
+    PIXEL(320, 112, 0x60, 0x50, 0x40);
+    PIXEL(470, 112, 108, 0x10, 0x18);
+
+    /* additive by the context's ALPHA: the opaque strips do not care */
+    begin();
+    native_alpha(1, 0x4000000068ull);
+    native_packet(&m, slots, data);
+    take();
+    PIXEL(320, 112, 0x60, 0x50, 0x40);
+    PIXEL(470, 112, 116, 0x20, 0x30);
+}
+
+typedef struct {
+    uint16_t place, normal;
+    uint32_t pad;
+    float st[2];
+    uint32_t more[4];
+} StripVertex;
+
+typedef struct {
+    uint16_t count, pad[2], prim;
+    uint64_t tex0, unused, tex1;
+    StripVertex at[5];
+} Strip5;
+
+static Strip5 strip_of(uint32_t prim, uint64_t tex0, uint32_t n) {
+    Strip5 s = {0};
+
+    s.count = (uint16_t)n;
+    s.prim = (uint16_t)prim;
+    s.tex0 = tex0;
+    s.tex1 = 0x60;
+    for (uint32_t i = 0; i < n; i++) {
+        s.at[i].place = (uint16_t)i;
+        s.at[i].st[0] = s.at[i].st[1] = 0.5f;
+    }
+    return s;
+}
+
+static void test_strips(void) {
+    static const float verts[4][4] = {{-200, -100, 0, 1}, {-200, 100, 0, 1}, {-100, -100, 0, 1}, {-100, 100, 0, 1}};
+    static const float norms[1][4] = {{0, 0, -1, 0}};
+    static const float yellow[4] = {200, 200, 0, 128};
+    float linked[4][4];
+    const float *bones[1] = {&unit[0][0]};
+    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4);
+    NativePart part = {&strip, 1, verts, 4, norms, 1, 0, 0, NULL};
+    NativeModel m = model_of("strips", verts, 1, bones);
+    NativeDrawStats before, after;
+
+    begin();
+    native_strips_colour(&m, &part, yellow, 0, 0);
+    take();
+    PIXEL(170, 112, 200, 200, 0);
+    PIXEL(270, 112, 0x10, 0x20, 0x30);
+
+    /* the first two corners follow another bone, 300 to the right: the quad turns over and lies from there */
+    memcpy(linked, unit, sizeof linked);
+    linked[3][0] = 300;
+    part.link = &linked[0][0];
+    part.link_verts = 2;
+    begin();
+    native_strips_lit(&m, &part, 0);
+    take();
+    PIXEL(270, 112, 128, 128, 128);
+    PIXEL(170, 112, 0x10, 0x20, 0x30);
+
+    /* a normal past the last is held, and counted */
+    strip.at[2].normal = 7;
+    native_draw_stats(&before);
+    begin();
+    native_strips_lit(&m, &part, 0);
+    take();
+    native_draw_stats(&after);
+    CHECK(after.mended == before.mended + 1, "a normal past the list");
+    PIXEL(270, 112, 128, 128, 128);
+
+    /* the second pass of a shining model: over the first by its Z, half of it by the fog's F */
+    load_plain(0x2330, 0x80000000 | 0xFF); /* red */
+    part.link_verts = 0;
+    strip.at[2].normal = 0;
+    begin();
+    native_strips_lit(&m, &part, 0);
+    native_strips_environment(&m, &part, tex0_of(0x2330, 0, 1, 0));
+    take();
+    PIXEL(170, 112, 253, 1, 1);
+}
+
+static void test_sky(void) {
+    static const float verts[5][4] = {{0, 0, 0, 1}, {-256, -256, 0, 1}, {256, -256, 0, 1}, {256, 256, 0, 1},
+                                      {-256, 256, 0, 1}};
+    static const float white[4] = {200, 200, 200, 128};
+    float world[4][4];
+    const float *bones[1] = {&unit[0][0]};
+    Strip5 strip = strip_of(PRIM_FAN | PRIM_SMOOTH, 0, 5);
+    NativePart part = {&strip, 1, verts, 5, NULL, 0, 0, 0, NULL};
+    NativeModel m = model_of("sky", verts, 1, bones);
+
+    memcpy(world, unit, sizeof world);
+    world[2][2] = -1;
+    world[3][2] = 512;
+    m.world = (NativeMatrix)world;
+    begin();
+    native_fog_colour(0, 0, 100);
+    native_strips_sky(&m, &part, screen, white, PRIM_FOG, 20);
+    take();
+    /* plain in the middle (moved up 20 lines), the fog's own at the corners, half way between them half */
+    PIXEL(320, 92, 200, 200, 200);
+    PIXEL(448, 92, 100, 100, 150);
+}
+
+static void test_shadow(void) {
+    static const float verts[4][4] = {{-200, 50, -100, 1}, {-200, 50, 100, 1}, {200, 50, -100, 1}, {200, 50, 100, 1}};
+    static const float grey[4] = {200, 200, 200, 128};
+    const float *bones[1] = {&unit[0][0]};
+    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4);
+    NativePart part = {&strip, 1, verts, 4, NULL, 0, 0, 0, NULL};
+    NativeModel m = model_of("shadow", verts, 1, bones);
+    uint32_t blob[64];
+
+    for (int i = 0; i < 64; i++) {
+        blob[i] = i % 8 >= 2 && i % 8 < 6 && i / 8 >= 2 && i / 8 < 6 ? 0x80000000 : 0;
+    }
+    native_upload(0x2340, 1, 0, 0, 0, 8, 8, blob);
+    begin();
+    native_strips_colour(&m, &part, grey, 0, 0);
+    m.z_bias = 1000000;
+    native_strips_shadow(&m, &part, unit, 1.0f, tex0_of(0x2340, 0, 1, 0));
+    take();
+    /* 100 across, about the caster's place */
+    PIXEL(320, 137, 0, 0, 0);
+    PIXEL(380, 137, 200, 200, 200);
+    PIXEL(265, 137, 200, 200, 200);
+}
+
+static void corner(int32_t v[4], int x, int y) {
+    v[0] = (x + 0x6C0) << 4;
+    v[1] = (y + 0x790) << 4;
+    v[2] = 0xFFFFFF;
+    v[3] = 0;
+}
+
+static void test_flat(void) {
+    static const int32_t red[4] = {200, 0, 0, 64}, white[4] = {128, 128, 128, 128};
+    static const int32_t colours[4][4] = {{0, 0, 0, 128}, {0, 0, 0, 128}, {0, 200, 0, 128}, {0, 0, 200, 128}};
+    static const float whole[4] = {0, 0, 0.625f, 0.875f}, middle[4] = {0.5f, 0.5f, 0.5f, 0.5f};
+    const uint64_t frame = 0x8007F40628028000ull; /* T32 of 1024 x 256 at 0, 640 wide */
+    static const uint8_t in[16] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
+    int32_t v[4][4];
+    uint8_t out[16] = {0};
+
+    begin();
+    corner(v[0], 100, 50);
+    corner(v[1], 200, 100);
+    native_sprite("texture", white, (const int32_t(*)[4])v, tex0_of(0x2300, 0, 1, 0), middle,
+                  (PRIM_SPRITE | PRIM_TEXTURED | PRIM_CONTEXT_2) << 15, 0);
+    corner(v[0], 300, 50);
+    corner(v[1], 300, 100);
+    corner(v[2], 400, 50);
+    corner(v[3], 400, 100);
+    native_polygon("quad", colours, (const int32_t(*)[4])v, 4, 0, NULL, PRIM_STRIP << 15, 1);
+    corner(v[0], 500, 50);
+    native_point("point", white, v[0], PRIM_POINT << 15);
+    take();
+    PIXEL(150, 75, 64, 64, 64);
+    PIXEL(310, 55, 0, 200, 0);
+    PIXEL(390, 95, 0, 0, 200);
+    PIXEL(500, 50, 128, 128, 128);
+    PIXEL(502, 50, 0x10, 0x20, 0x30);
+    PIXEL(500, 52, 0x10, 0x20, 0x30);
+
+    /* the frame drawn on itself 40 to the right, half and half; and the frame kept drawn whole in the next */
+    begin();
+    corner(v[0], 100, 50);
+    corner(v[1], 200, 100);
+    native_sprite("sprite", red, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_frame_backup();
+    corner(v[0], 40, 0);
+    corner(v[1], 680, 224);
+    native_alpha(1, 0x4000000064ull);
+    native_sprite("ripple", white, (const int32_t(*)[4])v, frame, whole,
+                  (PRIM_SPRITE | PRIM_TEXTURED | PRIM_BLEND) << 15, 0);
+    take();
+    PIXEL(120, 75, 108, 16, 24);
+    PIXEL(170, 75, 200, 0, 0);
+    PIXEL(220, 75, 108, 16, 24);
+    begin();
+    corner(v[0], 0, 0);
+    corner(v[1], 640, 224);
+    native_sprite("kept", white, (const int32_t(*)[4])v, frame | 0x1180, whole, (PRIM_SPRITE | PRIM_TEXTURED) << 15, 1);
+    take();
+    PIXEL(120, 75, 200, 0, 0);
+    PIXEL(220, 75, 0x10, 0x20, 0x30);
+
+    /* texture memory written, copied and read back */
+    native_upload(0x2350, 1, 0x13, 16, 16, 4, 4, in);
+    native_copy(0x2350, 1, 16, 16, 0x2360, 1, 0, 0, 0x13, 4, 4);
+    native_download(0x2360, 1, 0x13, 0, 0, 4, 4, out);
+    CHECK(!memcmp(in, out, sizeof in), "texture memory came back changed");
+}
+
+static void test_tags(void) {
+    static const int32_t white[4] = {128, 128, 128, 128};
+    RenderSettings tags = {0};
+    RenderTag seen[8];
+    int32_t v[2][4];
+
+    begin();
+    corner(v[0], 100, 50);
+    corner(v[1], 200, 100);
+    native_sprite("one", white, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    corner(v[0], 300, 50);
+    corner(v[1], 400, 100);
+    native_sprite("two", white, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_sprite("two", white, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_frame_end();
+    CHECK(render_tags(seen, 8) == 2 && !strcmp(seen[1].tag, "two") && seen[1].draws == 2, "the frame's tags");
+    CHECK(memcmp(seen[0].colour, seen[1].colour, 3) != 0, "two tags of one colour");
+    tags.tags = true;
+    tags.width = 640;
+    tags.height = 224;
+    render_set_settings(&tags);
+    CHECK(render_read_picture(1, picture, 640, 224), "no picture");
+    for (int i = 0; i < 2; i++) {
+        float light = 0.4f + 0.6f * 128 / 255;
+        int x = i ? 350 : 150;
+
+        PIXEL(x, 75, (int)((float)seen[i].colour[0] * light + 0.5f), (int)((float)seen[i].colour[1] * light + 0.5f),
+              (int)((float)seen[i].colour[2] * light + 0.5f));
+    }
+    tags.tags = false;
+    render_set_settings(&tags);
+}
+
+int main(void) {
+    RenderStats stats;
+
+    port_native_on = 1;
+    test_state();
+    if (!port_native_open(NULL)) {
+        printf("skipped: no Vulkan 1.3\n");
+        return getenv("ER_RENDER_NEEDS_GPU") ? 1 : 77;
+    }
+    test_packet();
+    test_edits();
+    test_shading();
+    test_strips();
+    test_sky();
+    test_shadow();
+    test_flat();
+    test_tags();
+    render_stats(&stats);
+    CHECK(stats.validation_messages == 0, "%u messages of the validation layer", stats.validation_messages);
+    port_native_close();
+    printf("%d checks, %d failed\n", checks, failures);
+    return failures != 0;
+}
