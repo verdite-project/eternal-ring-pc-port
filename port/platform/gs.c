@@ -245,20 +245,36 @@ static void compare(const PortGsFrame *drawn, const PortGsFrame *other, int fiel
              pixels ? (double)sum / (double)(pixels * 3) : 0.0);
 }
 
-static int dumping_now(void) {
+static int dumping_at(long long vblank) {
     if (port_options.dump_frames == NULL) {
         return 0;
     }
     if (port_options.dump_at != NULL) {
-        return vblank_list_has(port_options.dump_at, vblanks);
+        return vblank_list_has(port_options.dump_at, vblank);
     }
-    return port_options.dump_every > 0 && vblanks >= port_options.dump_from && vblanks % port_options.dump_every == 0;
+    return port_options.dump_every > 0 && vblank >= port_options.dump_from && vblank % port_options.dump_every == 0;
+}
+
+/* --draw-for-dumps: drawing starts this many vblanks before a dumped picture, more than a frame of the game takes
+   from its first draw to the screen */
+#define DRAW_BEFORE_DUMP 12
+
+static void draw_or_skip(void) {
+    int wanted = 0;
+
+    if (!port_options.draw_for_dumps || renderer->skip_drawing == NULL) {
+        return;
+    }
+    for (int i = 1; i <= DRAW_BEFORE_DUMP && !wanted; i++) {
+        wanted = dumping_at(vblanks + i);
+    }
+    renderer->skip_drawing(!wanted);
 }
 
 /* The native renderer's vblank: the newest frame shown, and the pictures asked for */
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
-    int dumping = dumping_now();
+    int dumping = dumping_at(vblanks);
     /* (a movie is 448 lines on both sides) */
     int strict = reference != NULL && !port_movie_is_playing();
     int drawn = dumping && port_native_picture(strict, field, frame.rgba, &frame.width, &frame.height);
@@ -301,7 +317,7 @@ void port_gs_vblank(void) {
         }
         return;
     }
-    dumping = dumping_now();
+    dumping = dumping_at(vblanks);
     zoned = port_zone_begin(port_zone_named(&zone, "gs: the renderer's vsync", ZONE_WORK));
     got = renderer->vsync(privileged, field, dumping || showing ? &frame : NULL);
     if (zoned) {
@@ -318,6 +334,7 @@ void port_gs_vblank(void) {
     } else if (got && dumping) {
         dump(&frame, "");
     }
+    draw_or_skip();
     if (showing) {
         if (!got) {
             frame.width = frame.height = 0;

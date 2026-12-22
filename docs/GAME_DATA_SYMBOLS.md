@@ -22,7 +22,7 @@ empty storage for them, and fills it at start from `SLUS_200.15` on the player's
 | `.bss` | 44 | 35 | 2 | 4 | 3 | 0 | 44 |
 | **all** | 944 | 769 | 8 | 124 | 35 | 8 | 272 |
 
-Pointers in those tables and records that the program gives a value: 1328 to 820 functions, 107 to data, 2 to the scratchpad. 13194 more are null. None is unresolved.
+Pointers in those tables and records that the program gives a value: 1328 to 820 functions, 107 to data, 2 to the scratchpad. 16650 more are null. None is unresolved.
 <!-- end of counts -->
 
 *Plain* has no pointers and is copied. *Aligned* is plain too, but a PC compiler expects its type at a multiple of 16

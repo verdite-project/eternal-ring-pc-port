@@ -1,5 +1,6 @@
 /* STAND-IN: the program without the game's code (cmake -DER_BUILD_GAME=OFF), for the parts of the port that can be built
    and run without it. */
+#include "port/dev_options.h"
 #include "port/platform.h"
 
 int er_game_main(void) {
@@ -7,4 +8,8 @@ int er_game_main(void) {
     for (;;) {
         port_vsync();
     }
+}
+
+int port_dev_list_stages(void) {
+    return 1;
 }

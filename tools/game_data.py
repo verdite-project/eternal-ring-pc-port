@@ -50,6 +50,9 @@ MORE_ADDRESSES = {"button_config_names": 0x348540}
 # Declared in the decomp with a type that hides a pointer (a label as an integer or as padding): the type of the function
 # the C hands them to, and its header. The game's own declaration has to be patched to agree.
 TRUE_TYPES = {"D_0032FB98": ("DebugTuneS32", "game/debug.h"), "entity_tuner_fields": ("DebugTuneF32", "game/debug.h")}
+# Arrays longer than the decomp declares them: how many the PS2 has room for up to the next symbol, which is what the game
+# uses. A patch makes the C's declaration agree. (Data without pointers needs no such line: it keeps the PS2's distances.)
+TRUE_COUNTS = {"active_actor_slots": 256}  # one for each of StageControl.actor_spawns; the stages have up to 91
 # Space the game lays its own structs over. A patch may give it more room on the PC, for the pointers in those.
 MAY_GROW = {("ActorCtrl", "work"), ("Particle", "work"), ("Spell", "work"), ("Spell", "extra")}
 # The linker's own symbol (the PS2's gp register); the kernel replaces its use
@@ -217,6 +220,9 @@ class Program:
             t = s.type
             pointers = any(x.has_pointer() for x in s.types)
             s.size = t.size
+            if s.name in TRUE_COUNTS:
+                s.size = TRUE_COUNTS[s.name] * s.element.size
+                assert s.address + s.size <= self.next_symbol(s.address), f"{s.name}: no room for {TRUE_COUNTS[s.name]}"
             if t.size <= 0:  # the C gives no count: up to the next symbol
                 s.size = self.next_start(s.address) - s.address
                 if pointers and t.only_pointers():  # past labels the C does not use, while there are pointers

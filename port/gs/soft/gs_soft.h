@@ -32,6 +32,9 @@ void gs_soft_reset(GsSoft *gs);
 void gs_soft_gif(GsSoft *gs, int path, const void *data, size_t bytes);
 /* A register written, as A+D does (addresses 0x00 to 0x54). */
 void gs_soft_write(GsSoft *gs, uint32_t reg, uint64_t value);
+/* skip not 0: primitives are taken but not drawn, for a run in which only some pictures are looked at. Transfers and
+   registers work as ever; what the game draws into textures is missing until it is drawn again. */
+void gs_soft_skip_drawing(GsSoft *gs, int skip);
 /* What a local to host transfer (TRXDIR 1) gives: up to `bytes` of it into out; how many were given. */
 size_t gs_soft_download(GsSoft *gs, void *out, size_t bytes);
 

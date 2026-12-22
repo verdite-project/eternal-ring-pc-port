@@ -849,6 +849,9 @@ void draw_primitive(GsSoft *gs, uint32_t type) {
     GsmPages frame, depth, writes;
     int covered, alone;
 
+    if (gs->skip_drawing) {
+        return;
+    }
     if (d->primitive_count == PRIMITIVES_MOST || (!d->state_current && d->state_count == STATES_MOST)) {
         draw_flush(gs);
     }

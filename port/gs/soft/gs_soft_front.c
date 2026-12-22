@@ -363,6 +363,10 @@ static void upload(GsSoft *gs, const uint8_t *data, size_t bytes) {
     }
 }
 
+void gs_soft_skip_drawing(GsSoft *gs, int skip) {
+    gs->skip_drawing = skip;
+}
+
 size_t gs_soft_download(GsSoft *gs, void *out, size_t bytes) {
     Transfer *t = &gs->s.transfer;
     uint32_t w = bits(t->trxreg, 0, 12), x0 = bits(t->trxpos, 0, 11), y0 = bits(t->trxpos, 16, 11), depth;

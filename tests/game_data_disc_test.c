@@ -226,8 +226,8 @@ static void check_as_the_game_sees_it(void) {
     CHECK(script_var_tables[6] == &player_render_work);
     CHECK(script_var_tables[13] == active_actor_slots);
     CHECK(port_script_variable(script_var_tables[6], 0xE4, 4) == &player_render_work.eye_height_offset);
-    CHECK(port_script_variable(script_var_tables[13], 63 * port_record_ActorCtrl.ps2_size + 0x58, 4) ==
-          &active_actor_slots[63].motion);
+    CHECK(port_script_variable(script_var_tables[13], 255 * port_record_ActorCtrl.ps2_size + 0x58, 4) ==
+          &active_actor_slots[255].motion);
     CHECK(port_data_bad_places() == 0);
 }
 
@@ -259,10 +259,10 @@ int main(int argc, char **argv) {
 
     /* once more, after the game has used it: all as at the start */
     game_camera.pos[0] = 5.0f;
-    active_actor_slots[63].motion.bits = 5;
+    active_actor_slots[255].motion.bits = 5;
     script_var_tables[1] = &game_camera.rot;
     CHECK(port_data_init(read_disc, disc));
-    CHECK(game_camera.pos[0] == 0.0f && active_actor_slots[63].motion.bits == 0);
+    CHECK(game_camera.pos[0] == 0.0f && active_actor_slots[255].motion.bits == 0);
     check_plain_symbols();
     check_pointers();
     fclose(disc);
