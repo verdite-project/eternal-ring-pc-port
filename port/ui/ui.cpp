@@ -192,10 +192,19 @@ const ui::Frame *Ui::frame(int width, int height) {
     }
     const float dp = ui::dp_for(width, height);
     recorder_.begin_frame(width, height);
-    context_->SetDimensions(Rml::Vector2i(width, height));
+    if (context_->GetDimensions() != Rml::Vector2i(width, height)) {
+        menu_.resized();
+        context_->SetDimensions(Rml::Vector2i(width, height));
+    }
     context_->SetDensityIndependentPixelRatio(dp);
     menu_.update(dp);
     context_->Update();
+    if (menu_.shown()) {
+        // (RmlUi asks what is under the pointer before it lays the page out: what was written just now had no place yet,
+        // and the wrong thing was lit for a picture)
+        context_->Update();
+        menu_.laid_out();
+    }
     if (notice) {
         place_notice(dp);
     }

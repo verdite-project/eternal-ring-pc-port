@@ -410,12 +410,92 @@ std::pair<int, int> notice_rows(int width, int height) {
 
 // While the menu is open a notice covers neither its title and sections nor its line of keys. The menu is 1180x730 of
 // the style sheet's units in a picture of at least 1260x780; its head is 118 and its foot 46 of them
+void point(float x, float y) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.x = x;
+    event.motion.y = y;
+    port_ui_event(&event);
+}
+
+// The volume that a press of Left turns down says which row has the focus; it is put back
+PortSetting focused_volume() {
+    PortSetting found = SETTING_COUNT;
+    key(SDL_SCANCODE_LEFT);
+    for (PortSetting s : {SETTING_VOLUME_MASTER, SETTING_VOLUME_MUSIC, SETTING_VOLUME_EFFECTS, SETTING_VOLUME_VOICE}) {
+        if (port_setting(s) != 100) {
+            found = s;
+            port_setting_reset(s);
+        }
+    }
+    return found;
+}
+
+// The focus follows the pointer when that moves, not when the page moves under it: a mouse at rest on a row would take
+// the focus back from the keys, and from the controller
+void pointer_at_rest() {
+    CHECK(port_ui_input("page.sound"));
+    show();
+    show();
+    point(200, 318); // Sound Effects
+    show();
+    CHECK(focused_volume() == SETTING_VOLUME_EFFECTS);
+    show();
+    key(SDL_SCANCODE_UP);
+    show();
+    show();
+    CHECK(focused_volume() == SETTING_VOLUME_MUSIC);
+    show();
+    show();
+    CHECK(focused_volume() == SETTING_VOLUME_MUSIC);
+    point(201, 318); // (on the same row still: moved, it takes the focus again)
+    CHECK(focused_volume() == SETTING_VOLUME_EFFECTS);
+    // the wheel is the mouse in use as well: the row that comes under the pointer has the focus, and its help is shown
+    CHECK(port_ui_input("page.bindings"));
+    const auto help = [] {
+        std::vector<uint32_t> all(size_t(1280) * 720, 0xFF000000u), part;
+        port_ui_textures_lost(); // (this test lays out more pages than it draws)
+        port_ui_draw_pixels(all.data(), 1280, 720);
+        for (int y = 140; y < 640; y++) {
+            part.insert(part.end(), all.begin() + y * 1280 + 850, all.begin() + y * 1280 + 1170);
+        }
+        return part;
+    };
+    point(200, 318);
+    const auto before = help();
+    CHECK(help() == before);
+    SDL_Event wheel{};
+    wheel.type = SDL_EVENT_MOUSE_WHEEL;
+    wheel.wheel.y = -3;
+    port_ui_event(&wheel);
+    for (int i = 0; i < 40; i++) { // (it scrolls smoothly)
+        show();
+        SDL_Delay(10);
+    }
+    CHECK(help() != before);
+    CHECK(port_ui_input("page.sound"));
+    show();
+    show();
+    point(200, 319);
+    // another size, where the pointer is on another row or on none
+    for (const auto &[width, height] : {std::pair{640, 480}, {1280, 960}, {1920, 1080}, {640, 360}, {1280, 720}}) {
+        CHECK(port_ui_frame(width, height) != nullptr && port_ui_frame(width, height) != nullptr);
+        CHECK(focused_volume() == SETTING_VOLUME_EFFECTS);
+    }
+    // the first picture of a size is as the second: nothing lit that the pointer is not on
+    point(0, 0);
+    for (const auto &[width, height] : {std::pair{640, 480}, {1920, 1080}, {1280, 720}}) {
+        std::vector<uint32_t> first(size_t(width) * height, 0xFF000000u), second = first;
+        port_ui_draw_pixels(first.data(), width, height);
+        port_ui_draw_pixels(second.data(), width, height);
+        CHECK(first == second);
+    }
+    port_ui_input("close");
+}
+
 void notice_clear_of_menu() {
     const auto closed = notice_rows(1280, 720);
     CHECK(port_ui_input("page.sound"));
-    SDL_Event away{}; // (the pointer, left on the title's ring, is on a row in a smaller picture, and takes the focus there)
-    away.type = SDL_EVENT_MOUSE_MOTION;
-    port_ui_event(&away);
     for (const auto &[width, height] : {std::pair{640, 360}, {640, 480}, {1280, 720}, {1280, 800}, {1280, 960}, {1920, 1080},
                                         {2560, 1080}, {3440, 1440}, {1080, 1920}}) {
         const double unit = std::min(width / 1260.0, height / 780.0);
@@ -437,7 +517,9 @@ void notice_clear_of_menu() {
 
 // Every size of the list can be stepped to, also where the screen has no room for it, or the list has it twice
 void window_sizes() {
-    CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) && port_window_open(0));
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE));
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE)); // (no graphics card's driver)
+    CHECK(port_window_open(0));
     ui::SettingsRows rows;
     const int tab = rows.tab_of("graphics");
     int row = 0;
@@ -530,6 +612,7 @@ int main() {
     cheats_hidden();
     notice();
     notice_clear_of_menu();
+    pointer_at_rest();
     window_sizes();
     port_ui_shutdown();
     std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);
