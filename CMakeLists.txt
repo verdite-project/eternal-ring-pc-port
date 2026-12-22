@@ -193,6 +193,13 @@ if(ER_BUILD_GAME)
     endforeach()
     add_custom_target(game_code DEPENDS ${ER_GAME_TARGETS})
 
+    # static asserts on the records the game lays over one another (docs/MEMORY_LAYOUT.md)
+    add_library(record_views OBJECT ${CMAKE_SOURCE_DIR}/tests/record_views.c)
+    target_compile_options(record_views PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(record_views PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include
+        ${ER_SRC}/src/game)
+
     # ---- The SDK libraries built from the decomp's own C (patches/sce/) -----------------------------
     foreach(lib ${ER_SCE_LIBS})
         file(GLOB sources CONFIGURE_DEPENDS ${ER_SRC}/src/sce/${lib}/*.c)

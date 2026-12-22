@@ -1,5 +1,4 @@
 /* The VU0 macro-mode operations (port/include/port/vu0_macro.h) against values worked out by hand. */
-#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -67,9 +66,9 @@ static void test_divider(void) {
     CHECK(ee_vu0.q == 4.0f);
     vu0_rsqrt_q(1, 3, 1, 2);
     CHECK(ee_vu0.q == 0.5f);
-    /* no infinity on the VU: the largest number */
+    /* no infinity on the VU: its largest number, which IEEE 754 reads as a NaN */
     vu0_div_q(1, 0, 1, 1);
-    CHECK(isfinite(ee_vu0.q) && ee_vu0.q > 3e38f);
+    CHECK(vu_float_bits(ee_vu0.q) == 0x7FFFFFFFu);
 }
 
 static void test_fixed_point(void) {
