@@ -262,7 +262,7 @@ static f32 find_way(f32 x, f32 z) {
             if (floor.height > nodes[n].feet + 150.0f) {
                 cost += 500.0f; /* (only where there is no other way) */
             }
-            cost += STEP * 4.0f * (f32)edge_near(wx, floor.height, wz);
+            cost += STEP * 12.0f * (f32)edge_near(wx, floor.height, wz);
             if (dev_gathered_walls(wx, floor.height, wz, player_render_work.radius + 30.0f)) {
                 cost += STEP * 2.0f;
             }
@@ -324,6 +324,8 @@ static f32 turn_to(const f32 *target) {
 static int steer(const f32 *target, int go, int look) {
     char buttons[64] = "";
     f32 off = turn_to(target), pitch = 0.0f;
+    /* where a step aside would be deadly the player turns first, and then goes */
+    int edge = go && edge_near(game_camera.pos[0], player_render_work.eye_height_offset, game_camera.pos[2]);
 
     if (look) {
         pitch = Vec_AnglePitch(game_camera.pos, (f32 *)target) - game_camera.rot[0];
@@ -334,7 +336,7 @@ static int steer(const f32 *target, int go, int look) {
     if (fabsf(off) > (go ? 0.12f : 0.06f)) {
         strcat(buttons, off > 0.0f ? "+right" : "+left");
     }
-    if (go && fabsf(off) < 0.6f) {
+    if (go && fabsf(off) < (edge ? 0.15f : 0.6f)) {
         strcat(buttons, "+up");
     }
     if (buttons[0] != 0) {
@@ -410,6 +412,7 @@ static void next_line(void) {
 static int walk(f32 x, f32 z, f32 near) {
     long long now = (long long)port_vblank_count();
     f32 target[4] = {x, game_camera.pos[1], z, 1.0f};
+    f32 ahead;
 
     if (hypotf(x - game_camera.pos[0], z - game_camera.pos[2]) < near) {
         return 1;
@@ -432,8 +435,9 @@ static int walk(f32 x, f32 z, f32 near) {
         way_count = 0;
         return 0;
     }
+    ahead = edge_near(game_camera.pos[0], player_render_work.eye_height_offset, game_camera.pos[2]) ? 45.0f : 90.0f;
     while (way_at < way_count - 1 &&
-           hypotf(way[way_at][0] - game_camera.pos[0], way[way_at][1] - game_camera.pos[2]) < 90.0f) {
+           hypotf(way[way_at][0] - game_camera.pos[0], way[way_at][1] - game_camera.pos[2]) < ahead) {
         way_at++;
     }
     if (way_at < way_count - 1) {
@@ -463,7 +467,8 @@ static int use(const char *kind, int index) {
             tap("cross");
             uses++;
         }
-        return uses > 3;
+        /* (presses that follow are for the menu it opens, which keeps this from being asked again) */
+        return uses > 3 || (uses > 0 && line_at + 1 < line_count && strncmp(lines[line_at + 1].words, "press", 5) == 0);
     }
     dev_model_middle(model, aim);
     if (kind[0] != 'p') {
@@ -502,6 +507,10 @@ void dev_route_frame(void) {
         return;
     }
     next_decision = now + PERIOD;
+    if (game_work_state.cur_hp <= 0 && game_work_state.clock_pause_b != 0) {
+        PORT_FATAL("--route: line %d: the player is dead at %.0f,%.0f", lines[line_at].line, game_camera.pos[0],
+                   game_camera.pos[2]);
+    }
     text = lines[line_at].words;
     if (line_began == 0) {
         line_began = now;
