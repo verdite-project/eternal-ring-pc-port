@@ -209,13 +209,12 @@ static void report(void) {
         alive += active_actor_slots[i].active && !(active_actor_slots[i].motion.fields.flags & 0x80);
     }
     port_log("dev: stage %d at %.0f,%.0f,%.0f,%.3f,%.3f area %d hp %d mp %d level %d; %d of %d actors alive; paused %d, "
-             "scene %d, menu %d; script faults %d%d%d%d%d%d%d%d; %u bad places",
+             "scene %d, menu %d; falling %d; script faults %d%d%d%d%d%d%d; %u bad places",
              current_stage_id, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], game_camera.rot[1],
              game_camera.rot[0], game_work_state.cur_area, game_work_state.cur_hp, game_work_state.cur_mp,
              game_work_state.level, alive, stage_control->active_slots, game_work_state.clock_pause_b,
-             game_work_state.cam_anchor_flag_b, game_work_state.menu_request, D_001FF990[0], script_command_overflow[0],
-             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], player_render_work.falling,
-             port_data_bad_places());
+             game_work_state.cam_anchor_flag_b, game_work_state.menu_request, player_render_work.falling, D_001FF990[0], script_command_overflow[0],
+             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places());
 }
 
 static void do_action(const DevAction *action) {

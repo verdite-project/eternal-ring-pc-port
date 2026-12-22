@@ -623,7 +623,7 @@ index 53520cf9f38e32645a082456c00ea8324b385e5d..b6005789cd0f5a8307a6fed753ba49c4
  
  #endif
 diff --git a/include/game/collision.h b/include/game/collision.h
-index 1e81d60e35ea8e315d432305fce840e079239e41..d6fc1dacadef4e92ee72a01708058395da2750d7 100644
+index 1e81d60e35ea8e315d432305fce840e079239e41..5956141f5289cd4a2e75b8ebeda1b7217bf8f904 100644
 --- a/include/game/collision.h
 +++ b/include/game/collision.h
 @@ -14,10 +14,10 @@ typedef struct CollisionResult {
@@ -640,7 +640,17 @@ index 1e81d60e35ea8e315d432305fce840e079239e41..d6fc1dacadef4e92ee72a01708058395
  
  /* The same fields, each reached at its own constant address. Through COLLISION_RESULT-> a run of
     stores in one block shares a base register; retail addresses every field on its own there. */
-@@ -42,7 +42,7 @@ void bone_fx_release(BoneFxHandle **handle_ptr);
+@@ -38,11 +38,17 @@ extern f32 D_0035BB04;
+ void collision_act_c_clamp_bone_euler(
+         f32 *out_euler, f32 *dir, f32 max_pitch, f32 max_yaw, f32 unused_roll);
+ void collision_act_c_part_idle(void);
++/* PC: the area of a stage's model. A stage whose first place is empty (the test stages 24, 95 and 96)
++   has the player on that place until a floor is found; the PS2 then read the area at address 0x3C. */
++static inline u8 Stage_ModelArea(s32 slot) {
++    return stage_model_slots[slot].info != NULL ? stage_model_slots[slot].info->flags.fields.area : 0;
++}
++
+ void bone_fx_release(BoneFxHandle **handle_ptr);
  void sentinel_beacon_idle(void);
  void guardian_entity_enter_a(void *ctrl);
  void guardian_entity_enter_b(void *ctrl);

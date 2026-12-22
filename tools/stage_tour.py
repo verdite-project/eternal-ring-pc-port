@@ -25,6 +25,7 @@ import os
 import pathlib
 import random
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -265,15 +266,18 @@ def main():
     parser.add_argument("--items", default="1-60", help="what the plan items uses")
     parser.add_argument("--mortal", action="store_true", help="without --invincible")
     options = parser.parse_args()
-    options.exe = str(pathlib.Path(options.exe).resolve())
     options.out = str(pathlib.Path(options.out).resolve())
+    pathlib.Path(options.out).mkdir(parents=True, exist_ok=True)
+    # a copy is run, so that the program can be built again meanwhile
+    program = pathlib.Path(options.exe).resolve()
+    options.exe = shutil.copy2(program, options.out)
+    for library in program.parent.glob("*.dll"):
+        shutil.copy2(library, options.out)
     stages = list_stages(options)
-    wanted = numbers(options.stages) if options.stages else list(stages)
+    wanted = [s for s in numbers(options.stages) if s in stages] if options.stages else list(stages)
     ids = {"rings": numbers(options.rings), "items": numbers(options.items)}
     work = []
     for stage in wanted:
-        if stage not in stages:
-            sys.exit(f"no stage {stage} on the disc")
         for entrance in range(max(stages[stage]["entrances"], 1) if options.entrances else 1):
             for i, script in enumerate(PLANS[options.plan](stage, stages[stage], ids)):
                 script.stage = stage

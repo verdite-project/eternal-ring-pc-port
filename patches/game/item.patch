@@ -1,5 +1,5 @@
 diff --git a/src/game/item/inventory_add.c b/src/game/item/inventory_add.c
-index 242db07701c75264c00f155d095665365372294d..07ee1e9b5ac0b8c2732785f9a9bea9b1a2e1451c 100644
+index 242db07701c75264c00f155d095665365372294d..890dd99e97d6eee4159ce7c03c8430220a502aa0 100644
 --- a/src/game/item/inventory_add.c
 +++ b/src/game/item/inventory_add.c
 @@ -6,8 +6,8 @@
@@ -13,7 +13,7 @@ index 242db07701c75264c00f155d095665365372294d..07ee1e9b5ac0b8c2732785f9a9bea9b1
  void Inventory_AddItem(s32 item_id, s32 count) {
      s32 slot;
      u8 reserved[0x10]; /* unused; retail reserves the frame */
-@@ -34,7 +34,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
+@@ -34,18 +34,18 @@ void Inventory_AddItem(s32 item_id, s32 count) {
          }
  
          if (ring_icon_flags[slot] >= 99) {
@@ -22,7 +22,11 @@ index 242db07701c75264c00f155d095665365372294d..07ee1e9b5ac0b8c2732785f9a9bea9b1
          }
      } else if (item_id < 500) {
          slot = item_id - 300;
-@@ -45,7 +45,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
+         ring_owned_counts[slot] += count;
+-        game_work_state.ring_seen_bits[slot / 32] |= 1 << slot;
++        game_work_state.ring_seen_bits[slot / 32] |= 1u << (slot % 32);
+         if (ring_owned_counts[slot] <= 0) {
+             ring_owned_counts[slot] = 0;
          }
  
          if (ring_owned_counts[slot] >= 99) {
