@@ -104,6 +104,7 @@ struct GsSoft {
     } probe;
     GsSoftStats stats;
     int skip_drawing;
+    int no_mipmaps;
 };
 
 /* ---- gs_soft_draw.c */

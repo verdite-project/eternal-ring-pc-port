@@ -7,6 +7,7 @@
 #include "port/host.h"
 #include "port/native_draw.h"
 #include "port/platform.h"
+#include "bridge.h"
 #include "render.h"
 
 static int started;
@@ -66,7 +67,7 @@ void port_native_present(void) {
     }
 }
 
-int port_native_picture(int strict, int field, uint32_t *rgba, uint32_t *width, uint32_t *height) {
+int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
     RenderSettings as = settings;
     int w, h, got;
 
@@ -75,7 +76,7 @@ int port_native_picture(int strict, int field, uint32_t *rgba, uint32_t *width, 
     }
     if (strict) {
         as.strict = true;
-        as.half_line = field != 0;
+        as.half_line = bridge_half_line();
         render_set_settings(&as);
     }
     render_picture_size(&w, &h);

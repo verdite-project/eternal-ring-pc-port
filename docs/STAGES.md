@@ -16,15 +16,16 @@ These are for developers and do nothing unless asked (`port/dev`). The game's ow
 retail compiled their printing out, and none of them chooses a stage or gives things.
 
 - `--start-stage N[:PLACE]` skips the title, starts a new game and goes to stage N by the game's own stage change, so
-  everything is set up as when a script leads there. PLACE is the number of an entrance (0 by default) or
+  everything is set up as when a script leads there. The prologue's movie is left out, later ones play
+  (`--skip-movies` leaves out all). PLACE is the number of an entrance (0 by default) or
   `X,Y,Z[,YAW[,PITCH]]`.
-- `--no-movies` leaves every movie out. `--start-stage` leaves out the prologue's by itself; later ones play.
 - `--invincible` keeps health and magic full. `--give all` or `--give ID[:COUNT]` puts things in the bag, numbered as in
   the scripts: items below 200, weapons to 299, rings to 499, gems above.
 - `--do WHEN:VERB[:...]`, as often as wanted, or `--do @FILE` with one a line. WHEN is a vblank, or `+V`, V vblanks
   after play began. While the game is paused by a menu or a script an action waits up to 900 vblanks.
   `stage:N[:PLACE]`, `cast:RING`, `use:ITEM`, `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`,
-  `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `press:BUTTON[+BUTTON][:HOLD]`, `report`;
+  `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `press:BUTTON[+BUTTON][:HOLD]`,
+  `save:PLACE` (opens the save screen, as a save point), `report`;
   KIND is `prop`, `actor`, `item` or `model`.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and

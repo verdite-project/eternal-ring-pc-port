@@ -40,6 +40,8 @@ BridgeState bridge_state_of(uint64_t alpha, uint64_t test, uint32_t prim);
 /* 1 between native_frame_begin and native_frame_end; else a draw is lost, and says so once a run. */
 int bridge_drawing(const char *tag);
 uint32_t bridge_frame_number(void);
+/* Whether the last finished frame is drawn half a line up. */
+bool bridge_half_line(void);
 
 /* This frame's camera of the world; false before the game has set one. */
 bool bridge_world_camera(RenderCameraId *id);

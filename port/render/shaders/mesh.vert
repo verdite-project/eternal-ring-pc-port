@@ -61,6 +61,9 @@ void main() {
             v_uv = vec3((inst.projection * vec4(world, 1.0)).xy, 1.0);
         }
     }
+    if (inst.point_colour.w != 0.0) {
+        v_uv *= w; // takes back the division the rasterizer does
+    }
     v_colour = clamp(v_colour, 0.0, 255.0);
     v_fog = fog;
 

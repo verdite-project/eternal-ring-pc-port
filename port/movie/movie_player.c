@@ -193,6 +193,10 @@ PortMovieResult port_movie_play(const char *path, int (*stop)(unsigned pictures)
     if (playing) {
         return PORT_MOVIE_FAILED;
     }
+    if (port_options.skip_movies) {
+        port_log("movie: %s skipped", path);
+        return PORT_MOVIE_ENDED;
+    }
     p = calloc(1, sizeof(*p));
     if (p == NULL) {
         port_log("movie: no memory for the player");

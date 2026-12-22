@@ -1,8 +1,15 @@
 diff --git a/src/game/save/mc_save_load.c b/src/game/save/mc_save_load.c
-index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..217d684c70f649b5633cdf84c6264f3ff537808c 100644
+index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..c56e0260ab3e146bc4168a0f54e06e4733b00378 100644
 --- a/src/game/save/mc_save_load.c
 +++ b/src/game/save/mc_save_load.c
-@@ -16,7 +16,7 @@
+@@ -10,13 +10,14 @@
+ #include "game/save.h"
+ #include "game/ui.h"
+ #include "include_asm.h"
++#include "port/save_data.h"
+ #include "sdk/eekernel.h"
+ #include "sdk/libmc.h"
+ #include "sdk/stdio.h"
  #include "sdk/string.h"
  
  /* retail calls it with the text alone and no prototype in scope (implicit int) */
@@ -11,6 +18,63 @@ index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..217d684c70f649b5633cdf84c6264f3f
  
  /* retail called the memory helpers without a prototype in scope (implicit int) */
  #define COPY_WORDS CALL_UNPROTOTYPED(s32, Memory_CopyWords, (void *, const void *, s32))
+@@ -213,7 +214,8 @@ s32 func_001C2448(void) {
+                 for (slot = 0; slot < 8; slot++) {
+                     mc_save_work.slot_to_dir[slot] = -1;
+                     for (i = 0; i < mc_save_work.file_count; i++) {
+-                        if (slot == mc_save_work.dir[i].EntryName[13] - '0') {
++                        if (mc_save_work.dir[i].EntryName[12] == '0' && /* PC: "10" is not slot 0 */
++                                slot == mc_save_work.dir[i].EntryName[13] - '0') {
+                             break;
+                         }
+                     }
+@@ -224,6 +226,16 @@ s32 func_001C2448(void) {
+                     }
+                 }
+ 
++                /* PC: a folder that is none of the eight slots, which a player can put there, does not count: the
++                   scan below would wait for its slot for ever */
++                slot = 0;
++                for (i = 0; i < mc_save_work.file_count; i++) {
++                    if (mc_save_work.dir_to_slot[i] != -1) {
++                        mc_save_work.dir_to_slot[slot++] = mc_save_work.dir_to_slot[i];
++                    }
++                }
++
++                mc_save_work.file_count = slot;
+                 mc_save_work.info_checked = 1;
+                 result = 1;
+                 mc_save_work.sub_step = 0;
+@@ -364,6 +376,12 @@ s32 func_001C2448(void) {
+                     buf = stage_asset_buf_a;
+                     icon = buf;
+                     COPY_WORDS(title, icon->TitleName, 17);
++                    /* PC: a title cut short or changed would give the label a name from outside the table */
++                    if (!port_save_title_good(title, status)) {
++                        item_w44_h_format_label_text(slot, "Data Damaged.");
++                        return result;
++                    }
++
+                     CALL_UNPROTOTYPED(s32, Memory_ZeroWords, (void *, s32))(label, 32);
+                     sprintf(label, "No%1d LV%02d/%s", mc_save_work.slot_titles[slot][0x1F] - 0x4F,
+                             (mc_save_work.slot_titles[slot][0x27] - 0x4F) * 10 +
+@@ -1702,6 +1720,7 @@ void SaveData_PackBuffer(void) {
+     COPY_WORDS(pack->ring_counts, ring_owned_counts, 0x20);
+     COPY_WORDS(pack->magic_levels, magic_level_table, 0x10);
+     pack->valid = 1;
++    port_save_seal(pack); /* PC: in bytes that are zero on the PS2 */
+     FlushCache(0);
+ }
+ 
+@@ -1709,7 +1728,7 @@ s32 SaveData_UnpackBuffer(void) {
+     void *buf = stage_asset_buf_a;
+     SavePackBuffer *pack = buf;
+ 
+-    if (pack->valid != 1) {
++    if (pack->valid != 1 || !port_save_intact(pack)) { /* PC: damage inside would be loaded */
+         return 1;
+     }
+ 
 diff --git a/src/game/save/save_card_b2.c b/src/game/save/save_card_b2.c
 index 86b6953727d1e77cdd4a8bb31ba9e23772de11bb..e8a2428f239a884c6e1ce442cf216d4591b3c36b 100644
 --- a/src/game/save/save_card_b2.c
@@ -65,10 +129,10 @@ index 89d0616a386cdbcbba1c58b42a93221d52d8abb9..74ed730ad3c9abf71e3401f161a95fcd
      cmd->opcode = 0;
  }
 diff --git a/src/game/save/save_ops6.c b/src/game/save/save_ops6.c
-index 84548da11c149eae73c9a89349229564409afbb7..0c57a9f1fdbe62ca56d55faeb2b313587bdf9fce 100644
+index 84548da11c149eae73c9a89349229564409afbb7..4f439433f4a3e6ef198c63dc24fb300340cb1ae2 100644
 --- a/src/game/save/save_ops6.c
 +++ b/src/game/save/save_ops6.c
-@@ -1,135 +1,57 @@
+@@ -1,135 +1,54 @@
 -/* Movie arena bump allocator, stream playback entry points and the play loop (ezmpeg playMpeg). */
 +/* The movies' entry for the game. The PC port plays them with a decoder of its own (port/include/port/movie.h): the
 +   player this file began, on the IPU and with threads for the sound and the pictures, is not built. */
@@ -97,7 +161,6 @@ index 84548da11c149eae73c9a89349229564409afbb7..0c57a9f1fdbe62ca56d55faeb2b31358
 -        scePrintf(D_00356940);
 -
 -        return 0;
-+#include "port/dev_game.h"
 +#include "port/movie.h"
 +
 +#define MOVIE_SKIP_BUTTONS (PAD_CROSS | PAD_START)
@@ -147,7 +210,23 @@ index 84548da11c149eae73c9a89349229564409afbb7..0c57a9f1fdbe62ca56d55faeb2b31358
 -s32 Movie_RunStream(const s8 *name, s32 allow_skip) {
 +s32 Movie_PlayFile(const s8 *name, EEWord buffer, u32 size, s32 allow_skip) {
      char file_path[256];
--
++    sceGsDispEnv display;
++
++    (void)buffer; /* (the decoder has memory of its own) */
++    (void)size;
++    sprintf(file_path, (const char *)D_00356950, name);
++    movie_skip_released = FALSE;
++    movie_skip_asked = FALSE;
++    /* The whole picture on every field: 448 lines, where retail showed the 224 of one field and then the others. */
++    sceGsResetGraph(0, 1, 2, 0);
++    sceGsSetDefDispEnv(&display, 0, 640, 448, 0, 0);
++    sceGsPutDispEnv(&display);
++    port_movie_play(file_path, allow_skip ? Movie_IsSkipped : NULL);
++    /* and what retail's player leaves the display at */
++    sceGsResetGraph(0, 1, 2, 1);
++    sceGsSetDefDispEnv(&display, 0, 640, 224, 0, 0);
++    sceGsPutDispEnv(&display);
+ 
 -    sprintf(file_path, D_00356950, name);
 -    Movie_InitPlayback(file_path);
 -    Movie_PlayStream(&movie_decoder, movie_work_buffers.read_buf, movie_file_fd, movie_file_size,
@@ -217,25 +296,8 @@ index 84548da11c149eae73c9a89349229564409afbb7..0c57a9f1fdbe62ca56d55faeb2b31358
 -
 -    while (!MovieVideo_Flush(decoder)) {
 -        Movie_Yield();
-+    sceGsDispEnv display;
-+
-+    (void)buffer; /* (the decoder has memory of its own) */
-+    (void)size;
-+    sprintf(file_path, (const char *)D_00356950, name);
-+    movie_skip_released = FALSE;
-+    movie_skip_asked = FALSE;
-+    /* The whole picture on every field: 448 lines, where retail showed the 224 of one field and then the others. */
-+    sceGsResetGraph(0, 1, 2, 0);
-+    sceGsSetDefDispEnv(&display, 0, 640, 448, 0, 0);
-+    sceGsPutDispEnv(&display);
-+    if (!port_dev_skip_movie()) {
-+        port_movie_play(file_path, allow_skip ? Movie_IsSkipped : NULL);
-     }
-+    /* and what retail's player leaves the display at */
-+    sceGsResetGraph(0, 1, 2, 1);
-+    sceGsSetDefDispEnv(&display, 0, 640, 224, 0, 0);
-+    sceGsPutDispEnv(&display);
- 
+-    }
+-
 -    while (!MovieVideo_IsFlushed(decoder) &&
 -            MovieVideo_GetState(decoder) != MOVIE_VIDEO_STATE_ENDED) {
 -        Movie_Yield();
