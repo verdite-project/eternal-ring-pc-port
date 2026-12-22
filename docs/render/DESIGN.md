@@ -273,7 +273,7 @@ One spell of the 127 (ring 28: dozens of rings of light over the whole screen) t
 1920x1080 with 4x.
 
 So the defaults hold there but on a large screen, and there **the picture is drawn smaller by itself** (`ease.c` in
-port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms, 1440 lines, then
+port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of its time where fewer than 60 a second are asked for), 1440 lines, then
 1080, then 2x, then 720 lines, then no anti-aliasing. Never up again in one run, never what the player has chosen in the
 menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
 

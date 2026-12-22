@@ -3,8 +3,8 @@
    the same run: a picture that goes sharper and softer by turns is worse than either. */
 #include "ease.h"
 
-/* A screen's 60th of a second, less what the driver and the window's own drawing need of it */
-#define IN_TIME 0.0155
+/* Of a picture's time, what the driver and the window's own drawing leave: 15.5 ms of a 60th of a second */
+#define SHARE 0.93
 #define PICTURES 90 /* (longer than the heaviest spells last) */
 #define MOST_SLOW 68
 
@@ -13,7 +13,9 @@ static const struct {
 } levels[] = {{0, 0}, {1440, 4}, {1080, 4}, {1080, 2}, {720, 2}, {720, 1}};
 #define LAST_LEVEL ((int)(sizeof(levels) / sizeof(levels[0])) - 1)
 
-int ease_see(Ease *ease, uint32_t picture, double gpu_seconds) {
+int ease_see(Ease *ease, uint32_t picture, double gpu_seconds, double rate) {
+    /* (a GPU with time to spare runs slower to save power: at 30 pictures a second it is not late with 20 ms) */
+    const double in_time = SHARE / (rate > 1 && rate < 60 ? rate : 60);
     int late;
 
     if (picture == ease->seen || gpu_seconds <= 0) {
@@ -21,7 +23,7 @@ int ease_see(Ease *ease, uint32_t picture, double gpu_seconds) {
     }
     ease->seen = picture;
     ease->pictures++;
-    ease->slow += gpu_seconds > IN_TIME;
+    ease->slow += gpu_seconds > in_time;
     if (ease->pictures < PICTURES) {
         return 0;
     }

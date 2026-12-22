@@ -4,7 +4,7 @@
 
 *Eternal Ring* as a native 64-bit PC game on Windows and Linux: the decomp's own C, with the PS2 beneath it replaced,
 and a fully native renderer. **Holyland is the floor for quality.** Citadel is the source of newer ideas. Better than
-both is welcome; worse than Holyland is not finished.
+both is welcome; worse than Holyland is not finished. What is still missing: [PARITY.md](PARITY.md).
 
 ## Design
 

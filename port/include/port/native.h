@@ -19,8 +19,10 @@ int port_native_open(void *sdl_window);
 const char *port_native_refused(void);
 void port_native_close(void);
 /* The names of the graphics cards that can draw this: how many there are, at most `room` of them filled in; and of the one
-   in use. None and "" while it does not run. */
+   in use. None before it was started; they stay known where it did not work and the software renderer draws, and the one in
+   use is then "". */
 int port_native_gpus(const char **names, int room);
+void port_native_know_gpus(const char *const *names, int count); /* (its own start; and tests) */
 const char *port_native_gpu(void);
 /* 1: the graphics card is too slow for the default picture, so it is drawn with fewer lines or samples (0: as set). */
 int port_native_eased(int *lines, int *samples);
