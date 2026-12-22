@@ -53,7 +53,7 @@ jobs:
         with:
           submodules: true
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang clang-tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang clang-tools glslang-tools
       - name: Configure
         run: cmake --preset linux-clang
       - name: Structs against their PS2 layouts
