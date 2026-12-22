@@ -24,6 +24,7 @@ extern "C" {
 #include "port/controls.h"
 #include "port/menu_sounds.h"
 #include "port/platform.h"
+#include "port/settings.h"
 #include "port/version.h"
 }
 
@@ -120,6 +121,19 @@ bool is_input(Uint32 type) {
     }
 }
 
+// The clicks on the title's ring that show the page Cheats, or hide it again: Holyland's five in a row
+constexpr int CLICKS_FOR_CHEATS = 5;
+constexpr Uint64 CLICK_GAP_MS = 1500; // a click later than this after the last starts the count again
+
+bool inside(Rml::Element *element, const char *id) {
+    for (; element != nullptr; element = element->GetParentNode()) {
+        if (element->GetId() == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The number in the attribute of the element or its nearest parent that has it
 bool find_attribute(Rml::Element *element, const char *name, int &out) {
     for (; element != nullptr; element = element->GetParentNode()) {
@@ -179,6 +193,9 @@ struct PlayerMenu::State final : Rml::EventListener {
     std::string prompts_rml() const;
     void part(const char *id, std::string &shown, std::string now);
     void click(int x, int y);
+    void click_emblem();
+    int emblem_clicks = 0;
+    Uint64 emblem_clicked_ms = 0;
 };
 
 namespace {
@@ -389,6 +406,10 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
         return;
     }
     pad_used = false;
+    if (inside(target, "emblem")) {
+        click_emblem();
+        return;
+    }
     int row = 0;
     if (find_attribute(target, "data-tab", value)) {
         model.click_tab(value);
@@ -404,6 +425,22 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
         model.click_row(-1); // outside the rows: closes an open list
     }
     play_cue();
+}
+
+// The page that is open stays open; Cheats itself, as it goes, gives way to the first
+void PlayerMenu::State::click_emblem() {
+    const Uint64 now = SDL_GetTicks();
+    emblem_clicks = now - emblem_clicked_ms <= CLICK_GAP_MS ? emblem_clicks + 1 : 1;
+    emblem_clicked_ms = now;
+    if (emblem_clicks < CLICKS_FOR_CHEATS) {
+        port_menu_sound(PORT_MENU_SOUND_MOVE);
+        return;
+    }
+    emblem_clicks = 0;
+    const char *page = rows.tab(model.tab()).id;
+    port_setting_choose(SETTING_SHOW_CHEATS, port_setting(SETTING_SHOW_CHEATS) == 0);
+    model.open_at(rows.tab_of(page));
+    port_menu_sound(PORT_MENU_SOUND_CONFIRM);
 }
 
 // One part of the page written again, if it changed
@@ -719,6 +756,18 @@ bool PlayerMenu::input(std::string_view name, bool act) {
 }
 
 bool PlayerMenu::shown() const { return state_->open; }
+
+bool PlayerMenu::place(int &top, int &keys_top) const {
+    const State &s = *state_;
+    Rml::Element *window = s.open ? s.document->GetElementById("window") : nullptr;
+    Rml::Element *foot = s.open ? s.document->GetElementById("foot") : nullptr;
+    if (window == nullptr || foot == nullptr) {
+        return false;
+    }
+    top = int(window->GetAbsoluteTop());
+    keys_top = int(foot->GetAbsoluteTop());
+    return true;
+}
 
 bool PlayerMenu::update_hint() {
     state_->update_hint();

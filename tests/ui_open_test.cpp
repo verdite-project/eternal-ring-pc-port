@@ -2,6 +2,7 @@
 // events, its rows' settings changed, and its picture drawn on the CPU
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -9,12 +10,14 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "card_saves.hpp"
 #include "settings_rows.hpp"
 
 extern "C" {
+#include "port/cheats.h"
 #include "port/controls.h"
 #include "port/native.h"
 #include "port/notice.h"
@@ -27,6 +30,8 @@ extern "C" {
 }
 
 namespace {
+
+constexpr float EMBLEM_X = 130, EMBLEM_Y = 110; // on the title's ring, in a picture of 1280x720
 
 int failures;
 
@@ -304,6 +309,47 @@ void notice() {
     show();
 }
 
+// The rows of pixels that a notice changes: the first and the last; -1: none
+std::pair<int, int> notice_rows(int width, int height) {
+    std::vector<uint32_t> without(size_t(width) * height, 0xFF000000u), with = without;
+    port_notice_for(0.0, "gone at once");
+    port_ui_draw_pixels(without.data(), width, height);
+    port_notice_for(60.0, "Quick saved to slot 1");
+    port_ui_draw_pixels(with.data(), width, height);
+    int first = -1, last = -1;
+    for (int y = 0; y < height; y++) {
+        if (!std::equal(with.begin() + y * width, with.begin() + (y + 1) * width, without.begin() + y * width)) {
+            first = first < 0 ? y : first;
+            last = y;
+        }
+    }
+    return {first, last};
+}
+
+// While the menu is open a notice covers neither its title and sections nor its line of keys. The menu is 1180x730 of
+// the style sheet's units in a picture of at least 1260x780; its head is 118 and its foot 46 of them
+void notice_clear_of_menu() {
+    const auto closed = notice_rows(1280, 720);
+    CHECK(port_ui_input("page.sound"));
+    for (const auto &[width, height] : {std::pair{640, 360}, {640, 480}, {1280, 720}, {1280, 800}, {1280, 960}, {1920, 1080},
+                                        {2560, 1080}, {3440, 1440}, {1080, 1920}}) {
+        const double unit = std::min(width / 1260.0, height / 780.0);
+        const double top = (height - 730 * unit) / 2, keys = height - top - 47 * unit, sections = top + 119 * unit;
+        const auto [first, last] = notice_rows(width, height);
+        const bool above = first >= 0 && last < top;
+        const bool within = first > sections && last < keys;
+        if (!above && !within) {
+            std::fprintf(stderr, "%dx%d: the notice is at %d to %d, the menu from %.0f, its keys from %.0f\n", width, height,
+                         first, last, top, keys);
+        }
+        CHECK(above || within);
+        CHECK(above == (top > 60 * unit)); // (above it wherever there is room)
+    }
+    port_ui_input("close");
+    CHECK(notice_rows(1280, 720) == closed); // (back in its own place)
+    port_notice_for(0.0, "gone at once");
+}
+
 // Every size of the list can be stepped to, also where the screen has no room for it, or the list has it twice
 void window_sizes() {
     CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) && port_window_open(0));
@@ -330,6 +376,55 @@ extern "C" PortOptions port_options;
 PortOptions port_options;
 extern "C" void port_log(const char *, ...) {}
 
+// The page Cheats: not there until the title's ring is clicked five times in a row, and gone after five more
+void cheats_hidden() {
+    static const char *const from[] = {"One", "Two"};
+    static const PortCheatStage stages[] = {{3, "First Place", 1, from}, {7, "Second Place", 2, from}};
+    const auto clicks = [](int count) {
+        for (int i = 0; i < count; i++) {
+            CHECK(mouse(SDL_BUTTON_LEFT, EMBLEM_X, EMBLEM_Y));
+            show();
+        }
+    };
+
+    port_cheat_stages = [](const PortCheatStage **list) {
+        *list = stages;
+        return 2;
+    };
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0 && ui::SettingsRows().tab_of("cheats") < 0);
+    CHECK(port_ui_input("page.quit"));
+    show();
+    clicks(4);
+    SDL_Delay(1600); // (too late for the fifth)
+    clicks(1);
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0);
+    clicks(4);
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 1 && ui::SettingsRows().tab_of("cheats") >= 0);
+    key(SDL_SCANCODE_PAGEUP); // (Quit stayed the open page: Report, then Cheats, are before it)
+    key(SDL_SCANCODE_PAGEUP);
+    show();
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_invincible == 1);
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_invincible == 0);
+    key(SDL_SCANCODE_DOWN); // Place
+    key(SDL_SCANCODE_RIGHT);
+    key(SDL_SCANCODE_DOWN); // Way In
+    key(SDL_SCANCODE_RIGHT);
+    show();
+    key(SDL_SCANCODE_DOWN); // Go There
+    key(SDL_SCANCODE_RETURN);
+    int stage = 0, entrance = 0;
+    CHECK(port_cheat_take_place(&stage, &entrance) && stage == 7 && entrance == 1);
+    key(SDL_SCANCODE_DOWN); // All Weapons
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_take_things() == PORT_CHEAT_WEAPONS);
+    clicks(5); // (hides the page that is open: the first one then)
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0 && ui::SettingsRows().tab_of("cheats") < 0 && port_ui_is_open());
+    port_ui_toggle();
+    port_setting_reset(SETTING_SHOW_CHEATS);
+}
+
 int main() {
     const PortControls defaults = port_controls_defaults();
     port_settings_defaults();
@@ -344,7 +439,9 @@ int main() {
     counter();
     drawn();
     card_saves();
+    cheats_hidden();
     notice();
+    notice_clear_of_menu();
     window_sizes();
     port_ui_shutdown();
     std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);
