@@ -4,10 +4,14 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <vector>
+
+#include "settings_rows.hpp"
 
 extern "C" {
 #include "port/controls.h"
+#include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
@@ -164,6 +168,36 @@ void counter() {
     CHECK(port_ui_frame(1280, 720) == nullptr);
 }
 
+// The graphics cards' row, as the menu asks for it: only what there is, by its name, also once the names are others
+void graphics_cards() {
+    const ui::SettingsRows rows;
+    const auto card_row = [&rows]() -> const ui::SettingRow * {
+        for (int i = 0; i < rows.row_count(0); i++) {
+            if (std::strcmp(rows.row(0, i).label, "Graphics Card") == 0) {
+                return &rows.row(0, i);
+            }
+        }
+        return nullptr;
+    };
+    const char *one[] = {"First"}, *two[] = {"First", "Second"}, *others[] = {"Third", "Fourth", "Fifth"};
+    CHECK(card_row() == nullptr);
+    port_native_know_gpus(one, 1);
+    CHECK(card_row() == nullptr);
+    port_native_know_gpus(two, 2);
+    const ui::SettingRow *row = card_row();
+    CHECK(row != nullptr && row->choices.size() == 3 && std::strcmp(row->choices[2].label, "Second") == 0);
+    if (row != nullptr) {
+        ui::row_choose(*row, 2);
+        CHECK(std::strcmp(port_setting_text_next(SETTING_GPU), "Second") == 0 && row->get() == 2);
+        ui::row_choose(*row, 0);
+        CHECK(port_setting_text_next(SETTING_GPU)[0] == 0 && row->get() == 0);
+    }
+    port_native_know_gpus(others, 3);
+    row = card_row();
+    CHECK(row != nullptr && row->choices.size() == 4 && std::strcmp(row->choices[1].label, "Third") == 0);
+    port_native_know_gpus(nullptr, 0);
+}
+
 void drawn() {
     std::vector<uint32_t> first(1280 * 720, 0xFF000000u), again = first, small(640 * 360, 0xFF000000u);
     CHECK(port_ui_input("page.graphics"));
@@ -183,7 +217,8 @@ void drawn() {
 }
 
 void names() {
-    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("click.10.20"));
+    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("page.quit") &&
+          port_ui_input_known("click.10.20"));
     CHECK(!port_ui_input_known("page.nothing") && !port_ui_input_known("jump") && !port_ui_input_known("click.10"));
 }
 
@@ -207,6 +242,7 @@ int main() {
     names();
     port_ui_init(0);
     opened_and_closed();
+    graphics_cards();
     rows_changed();
     bindings_reset();
     counter();

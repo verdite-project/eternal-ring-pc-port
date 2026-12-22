@@ -17,6 +17,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "port/crash.h"
 #include "port/platform.h"
 
 #if defined(__x86_64__)
@@ -184,8 +185,7 @@ static void int_divide_handler(int sig, siginfo_t *si, void *context) {
         }
         report_zero((uint64_t)g[REG_RIP]);
     }
-    /* as if there were no handler: the default action when the instruction runs again */
-    signal(sig, SIG_DFL);
+    port_crash_signal(sig); /* a crash like any other, when the instruction runs again */
 }
 
 void port_int_divide_init(void) {

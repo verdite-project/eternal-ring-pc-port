@@ -240,6 +240,7 @@ add_library(er_port STATIC
     port/dev/state_dump.c
     port/platform/crash_note.c
     port/platform/copies.c
+    port/platform/crash.c
     port/platform/data_dir.c
     port/platform/data_folder.c
     port/platform/disc.c
@@ -283,6 +284,8 @@ add_library(er_port STATIC
     port/platform/vblank_list.c
     port/platform/vif1.c
     port/platform/vu1.c
+    port/report/log_file.cpp
+    port/report/redact.cpp
     port/math/libvu0.c
     port/sdk/libc_ps2.c
     port/sdk/libcdvd.c
@@ -488,6 +491,16 @@ er_test(fps port/platform/fps.c)
 er_test(input port/platform/input.c)
 er_test(libc_ps2 LIBS er_port m)
 er_test(log_ring port/platform/log_ring.c)
+# the log's files and what is taken out of them, and a crash that starts its page (port/report, port/platform/crash.c)
+foreach(name report crash)
+    add_executable(${name}_test tests/${name}_test.cpp port/report/log_file.cpp port/report/redact.cpp
+        port/platform/file_replace.c port/platform/crash.c port/platform/crash_note.c)
+    target_include_directories(${name}_test PRIVATE port/include port/report)
+    target_compile_options(${name}_test PRIVATE -Wall -Wextra -Wshadow)
+    set_target_properties(${name}_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_link_libraries(${name}_test PRIVATE Threads::Threads)
+    add_test(NAME ${name} COMMAND ${name}_test ${CMAKE_BINARY_DIR}/${name}_test_files)
+endforeach()
 er_test(mc_path port/sdk/mc_path.c)
 er_test(memcard port/sdk/libmc.c port/sdk/mc_fault.c port/sdk/mc_path.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/memcard_test.cards)
@@ -532,6 +545,7 @@ if(SDL3_FOUND) # (SDL's controller types and labels)
     er_ui_test(menu_hint port/ui/menu_hint.cpp port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
     er_ui_test(key_glyphs LIBS er_ui_pictures)
     er_ui_test(disc_page LIBS er_port SDL3::SDL3 m) # the first start's page
+    er_ui_test(stopped_page LIBS er_port SDL3::SDL3 m) # the page after a crash
     er_ui_test(open LIBS er_port SDL3::SDL3 m) # the whole menu, by SDL's events
 endif()
 er_test(vblank_list port/platform/vblank_list.c)

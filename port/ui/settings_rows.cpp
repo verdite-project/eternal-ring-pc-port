@@ -115,7 +115,11 @@ std::span<const Choice> gpu_choices() {
     }
     return {gpus, size_t(count + 1)};
 }
-bool several_gpus() { return gpu_count() > 1; }
+void know_gpus();
+bool several_gpus() { // (asked before the row is used in any way)
+    know_gpus();
+    return gpu_count() > 1;
+}
 int get_gpu() {
     const char *chosen = port_setting_text_next(SETTING_GPU);
     const int count = gpu_count();
@@ -135,6 +139,9 @@ void set_gpu(int choice) {
 }
 const char *gpu_note() {
     static char text[320];
+    if (port_native_gpu()[0] == 0) { // (the software renderer draws)
+        return "A change is for the next start.";
+    }
     std::snprintf(text, sizeof(text), "Running now: %s. A change is for the next start.", port_native_gpu());
     return text;
 }
@@ -390,7 +397,7 @@ SettingRow graphics_rows[] = {
     {"Graphics Card",
      "Which of this computer's graphics cards draws the game.\nAutomatic: the fastest kind.",
      RowKind::choice,
-     gpus, // (as many as there are: setting_tabs)
+     gpus, // (as many as there are: know_gpus)
      {},
      get_gpu,
      set_gpu,
@@ -748,6 +755,14 @@ const SettingRow quit_rows[] = {
      {}, {}, nullptr, nullptr, port_window_quit, nullptr, nullptr, [] { return port_window_is_open() != 0; }},
 };
 
+void know_gpus() {
+    for (SettingRow &row : graphics_rows) {
+        if (row.get == get_gpu) {
+            row.choices = gpu_choices();
+        }
+    }
+}
+
 // A section's id is also its ring's name (ring_pictures.cpp)
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
@@ -757,14 +772,7 @@ const SettingTab tabs[] = {
 
 } // namespace
 
-std::span<const SettingTab> setting_tabs() {
-    for (SettingRow &row : graphics_rows) {
-        if (row.get == get_gpu) {
-            row.choices = gpu_choices();
-        }
-    }
-    return tabs;
-}
+std::span<const SettingTab> setting_tabs() { return tabs; }
 
 // ---- The shown tabs' shown rows -------------------------------------------------------------------------------------
 namespace {

@@ -22,6 +22,7 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 | Controls | the triggers' press point, back to the default controls |
 | Key Bindings | two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
 | Gameplay | quick saves: the slot, save, load, the history; whether the game waits while the menu is open |
+| Quit | Quit to Desktop, as closing the window |
 
 A change works at once, but for the renderer (the next start; its row says what is running now), and is kept in `settings.json`
 ([SETTINGS.md](SETTINGS.md)). Only what works is offered: a row of a setting that nothing uses yet is not shown.
@@ -35,6 +36,17 @@ With no `--disc` and none kept from before, or when that one is gone, a window a
 file chooser, or by dropping the file on it. The file must boot `SLUS_200.15`, the North American disc
 (`port/platform/disc_check.c`), or the page says what is wrong with it. The path is kept as `disc` in `settings.json`.
 The page is `port/ui/disc_page.cpp`; a run by script or without a window ends with the same words in its log instead.
+
+## The log, and a crash
+
+A run a person plays writes what it says to `game.log` in the data folder, with the seconds since the start; the log of
+the run before is `game.prev.log` (`port/report/log_file.cpp`: all of stderr, so the graphics driver's words too). The
+player's name, home folder, data folder and e-mail addresses are replaced before a line is written. A log ends at 20 MB. A
+second copy of the game on the same data folder, a test and a developer's run write none.
+
+When such a run crashes or cannot go on, a page says so, shows the end of the log and offers to start again or to open
+the log's folder (`port/ui/stopped_page.cpp`). The page is the program started anew with the reason in `ER_CRASH_WHY`
+(`port/platform/crash.c`): nothing of the broken run is needed for it.
 
 ## How it is made
 

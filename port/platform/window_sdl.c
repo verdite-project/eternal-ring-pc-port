@@ -236,11 +236,15 @@ void port_window_quit(void) {
     }
 }
 
-/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
-static void show_box(const char *title, const char *text) {
+int port_window_unseen(void) {
     const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
 
-    if (size_count > 0 || (driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0))) {
+    return driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0);
+}
+
+/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
+static void show_box(const char *title, const char *text) {
+    if (size_count > 0 || port_window_unseen()) {
         return;
     }
     if (window != NULL) {
