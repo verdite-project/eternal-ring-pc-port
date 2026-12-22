@@ -1,8 +1,24 @@
 #! --frames 90000
-# The Fire Key (item 6) lies in stage 11 and opens the way to its boss, doors props 20 and 21 (flags 11.27, 11.28)
+# The Fire Key (item 6) in stage 11: two lifts up and over the hanging
+# platforms, the lever prop 43 in the cabin among them opens the place it lies in (11.29). It opens the
+# doors props 20 and 21 to the boss (11.28)
 level 24
 do give:51:8
 safe on
+fight on
+walk 300 2150 40 870
+use prop 11
+until flag11.2 = 2 within 1500
+walk 2700 2150 40 -30
+use prop 10
+until flag11.4 = 2 within 1500
+walk 1500 -950 40 -630
+use prop 16
+until flag11.12 = 2 within 1500
+walk 1050 -300 60 -630
+use prop 43
+until flag11.29 = 1
+until free = 1
 use item 0
 until have6 = 1
 use prop 20 item 6

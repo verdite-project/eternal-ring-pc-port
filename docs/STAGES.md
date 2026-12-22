@@ -41,7 +41,7 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - A route also takes these, for longer chains (port/dev/story.c): `do VERB...` (any action of `--do`, once the player is
   free) and `now VERB...` (at once), `check NAME OP N`, `until NAME OP N [within V]` (presses cross through what is said
   meanwhile), `boss ACTOR [spells] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low),
-  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has), `level N` (gives the experience for it),
+  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has), `level N` (gives the experience for it), `hour N` (sets the game's clock),
   `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
   `awakeI`, `statusI` of actor I, `stage`, `free`, `level`, `hp`, `menu`, `message`. What does not come true in time
   stops the program with the state it was in.

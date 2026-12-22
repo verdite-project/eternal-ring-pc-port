@@ -302,6 +302,10 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
                  game_work_state.max_mp);
         return 1;
     }
+    if (strcmp(word, "hour") == 0) { /* hour N: as if the player had waited for it */
+        game_clock_state.frames += (u32)((atoi(rest) + 24 - game_clock_state.hour) % 24) * 3600u;
+        return 1;
+    }
     if (strcmp(word, "end") == 0) { /* stop the program: a step is as short as it can be */
         port_options.frames = now + 4;
         return 1;

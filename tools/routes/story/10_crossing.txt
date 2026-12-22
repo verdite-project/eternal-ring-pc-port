@@ -1,9 +1,18 @@
 #! --frames 90000
-# Stage 4, the crossing: on to stage 7. (Stage 5's way to 8 ends in a pit one can only drop into from above.)
+# Stage 4, the crossing, and stage 5, where a sword (weapon 204) lies in a chest that opens only from 21 to 3 o'clock.
+# Then back: stage 5's way to 8 ends in a pit one can only drop into from the other side.
 level 13
 do give:51:5
 safe on
-walk -5100 5250 60
-stage 7
+walk -4200 -8160 30
+stage 5
+hour 22
+use prop 8
+until flag5.21 = 1
+use item 0
+until have204 = 1
+do weapon:204
+walk -5670 3900 40
+stage 4
 save 0
 end

@@ -53,8 +53,9 @@ static struct {
 } lines[MAX_LINES];
 static int last_hp;
 static int line_count, line_at, started;
-static long long line_began, next_decision, stuck_since, aside_until, tapped;
+static long long line_began, next_decision, stuck_since, aside_until, fight_until, tapped;
 static s32 stuck_way, stuck_times;
+static f32 stuck_at[2];
 static long long used_since;
 static int uses;
 static int fighting; /* 1 with the weapon, 2 with the worn ring and herbs too */
@@ -176,7 +177,11 @@ static void refuse(s32 x, s32 z, char why) {
     }
 }
 
-/* What the search saw, a letter for each 50 by 50, x to the right and z down: + the way, . reached, and why not:
+/* on which storey `walk` wants to arrive, as the height of its floor (stages lie over each other); NAN any */
+static f32 storey = NAN;
+
+/* What the search saw, a letter for each 50 by 50, x to the right and z down: + the way, . reached, - on
+   another storey than asked for, and why not:
    # wall, ' nothing there, ~ deadly floor, v too deep a drop */
 static void draw_search(void) {
     s32 low[2] = {0, 0}, high[2] = {0, 0}, wide;
@@ -200,7 +205,8 @@ static void draw_search(void) {
     }
     for (s32 i = 0; i < node_count; i++) {
         if (nodes[i].closed) {
-            map[(nodes[i].z - low[1]) * wide + nodes[i].x - low[0]] = '.';
+            map[(nodes[i].z - low[1]) * wide + nodes[i].x - low[0]] =
+                !isnan(storey) && fabsf(nodes[i].feet - storey) > 100.0f ? '-' : '.';
         }
     }
     for (s32 i = 0; i < way_count; i++) {
@@ -214,9 +220,6 @@ static void draw_search(void) {
     }
     free(map);
 }
-
-/* on which storey `walk` wants to arrive, as the height of its floor (stages lie over each other); NAN any */
-static f32 storey = NAN;
 
 /* how far a node is from the end, more on another storey */
 static f32 left_from(f32 x, f32 z, f32 at_x, f32 at_z, f32 feet) {
@@ -273,6 +276,11 @@ static f32 find_way(f32 x, f32 z) {
             }
             /* (closer than the player can be: the grid misses the middle of a narrow way, and the game pushes to it) */
             walls = dev_gathered_walls(wx, floor.height, wz, player_render_work.radius * 0.7f);
+            if (walls != 2 && dev_gathered_walls(wx - (f32)side[i][0] * STEP * 0.5f, floor.height,
+                                                 wz - (f32)side[i][1] * STEP * 0.5f,
+                                                 player_render_work.radius * 0.7f) == 2) {
+                walls = 2; /* (a corner between the two) */
+            }
             if (walls == 2 || (person_at(wx, floor.height, wz) && nodes[n].from >= 0)) {
                 refuse(nx, nz, '#');
                 continue;
@@ -469,6 +477,7 @@ static void next_line(void) {
     line_at++;
     line_began = 0;
     stuck_times = uses = 0;
+    fight_until = 0;
     way_count = 0;
     if (line_at < line_count) {
         port_log("route: vblank %lld: line %d: %s", (long long)port_vblank_count(), lines[line_at].line, lines[line_at].words);
@@ -495,18 +504,26 @@ static int walk(f32 x, f32 z, f32 near) {
         stuck_way = way_at;
         stuck_since = now;
     } else if (now - stuck_since > 300) {
-        port_log("route: stuck at %.0f,%.0f on the way to %.0f,%.0f (step %d of %d; walls there %d, half way %d)",
+        port_log("route: stuck at %.0f,%.0f on the way to %.0f,%.0f (step %d of %d; walls there %d, half way %d; "
+                 "enemy %d)",
                  game_camera.pos[0], game_camera.pos[2], way[way_at][0], way[way_at][1], way_at, way_count,
                  dev_gathered_walls(way[way_at][0], player_render_work.eye_height_offset, way[way_at][1],
                                     player_render_work.radius),
                  dev_gathered_walls((way[way_at][0] + game_camera.pos[0]) / 2, player_render_work.eye_height_offset,
-                                    (way[way_at][1] + game_camera.pos[2]) / 2, player_render_work.radius));
+                                    (way[way_at][1] + game_camera.pos[2]) / 2, player_render_work.radius),
+                 enemy_near(350.0f) != NULL ? (int)(enemy_near(350.0f) - stage_actor_model_slots) : -1);
+        if (hypotf(stuck_at[0] - game_camera.pos[0], stuck_at[1] - game_camera.pos[2]) > 400.0f) {
+            stuck_times = 0; /* (it got on since) */
+        }
+        stuck_at[0] = game_camera.pos[0];
+        stuck_at[1] = game_camera.pos[2];
         if (++stuck_times == 9) {
             PORT_FATAL("--route: line %d: no way on from %.0f,%.0f", lines[line_at].line, game_camera.pos[0],
                        game_camera.pos[2]);
         }
         tap("cross"); /* (a door) */
         aside_until = stuck_times > 1 ? now + 60 : 0; /* not a door: a corner, or something pushes back */
+        fight_until = enemy_near(350.0f) != NULL ? now + 400 : 0; /* (it may stand in a narrow way) */
         stuck_since = now;
         way_count = 0;
         return 0;
@@ -521,6 +538,9 @@ static int walk(f32 x, f32 z, f32 near) {
         }
     }
     ahead = edge_near(game_camera.pos[0], player_render_work.eye_height_offset, game_camera.pos[2]) ? 45.0f : 90.0f;
+    if (stuck_times & 1) {
+        ahead = 30.0f; /* (round a corner step by step) */
+    }
     while (way_at < way_count - 1 &&
            hypotf(way[way_at][0] - game_camera.pos[0], way[way_at][1] - game_camera.pos[2]) < ahead) {
         way_at++;
@@ -568,6 +588,9 @@ static int use(const char *kind, int index, int item) {
             used_since = (long long)port_vblank_count();
             if (item == 0) {
                 tap("cross");
+                if (kind[0] == 'i') {
+                    press_at("cross", 100, 6); /* it is shown in a loop of its own until cross, which asks nothing here */
+                }
             } else if (item_icon_flags[item] <= 0) {
                 PORT_FATAL("--route: line %d: the player has no item %d", lines[line_at].line, item);
             } else {
@@ -580,12 +603,19 @@ static int use(const char *kind, int index, int item) {
         /* (presses that follow are for the menu it opens, which keeps this from being asked again) */
         return uses > 3 || (uses > 0 && line_at + 1 < line_count && strncmp(lines[line_at + 1].words, "press", 5) == 0);
     }
+    if (uses > 0) {
+        return 1; /* (asked already, and it or the floor under the player has moved: not after it off the edge) */
+    }
     dev_model_middle(model, aim);
     if (kind[0] != 'p') {
         aim[1] -= model->height * 0.5f;
     }
     if (hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) > model->radius + 160.0f) {
+        /* (rather on the storey the player is on, or that of the thing) */
+        storey = fabsf(model->pos[1] - player_render_work.eye_height_offset) < 250.0f
+                     ? player_render_work.eye_height_offset : NAN;
         walk(aim[0], aim[2], 10.0f);
+        storey = NAN;
     } else {
         /* and up and down it, 40 at a time, in case it has a hole there */
         if (aimed_line != line_at) {
@@ -687,7 +717,7 @@ void dev_route_frame(void) {
         return; /* (the game has the player) */
     } else if (current_stage_id != line_stage) {
         done = 1; /* the way led out of the stage */
-    } else if (fighting && fight()) {
+    } else if ((fighting || now < fight_until) && fight()) {
         return;
     } else if (strcmp(word, "walk") == 0 || strcmp(word, "meet") == 0) { /* meet: or until the game takes the player */
         storey = NAN;

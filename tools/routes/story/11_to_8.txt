@@ -1,7 +1,9 @@
 #! --frames 90000
-# Stage 7 to stage 8
+# Stage 4 to stage 7, and to stage 8
 level 17
 safe on
+walk -5100 5250 60
+stage 7
 walk -4000 -4000 60
 stage 8
 save 0
