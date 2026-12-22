@@ -9,6 +9,7 @@
 
 #include "port/crash_note.h"
 #include "port/data_dir.h"
+#include "port/dev_options.h"
 #include "port/game_data.h"
 #include "port/host.h"
 #include "port/input.h"
@@ -65,12 +66,20 @@ static void usage(FILE *out) {
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
         "  --dump-at V,V,...  with --dump-frames: only these vblanks' pictures\n"
+        "  --draw-for-dumps   draw only the frames a dumped picture needs (soft): much faster\n"
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
         "  --saves DIR        the memory card is the folder DIR/mc0 (the data folder's saves/mc0)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
+        "  --list-stages      (developers) the stages, and how many entrances each has\n"
+        "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
+        "  --invincible       (developers) health and magic stay full\n"
+        "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
+        "                     below 200, weapons to 299, rings to 499, then gems)\n"
+        "  --do WHEN:WHAT     (developers) at vblank WHEN, or +N: N after play began (docs/STAGES.md; repeatable)\n"
+        "  --do @FILE         one a line\n"
         "ER_DATA_DIR names the folder for saves and settings.\n",
         out);
 }
@@ -128,6 +137,9 @@ static void parse_options(int argc, char **argv) {
         {"--headless", &port_options.headless},
         {"--no-audio", &port_options.no_audio},
         {"--trace-kernel", &port_options.trace_kernel},
+        {"--draw-for-dumps", &port_options.draw_for_dumps},
+        {"--list-stages", &dev_options.list_stages},
+        {"--invincible", &dev_options.invincible},
     };
     static const struct {
         const char *name;
@@ -183,6 +195,21 @@ static void parse_options(int argc, char **argv) {
             if (strcmp(arg, "--clock") == 0) {
                 if (!parse_clock(value)) {
                     bad_option(arg, "YYYY-MM-DDTHH:MM:SS (2000 to 2099)", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--start-stage") == 0) {
+                if (!dev_option_start_stage(value)) {
+                    bad_option(arg, "N[:ENTRANCE] or N:X,Y,Z[,YAW[,PITCH]]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--give") == 0) {
+                if (!dev_option_give(value)) {
+                    bad_option(arg, "all or ID[:COUNT]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--do") == 0) {
+                if (!dev_option_do(value)) {
+                    bad_option(arg, "WHEN:WHAT or @FILE (docs/STAGES.md)", value);
                 }
                 known = 1;
             } else if (strcmp(arg, "--press") == 0) {
@@ -331,6 +358,9 @@ int main(int argc, char **argv) {
     port_disc_open(port_options.disc);
     if (!port_data_init(read_disc, NULL)) {
         PORT_FATAL("the game's data: %s", port_data_error());
+    }
+    if (dev_options.list_stages) {
+        return port_dev_list_stages();
     }
     port_gs_init();
     if (!port_options.headless && !port_window_open()) {
