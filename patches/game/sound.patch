@@ -1,5 +1,26 @@
+diff --git a/src/game/sound/se_pan.c b/src/game/sound/se_pan.c
+index e457c195f43a628b466f2333e2dfcbb5e6d2a27a..ac805828950b9ba35ca8e47dba446b39493cba65 100644
+--- a/src/game/sound/se_pan.c
++++ b/src/game/sound/se_pan.c
+@@ -21,8 +21,14 @@ s32 Sound_ComputeSpatialMix(
+     /* Taking the address keeps the upper wrap as a branch. */
+     (void)&offset_angle;
+     max_distance = range;
+-    distance = Vec_Distance3D(camera->pos, pos);
+-    sound_angle = Vec_AngleXZ(camera->pos, pos) * RAD_TO_DEG;
++    /* PC: a script of stage 73 gives a whole number as a height, which read as a float is no place
++       at all: too far to hear on the PS2, and so here */
++    distance = ee_float_to_int(Vec_Distance3D(camera->pos, pos));
++    if (distance < 0) {
++        distance = 0x7FFFFFFF;
++    }
++
++    sound_angle = ee_float_to_int(Vec_AngleXZ(camera->pos, pos) * RAD_TO_DEG);
+     camera_angle = game_camera.rot[1] * RAD_TO_DEG;
+     if (sound_angle < 0) {
+         sound_angle += 360;
 diff --git a/src/game/sound/sound.c b/src/game/sound/sound.c
-index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a9c338c1f 100644
+index f464f5a44df3bc7c7222258079d4ba18880471da..ecc4eae329d835fd9566498d0fe0abd65f4d4bbc 100644
 --- a/src/game/sound/sound.c
 +++ b/src/game/sound/sound.c
 @@ -142,16 +142,17 @@ s32 SoundDriver_Remote(s32 blocking, ...) {
@@ -54,7 +75,29 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
          SoundDriver_FreeVoice(voice_index);
  
          return -1;
-@@ -1225,7 +1226,7 @@ s32 SoundDriver_LoadSequenceFile(s32 bank_id, s32 voice_index, char *name) {
+@@ -831,6 +832,10 @@ s32 SoundDriver_BindIopVoice(s32 voice_id, s32 header_block, s32 header_size, s3
+ s32 SoundDriver_ResendVoiceSamples(s32 voice_index, s32 channel) {
+     SoundVoice *voice;
+ 
++    if ((u32)voice_index >= 0x10U) {
++        return -1; /* PC: a voice that did not load is -1; retail took the words before the table */
++    }
++
+     voice = &sound_state->voices[voice_index];
+     voice->dma_channel = channel;
+ 
+@@ -950,6 +955,10 @@ s32 SoundDriver_FreeVoice(u32 voice_index) {
+ s32 SoundDriver_FreeSampleBuffer(s32 voice_index) {
+     SoundVoice *voice;
+ 
++    if ((u32)voice_index >= 0x10U) {
++        return -1; /* PC: a voice that did not load is -1 */
++    }
++
+     voice = &sound_state->voices[voice_index];
+     if (voice->iop_heap == 0) {
+         return -1;
+@@ -1225,7 +1234,7 @@ s32 SoundDriver_LoadSequenceFile(s32 bank_id, s32 voice_index, char *name) {
          return -1;
      }
  
@@ -63,7 +106,18 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
          return -1;
      }
  
-@@ -1505,7 +1506,7 @@ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, ch
+@@ -1281,6 +1290,10 @@ s32 SoundDriver_LoadSequence(s32 bank_id, s32 voice_index, s32 data, s32 size) {
+         return -1;
+     }
+ 
++    if ((u32)voice_index >= 0x10U) {
++        return -1; /* PC: a voice that did not load is -1 */
++    }
++
+     voice = &state->voices[voice_index];
+     bank->sequence_id = bank_id;
+     bank->voice = voice_index;
+@@ -1505,7 +1518,7 @@ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, ch
          return -1;
      }
  
@@ -72,16 +126,20 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
      length = 0x19;
      if (program != -1) {
          length = 0x1B;
-@@ -1517,7 +1518,7 @@ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, ch
+@@ -1517,7 +1530,11 @@ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, ch
      }
  
      offset = queued + 4;
 -    out = (u8 *)(((s32)queue_size + offset) | EE_UNCACHED_ALIAS);
 +    out = (u8 *)queue_size + offset;
++    if ((u32)voice_index >= 0x10U) {
++        return -1; /* PC: a voice that did not load is -1 */
++    }
++
      voice = &state->voices[voice_index];
      if (slot >= 0x7E) {
          return -1;
-@@ -1584,14 +1585,14 @@ s32 SoundDriver_NoteOff(u32 key_index) {
+@@ -1584,15 +1601,19 @@ s32 SoundDriver_NoteOff(u32 key_index) {
          return -1;
      }
  
@@ -96,9 +154,14 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
 -    write_ptr = (u8 *)(((s32)command_list + write_offset) | EE_UNCACHED_ALIAS);
 +    write_ptr = (u8 *)command_list + write_offset;
      key = (SoundKey *)sound_state->note_keys[key_index];
++    if ((u32)key->voice >= 0x10U) {
++        return -1; /* PC: a key that was given no voice */
++    }
++
      *write_ptr++ = 0xFF;
      /* byte 0x18 of the voice (low byte of driver_voice_id), read as a byte */
-@@ -1628,14 +1629,14 @@ s32 SoundDriver_SetNoteControl(s32 kind, u32 slot, s32 value) {
+     *write_ptr++ = (u8)sound_state->voices[key->voice].driver_voice_id;
+@@ -1628,15 +1649,19 @@ s32 SoundDriver_SetNoteControl(s32 kind, u32 slot, s32 value) {
          return -1;
      }
  
@@ -113,9 +176,14 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
 -    out = (u8 *)(((s32)queue_size + offset) | EE_UNCACHED_ALIAS);
 +    out = (u8 *)queue_size + offset;
      key = (SoundKey *)state->note_keys[slot];
++    if ((u32)key->voice >= 0x10U) {
++        return -1; /* PC: a key that was given no voice */
++    }
++
      voice = &state->voices[key->voice];
      *out++ = 0xFF;
-@@ -1691,14 +1692,14 @@ s32 SoundDriver_ProgramChange(s32 voice_index, char first_value, char second_val
+     *out++ = voice->driver_voice_id;
+@@ -1691,14 +1716,14 @@ s32 SoundDriver_ProgramChange(s32 voice_index, char first_value, char second_val
          return -1;
      }
  
@@ -132,7 +200,7 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
      *write_ptr++ = 0xFF;
      *write_ptr++ = (u8)sound_state->voices[voice_index].driver_voice_id;
      *write_ptr++ = 2;
-@@ -1722,13 +1723,13 @@ s32 SoundDriver_FlushCommands(void) {
+@@ -1722,13 +1747,13 @@ s32 SoundDriver_FlushCommands(void) {
          return -1;
      }
  
@@ -148,7 +216,7 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
      sound_command_dma.dest = sound_state->dma_src;
      sound_command_dma.src = dest;
      sound_command_dma.size = size;
-@@ -1850,7 +1851,7 @@ s32 SoundDriver_FreeReverb(u32 effect_index) {
+@@ -1850,7 +1875,7 @@ s32 SoundDriver_FreeReverb(u32 effect_index) {
  void SoundDriver_ApplyReverb(u32 effect_index) {
      if (effect_index < 5) {
          sound_state->effect = sound_state->effects[effect_index];
@@ -157,6 +225,38 @@ index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a
      }
  }
  
+diff --git a/src/game/sound/sound_bgm_release.c b/src/game/sound/sound_bgm_release.c
+index f6bab636ad01e97b5a4fd9fd1479ef594423af0c..59accde03b48b886a3e48c798ce19f31445f23e1 100644
+--- a/src/game/sound/sound_bgm_release.c
++++ b/src/game/sound/sound_bgm_release.c
+@@ -9,7 +9,10 @@ void Sound_FreeStageBgm(void) {
+     s32 i;
+     s32 none; /* the -1 is loaded before the loop counter only through a local */
+ 
+-    SoundDriver_StopSequence(bgm_driver_state->seq_ids[bgm_driver_state->current_slot]);
++    if (bgm_driver_state->current_slot != -1) { /* PC: retail took the word before the table */
++        SoundDriver_StopSequence(bgm_driver_state->seq_ids[bgm_driver_state->current_slot]);
++    }
++
+     for (i = 3; i >= 0; i--) {
+         if (bgm_driver_state->seq_ids[i] != -1) {
+             failed += SoundDriver_FreeSequence(bgm_driver_state->seq_ids[i]);
+diff --git a/src/game/sound/sound_stage_banks.c b/src/game/sound/sound_stage_banks.c
+index fc8f2960b13366ae986b741b390e6e77eaeb59d5..fd3c07765f8c42e123bc6119ae6af7d6b4199641 100644
+--- a/src/game/sound/sound_stage_banks.c
++++ b/src/game/sound/sound_stage_banks.c
+@@ -98,7 +98,10 @@ void Sound_FreeStageBanks(void) {
+     s32 i;
+     s32 none; /* the -1 is loaded before the loop counter only through a local */
+ 
+-    SoundDriver_StopSequence(bgm_driver_state->seq_ids[bgm_driver_state->current_slot]);
++    if (bgm_driver_state->current_slot != -1) { /* PC: retail took the word before the table */
++        SoundDriver_StopSequence(bgm_driver_state->seq_ids[bgm_driver_state->current_slot]);
++    }
++
+     Sound_StopAllSeVoices();
+     SoundDriver_FlushCommands();
+     SoundDriver_Remote(1, 0x1030, 0);
 diff --git a/src/game/sound/sound_w41_i.c b/src/game/sound/sound_w41_i.c
 index fef61daff0a221ebf2eff685aa94fcd00d142960..fcc32a45908bedfd983cb672077b601170576d1e 100644
 --- a/src/game/sound/sound_w41_i.c
