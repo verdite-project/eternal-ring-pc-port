@@ -56,6 +56,13 @@ void native_camera_cut(void);
 
 /* ---- Models ---- */
 
+/* Which whole parts native_strips_colour leaves out, as its four drawers differ in that. */
+enum {
+    NATIVE_LEAVES_NONE,    /* Model_DrawTexturedStrips, Model_DrawOpaqueTexturedStrips */
+    NATIVE_LEAVES_FOGGED,  /* Model_DrawFoggedStrips, Model_DrawOpaqueFoggedStrips: one wholly beyond the fog's end */
+    NATIVE_LEAVES_OUTSIDE, /* Model_DrawProjectedStrips: one with no vertex on the picture or close to it */
+};
+
 typedef struct {
     const char *tag;      /* who draws: a string that stays */
     const void *owner;    /* the thing drawn, the same from frame to frame: the ModelInstance, the Particle */
@@ -70,6 +77,7 @@ typedef struct {
     const float *point_light;  /* place and radius, or NULL */
     const float *point_colour;
     float z_bias;         /* what the draw adds to its matrix's [3][2] */
+    int leaves;           /* NATIVE_LEAVES_*; native_strips_lit always leaves out those outside */
 } NativeModel;
 
 /* The draw packet of an OMD model (omd_packet_end) with its slots (omd_slots): ModelPacket_SendToVu1 and its kin. */
