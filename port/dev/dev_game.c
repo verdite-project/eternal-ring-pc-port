@@ -328,6 +328,15 @@ void port_dev_frame(void) {
     if (!dev_options.active) {
         return;
     }
+    if (dev_options.route != NULL) {
+        static int loaded;
+
+        if (!loaded) {
+            dev_route_load(dev_options.route);
+            loaded = 1;
+        }
+        dev_route_frame();
+    }
     if (last_stage != current_stage_id) {
         last_stage = current_stage_id;
         port_log("dev: stage %d: play begins at vblank %lld", current_stage_id, now);

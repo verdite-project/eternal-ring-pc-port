@@ -57,6 +57,7 @@ typedef struct {
     int list_stages; /* --list-stages */
     DevAction actions[DEV_MAX_ACTIONS];
     int action_count;
+    const char *route; /* --route FILE: port/dev/route.c */
     int active; /* any of them was given */
 } DevOptions;
 extern DevOptions dev_options;

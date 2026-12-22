@@ -205,7 +205,7 @@ if(ER_BUILD_GAME)
     endforeach()
     # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game: the port's, on the
     # game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c port/dev/route.c
         port/game/quick_game.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)

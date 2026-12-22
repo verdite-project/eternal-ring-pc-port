@@ -1,12 +1,13 @@
 /* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
 /* The controller (port/include/port/input.h): --press's script and the host's devices. */
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "port/input.h"
 
-#define MAX_PRESSES 1024
+#define MAX_PRESSES 16384 /* (a route's: port/dev/route.c) */
 #define DEFAULT_HOLD_VBLANKS 6
 
 enum { STICK_LX, STICK_LY, STICK_RX, STICK_RY, STICK_AXES };
@@ -77,6 +78,22 @@ static long long number_of(const char **text) {
     }
     *text = end;
     return value;
+}
+
+int port_input_script_file(const char *path) {
+    FILE *file = fopen(path, "r");
+    char line[256];
+    int understood = 1;
+
+    if (file == NULL) {
+        return 0;
+    }
+    while (understood && fgets(line, sizeof(line), file) != NULL) {
+        line[strcspn(line, "# \r\n")] = 0;
+        understood = line[0] == 0 || port_input_script_add(line);
+    }
+    fclose(file);
+    return understood;
 }
 
 int port_input_scripted(void) {

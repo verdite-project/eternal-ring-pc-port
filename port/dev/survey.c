@@ -1,8 +1,13 @@
 /* --do survey: what the loaded stage's data says of the places the player is sent to and of its light. For each
    entrance the floor under it, found as Collision's own search does (the highest one from 80 above the feet down),
    but over every model, those switched off too. */
+/* (the host's own C library here, not the names the build gives the game: port/game_names.h) */
+#undef rand
+#undef srand
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 
 #include "common.h"
 #include "game_work.h"
@@ -25,7 +30,7 @@ static void to_world(ModelInstance *model, const f32 *vertex, f32 *world) {
 }
 
 /* the height of the triangle's plane at x, z; 0 when they are outside it */
-static int height_at(f32 corner[3][3], f32 x, f32 z, f32 *y) {
+static int height_at(f32 (*corner)[4], f32 x, f32 z, f32 *y) {
     f32 ax = corner[1][0] - corner[0][0], az = corner[1][2] - corner[0][2];
     f32 bx = corner[2][0] - corner[0][0], bz = corner[2][2] - corner[0][2];
     f32 px = x - corner[0][0], pz = z - corner[0][2];
@@ -59,7 +64,7 @@ static void search_model(ModelInstance *model, int index, int prop, f32 x, f32 f
         s32 count = p.group->entry_count - 2;
 
         for (s32 i = 0; i < count; i++) {
-            f32 corner[3][3], y;
+            f32 corner[3][4], y;
 
             if (entry[i].color[0] == 0xFF || entry[i].color[1] != 0xFF) {
                 continue; /* (a wall, or neither) */
@@ -100,6 +105,141 @@ DevFloor dev_floor_under(f32 x, f32 feet, f32 z, int with_off) {
         }
     }
     return best;
+}
+
+/* ---- Many places ---------------------------------------------------------------------------------- */
+#define CELL 400.0f
+#define CELLS 256 /* a side; places farther out share the cells of others */
+#define MAX_TRIANGLES 200000
+#define MAX_ENTRIES 2000000
+
+typedef struct __attribute__((aligned(16))) {
+    sceVu0FVECTOR corner[3];
+    u8 wall, kind, prop;
+    s32 model;
+} Triangle;
+
+static Triangle *triangles;
+static s32 triangle_count, *cell_first, *cell_next, *cell_triangle, cell_entries;
+
+static s32 cell_of(f32 x) {
+    return (s32)floorf(x / CELL) & (CELLS - 1);
+}
+
+static void gather_model(ModelInstance *model, s32 index, int prop) {
+    ModelHmdHeader *hmd = model->hmd_data;
+    ModelHmdCursor p;
+    sceVu0FVECTOR *vertices;
+
+    if (hmd == NULL || hmd->vert_count < 4) {
+        return;
+    }
+    vertices = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+    p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+    for (u32 g = 0; g < hmd->group_count; g++) {
+        ModelHmdEntry *entry = p.group->entries;
+        s32 count = p.group->entry_count - 2;
+
+        for (s32 i = 0; i < count && triangle_count < MAX_TRIANGLES; i++) {
+            Triangle *t = &triangles[triangle_count];
+            f32 low[2], high[2];
+
+            if (entry[i].color[0] != 0xFF && entry[i].color[1] != 0xFF) {
+                continue;
+            }
+            for (int c = 0; c < 3; c++) {
+                to_world(model, vertices[EE_PTR(sceVu0FVECTOR *, entry[i + c].target) - COLLISION_VERTS], t->corner[c]);
+                t->corner[c][3] = 1.0f;
+            }
+            t->wall = entry[i].color[0] == 0xFF;
+            t->kind = entry[i].color[2];
+            t->prop = (u8)prop;
+            t->model = index;
+            for (int a = 0; a < 2; a++) {
+                low[a] = fminf(fminf(t->corner[0][a * 2], t->corner[1][a * 2]), t->corner[2][a * 2]) - 120.0f;
+                high[a] = fmaxf(fmaxf(t->corner[0][a * 2], t->corner[1][a * 2]), t->corner[2][a * 2]) + 120.0f;
+            }
+            for (f32 x = floorf(low[0] / CELL) * CELL; x <= high[0]; x += CELL) {
+                for (f32 z = floorf(low[1] / CELL) * CELL; z <= high[1] && cell_entries < MAX_ENTRIES; z += CELL) {
+                    s32 cell = cell_of(x) * CELLS + cell_of(z);
+
+                    cell_triangle[cell_entries] = triangle_count;
+                    cell_next[cell_entries] = cell_first[cell];
+                    cell_first[cell] = cell_entries++;
+                }
+            }
+            triangle_count++;
+        }
+        p.entry = entry + count + 2;
+    }
+}
+
+void dev_floors_gather(void) {
+    if (triangles == NULL) {
+        triangles = calloc(MAX_TRIANGLES, sizeof(Triangle));
+        cell_first = malloc(CELLS * CELLS * sizeof(s32));
+        cell_next = malloc(MAX_ENTRIES * sizeof(s32));
+        cell_triangle = malloc(MAX_ENTRIES * sizeof(s32));
+        if (triangles == NULL || cell_first == NULL || cell_next == NULL || cell_triangle == NULL) {
+            PORT_FATAL("--route: no memory");
+        }
+    }
+    memset(cell_first, 0xFF, CELLS * CELLS * sizeof(s32));
+    triangle_count = cell_entries = 0;
+    for (s32 i = 0; i < stage_control->slot_count; i++) {
+        gather_model(&stage_model_slots[i], i, 0);
+    }
+    for (s32 i = 0; i < stage_control->prop_count; i++) {
+        if (!(stage_prop_model_slots[i].flags & 2) || !(stage_prop_model_slots[i].flags & 1)) {
+            gather_model(&stage_prop_model_slots[i], i, 1);
+        }
+    }
+}
+
+DevFloor dev_gathered_floor(f32 x, f32 feet, f32 z) {
+    DevFloor best = {0};
+
+    for (s32 e = cell_first[cell_of(x) * CELLS + cell_of(z)]; e >= 0; e = cell_next[e]) {
+        Triangle *t = &triangles[cell_triangle[e]];
+        f32 y;
+
+        if (!t->wall && height_at(t->corner, x, z, &y) && y >= feet - STEP_UP && y <= feet - STEP_UP + FARTHEST &&
+            (!best.found || y < best.height)) {
+            best = (DevFloor){1, y, t->kind, t->model, t->prop, 0};
+        }
+    }
+    return best;
+}
+
+int dev_gathered_walls(f32 x, f32 feet, f32 z, f32 radius) {
+    sceVu0FVECTOR base = {x, feet, z, 1.0f};
+    int found = 0;
+
+    for (s32 e = cell_first[cell_of(x) * CELLS + cell_of(z)]; e >= 0 && found < 2; e = cell_next[e]) {
+        Triangle *t = &triangles[cell_triangle[e]];
+
+        if (t->wall && found < 2 - t->prop) {
+            Collision_TestCylinderTriangle(t->corner[0], t->corner[1], t->corner[2], base, radius,
+                                           player_render_work.height);
+            if (COLLISION_RESULT->hit != 0) {
+                found = 2 - t->prop;
+            }
+        }
+    }
+    return found;
+}
+
+int dev_gathered_wall_between(const f32 *eye, const f32 *feet) {
+    f32 far = hypotf(feet[0] - eye[0], feet[2] - eye[2]);
+
+    for (f32 at = 50.0f; at < far; at += 50.0f) {
+        f32 x = eye[0] + (feet[0] - eye[0]) * at / far, z = eye[2] + (feet[2] - eye[2]) * at / far;
+
+        if (dev_gathered_walls(x, feet[1], z, 10.0f)) {
+            return 1;
+        }
+    }
+    return 0;
 }
 
 void dev_survey(void) {
