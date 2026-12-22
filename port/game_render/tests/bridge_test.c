@@ -357,9 +357,11 @@ static void test_strips(void) {
     static const float norms[1][4] = {{0, 0, -1, 0}};
     static const float yellow[4] = {200, 200, 0, 128};
     static const float from_the_eye[4][4] = {{0}, {0}, {-1, 0, 0, 0}}, red_light[4][4] = {{1, 0, 0, 0}};
+    static const float two_norms[2][4] = {{0, 0, -1, 0}, {0, 0, -1, 0}};
+    static const float one_place[4][4] = {{-200, -100, 0, 1}, {-200, -100, 0, 1}, {-200, 100, 0, 1}, {-200, 100, 0, 1}};
     float linked[4][4];
     const float *bones[1] = {&unit[0][0]};
-    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4);
+    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4), flat = strip_of(PRIM_STRIP, 0, 4);
     NativePart part = {&strip, 1, verts, 4, norms, 1, 0, 0, NULL};
     NativeModel m = model_of("strips", verts, 1, bones);
     NativeDrawStats before, after;
@@ -397,9 +399,32 @@ static void test_strips(void) {
     native_strips_lit(&m, &part, 0);
     take();
     PIXEL(170, 112, 0, 0, 0);
+    /* a flat strip's triangle is lit by its last corner's normal, turned by that normal's bone; and corners at one place
+       under two bones are two places */
+    flat.at[0].normal = flat.at[1].normal = flat.at[2].normal = 1;
+    part.strips = &flat;
+    part.norms = two_norms;
+    part.norm_count = 2;
+    begin();
+    native_strips_lit(&m, &part, 0);
+    take();
+    PIXEL(130, 80, 128, 0, 0);
+    PIXEL(210, 150, 0, 0, 0);
+    linked[0][0] = linked[2][2] = 1;
+    linked[3][0] = 100;
+    part.link_verts = 1;
+    part.link_norms = 0;
+    part.verts = one_place;
+    begin();
+    native_strips_lit(&m, &part, 0);
+    take();
+    PIXEL(150, 80, 128, 0, 0);
+    part.strips = &strip;
+    part.norms = norms;
+    part.norm_count = 1;
+    part.verts = verts;
     m.light = no_light;
     m.colours = ambient;
-    part.link_norms = 0;
     memcpy(linked, unit, sizeof linked);
     linked[3][0] = 300;
     part.link_verts = 2;

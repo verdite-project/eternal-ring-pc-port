@@ -247,12 +247,14 @@ static RenderVertex *new_strip(uint32_t prim, uint64_t tex0, uint64_t tex1, uint
     return &made.vertices[s->first];
 }
 
+static bool same_place(const RenderVertex *a, const RenderVertex *b) {
+    return a->bone == b->bone && !memcmp(a->position, b->position, sizeof a->position);
+}
+
 static void add_triangle(const Strip *s, uint32_t base, uint32_t a, uint32_t b, uint32_t c) {
     const RenderVertex *v = &made.vertices[s->first];
 
-    if (!memcmp(v[a].position, v[b].position, sizeof v[a].position) ||
-        !memcmp(v[b].position, v[c].position, sizeof v[a].position) ||
-        !memcmp(v[a].position, v[c].position, sizeof v[a].position)) {
+    if (same_place(&v[a], &v[b]) || same_place(&v[b], &v[c]) || same_place(&v[a], &v[c])) {
         return; /* (strips are joined with triangles of no size) */
     }
     GROW(made.index, made.index_room, made.index_count + 3);
@@ -269,6 +271,7 @@ static void add_triangle(const Strip *s, uint32_t base, uint32_t a, uint32_t b, 
 
         *o = v[i == 0 ? a : i == 1 ? b : c];
         memcpy(o->normal, v[c].normal, sizeof o->normal);
+        o->normal_bone = v[c].normal_bone;
         memcpy(o->colour, v[c].colour, sizeof o->colour);
         made.index[made.index_count++] = made.out_count++;
     }
