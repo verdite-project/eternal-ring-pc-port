@@ -121,6 +121,7 @@ static struct {
     int count; /* 0: not made in this hold */
 } cues[SOUND_CUES];
 static SoundRest cue_rest;
+static int making; /* the volumes are not the player's meanwhile (sound_effect_alone) */
 static struct {
     int which, at, left; /* left: frames until it is silent, when another one has begun; FADE: it goes on */
 } sounding[SOUND_CUES];
@@ -165,11 +166,13 @@ int sound_clock_cue(int which, const void *list, int size) {
             sounding[i].left = 0;
         }
     }
+    making = !ready;
     sound_unlock(&lock);
     if (!ready) {
         make_cue(which, list, size);
     }
     sound_lock(&lock);
+    making = 0;
     for (int i = 0; i < SOUND_CUES; i++) {
         sounding[i].left -= sounding[i].left == FADE;
         free_one = sounding[i].left < sounding[free_one].left ? i : free_one;
@@ -182,9 +185,11 @@ int sound_clock_cue(int which, const void *list, int size) {
 }
 
 static void add_cues(int16_t *out, int frames) {
-    static float gain;
-    float wanted = sound_get_volume(SOUND_MASTER) * sound_get_volume(SOUND_EFFECTS);
+    static float gain, wanted;
 
+    if (!making) {
+        wanted = sound_get_volume(SOUND_MASTER) * sound_get_volume(SOUND_EFFECTS);
+    }
     for (int i = 0; i < frames; i++) {
         gain += (wanted - gain) * 0.01f;
         for (int k = 0; k < SOUND_CUES; k++) {

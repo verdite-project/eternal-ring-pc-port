@@ -8,6 +8,8 @@
 #include "spu2.h"
 #include "sound_clock.h"
 #include "sound_rig.h"
+#include "sound_thread.h"
+#undef near /* (windows.h's) */
 
 static int failures;
 static int checks;
@@ -546,11 +548,12 @@ static void test_load(void) {
 
 /* A sound of the menu's while the game's is held: the effect alone, as it sounds in the game, though music was on; the
    held sound is not changed by it, and the effect sounds on when the hold ends */
+/* a byte count, then the port, a length and what rig_note_on sends */
+static const uint8_t cue_list[] = {27, 0, 0, 0, 0xFF, RIG_PORT_EFFECTS, 24, 0xC0, 0, 0xF9, 1, 0, 63, 0, 0xF9, 2, 0, 0, 64,
+                                   0xF9, 0, 0, 127, 0, 0xFD, 0x10, 0, 60, 125, 0x7F, 0};
+
 static void test_cue(void) {
     static int16_t frames[48000 * 2], with[48000 * 2], without[48000 * 2];
-    /* a byte count, then the port, a length and what rig_note_on sends */
-    static const uint8_t list[] = {27, 0, 0, 0, 0xFF, RIG_PORT_EFFECTS, 24, 0xC0, 0, 0xF9, 1, 0, 63, 0, 0xF9, 2, 0, 0, 64,
-                                   0xF9, 0, 0, 127, 0, 0xFD, 0x10, 0, 60, 125, 0x7F, 0};
     RigLevels l;
     uint64_t before;
     int wrong = 0;
@@ -561,11 +564,11 @@ static void test_cue(void) {
         sound_clock_start(1, NULL);
         sound_clock_pull(frames, 4800);
         sound_clock_hold(1);
-        check(sound_clock_cue(1, list, sizeof(list)) == 0, "not before the sound has faded", 1, 0);
+        check(sound_clock_cue(1, cue_list, sizeof(cue_list)) == 0, "not before the sound has faded", 1, 0);
         sound_clock_pull(frames, 1024);
         before = sound_time();
         if (pass == 1) {
-            check(sound_clock_cue(1, list, sizeof(list)) == 1, "a cue", 0, 1);
+            check(sound_clock_cue(1, cue_list, sizeof(cue_list)) == 1, "a cue", 0, 1);
             check(sound_time() == before, "the sound stands still while a cue is made", 0, 0);
             sound_clock_pull(frames, 9600);
             rig_measure(frames + 4800, 4800, &l);
@@ -584,6 +587,44 @@ static void test_cue(void) {
         wrong += with[i] != without[i];
     }
     check(wrong == 0, "the held sound goes on as if there had been no cue", wrong, 0);
+}
+
+/* The device's thread goes on while the next cue is made, which takes some time: with the sound off, all stays silent */
+static volatile int pulling;
+static double loudest;
+SOUND_THREAD_FUNCTION(pull_on, unused) {
+    static int16_t frames[64 * 2];
+    RigLevels l;
+
+    (void)unused;
+    while (pulling) {
+        sound_clock_pull(frames, 64);
+        rig_measure(frames, 64, &l);
+        loudest = l.peak > loudest ? l.peak : loudest;
+    }
+    SOUND_THREAD_END;
+}
+
+static void test_cue_muted(void) {
+    static int16_t frames[1024 * 2];
+    SoundThread device;
+
+    start(SUSTAIN_FULL, HOLD, RIG_PORT_EFFECTS);
+    sound_set_volume(SOUND_MASTER, 0.0f);
+    sound_clock_start(1, NULL);
+    sound_clock_pull(frames, 1024);
+    sound_clock_hold(1);
+    sound_clock_pull(frames, 1024);
+    loudest = 0;
+    check(sound_clock_cue(1, cue_list, sizeof(cue_list)) == 1, "a cue", 0, 1);
+    pulling = 1;
+    check(sound_thread_start(&device, pull_on, NULL), "a thread", 0, 1);
+    check(sound_clock_cue(2, cue_list, sizeof(cue_list)) == 1, "another", 0, 1);
+    pulling = 0;
+    sound_thread_join(device);
+    check(loudest < 8, "a cue is not heard with the sound off", loudest, 0);
+    sound_clock_hold(0);
+    sound_set_volume(SOUND_MASTER, 1.0f);
 }
 
 /* Calls the game should never make: refused, and nothing breaks */
@@ -609,6 +650,7 @@ int main(void) {
     test_state();
     test_load();
     test_cue();
+    test_cue_muted();
     test_refusals();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
