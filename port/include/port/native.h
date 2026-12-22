@@ -10,15 +10,17 @@
 extern int port_native_on;
 /* 1: the packets are drawn as well (--compare), so the game's functions must go on making them. */
 extern int port_native_packets_too;
+/* A game function that has said its draw is done. */
+#define PORT_NATIVE_ONLY (port_native_on && !port_native_packets_too)
 
 /* Starts it on an SDL window, or headless (NULL); 0 when it cannot (it is said why). */
 int port_native_open(void *sdl_window);
 void port_native_close(void);
 /* Shows the newest frame in the window (nothing when there is none). */
 void port_native_present(void);
-/* The newest frame's picture; 0 when there is none yet. For comparing (strict) it is drawn as the PS2 would, for the
-   field (0 even, 1 odd), at 640x224 whatever the settings; otherwise at the settings' size. rgba has room for
+/* The newest frame's picture; 0 when there is none yet. For comparing (strict) it is drawn as the PS2 would,
+   at 640x224 whatever the settings; otherwise at the settings' size. rgba has room for
    PORT_GS_FRAME_PIXELS. */
-int port_native_picture(int strict, int field, uint32_t *rgba, uint32_t *width, uint32_t *height);
+int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height);
 
 #endif

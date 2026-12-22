@@ -132,7 +132,7 @@ void port_gs_init(void) {
         (reference == NULL || reference == renderer || (renderer == NULL && !port_native_on))) {
         PORT_FATAL("--compare %s: that needs two renderers that draw (--renderer and --compare)", port_options.compare);
     }
-    port_native_packets_too = port_native_on && reference != NULL;
+    port_native_packets_too = port_native_on && (reference != NULL || port_options.record_gs != NULL);
     if (renderer == NULL && !port_native_on) {
         port_log("renderer: none (the GS's packets are dropped)");
         return;
@@ -246,7 +246,7 @@ static int dumping_now(void) {
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
     int dumping = dumping_now();
-    int drawn = dumping && port_native_picture(reference != NULL, field, frame.rgba, &frame.width, &frame.height);
+    int drawn = dumping && port_native_picture(reference != NULL, frame.rgba, &frame.width, &frame.height);
 
     if (reference == NULL) {
         if (drawn) {

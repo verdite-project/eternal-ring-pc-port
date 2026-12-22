@@ -39,7 +39,7 @@ static uint32_t width, height;
 
 static void take(void) {
     native_frame_end();
-    CHECK(port_native_picture(1, 1, picture, &width, &height) && width == 640 && height == 224, "no picture");
+    CHECK(port_native_picture(1, picture, &width, &height) && width == 640 && height == 224, "no picture");
 }
 
 static int near_to(int x, int y, int r, int g, int b) {
@@ -135,7 +135,7 @@ static const float unit[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0
 static const float no_light[4][4], ambient[4][4] = {{0}, {0}, {0}, {1, 1, 1, 0}};
 
 static void begin(void) {
-    native_frame_begin(0x80302010, 0x70FF5);
+    native_frame_begin(0x80302010, 0x70FF5, 0);
     native_test(1, 0x70FF5);
     native_test(2, 0x70FF5);
     native_alpha(1, 0x44);
