@@ -1,5 +1,5 @@
 diff --git a/include/actor.h b/include/actor.h
-index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a89a18e96 100644
+index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5401ac0ee 100644
 --- a/include/actor.h
 +++ b/include/actor.h
 @@ -80,8 +80,8 @@ typedef struct ModelInstance {
@@ -426,7 +426,17 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  #define ACTOR_AUX(ctrl, type) ((type *)(ctrl))
  /* 0x58..0x5F as one word: bits 16..23 are `flags` */
  #define ACTOR_STATUS_BITS(ctrl) ((ctrl)->motion.bits)
-@@ -865,10 +979,14 @@ extern SpellParams *spell_def_table;
+@@ -775,7 +889,8 @@ struct ActorCtrl {
+ #define ACTOR_ACTION_BITS(ctrl) (*(u64 *)&(ctrl)->prev_step_timer)
+ 
+ /* The controllers of the actors on the stage, and the player's. */
+-extern ActorCtrl active_actor_slots[0x40];
++/* PC: 0x100 of them, as the PS2 has room for (0x18000 bytes) and stages with over 64 actors need */
++extern ActorCtrl active_actor_slots[0x100];
+ extern ActorCtrl player_actor_slot;
+ extern ModelInstance player_actor_data;
+ /* The entity model pool, set up by System_Init. */
+@@ -865,10 +980,14 @@ extern SpellParams *spell_def_table;
  
  typedef struct SpellWorkVel {
      u8 pad_00[0x24];
@@ -442,7 +452,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  } SpellWorkVel;
  
  typedef struct SpellWorkFall {
-@@ -899,7 +1017,7 @@ typedef struct SpellWorkDrift {
+@@ -899,7 +1018,7 @@ typedef struct SpellWorkDrift {
  
  typedef struct SpellWorkTimed {
      u8 pad_00[0x24];
@@ -451,7 +461,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
      u8 pad_28[0x8];
      f32 move_speed;
      s32 phase_timer;
-@@ -909,6 +1027,10 @@ typedef struct SpellWorkTimed {
+@@ -909,6 +1028,10 @@ typedef struct SpellWorkTimed {
      u8 pad_44[0x4];
      s32 extra_a;
      s32 extra_b;
@@ -462,7 +472,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  } SpellWorkTimed;
  
  typedef struct SpellWorkEmit {
-@@ -923,13 +1045,18 @@ typedef struct SpellWorkEmit {
+@@ -923,13 +1046,18 @@ typedef struct SpellWorkEmit {
  
  typedef struct SpellWorkMove {
      u8 pad_00[0x24];
@@ -483,7 +493,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  } SpellWorkMove;
  
  /* Kinds that wander toward a point: the frames they may seek (0: no limit), their speed, the
-@@ -990,10 +1117,14 @@ typedef struct SpellWorkFanBolt {
+@@ -990,10 +1118,14 @@ typedef struct SpellWorkFanBolt {
  /* The sky strike spell: the target it struck last and the height it started from. */
  typedef struct SpellWorkSky {
      u8 pad_00[0x24];
@@ -499,7 +509,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  } SpellWorkSky;
  
  /* The vortex spell: the two sizes of the ring it draws (func_001A4A68), grown and shrunk by its
-@@ -1051,18 +1182,30 @@ typedef struct SpellEffectState {
+@@ -1051,18 +1183,30 @@ typedef struct SpellEffectState {
      u8 pad_00[0x10];
      s32 remove_flag;
      u8 pad_14[0x4];
@@ -530,7 +540,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
      void *target_any;
  } SpellTargetAny;
  
-@@ -1074,24 +1217,33 @@ typedef struct Spell {
+@@ -1074,24 +1218,33 @@ typedef struct Spell {
      u16 active;
      u16 spell_id;
      u32 timer;
@@ -568,7 +578,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  } __attribute__((aligned(8))) Spell;
  
  /* A spell kind's init, update or state function; its tables are called as
-@@ -1111,7 +1263,7 @@ typedef struct SpellHitInfo {
+@@ -1111,7 +1264,7 @@ typedef struct SpellHitInfo {
      u16 spell_id;
  } SpellHitInfo;
  
@@ -577,7 +587,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a
  
  typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
  
-@@ -1123,7 +1275,7 @@ typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
+@@ -1123,7 +1276,7 @@ typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
  #define SPELL_FLAGS_LO(spell) (((u16 *)&(spell)->flags)[0])
  #define SPELL_FLAGS_HI(spell) (((u16 *)&(spell)->flags)[1])
  /* kinds that keep their damage where others keep a pointer to their parameters */
