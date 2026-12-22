@@ -51,6 +51,10 @@ static int soft_vsync(const uint64_t *privileged, int field, PortGsFrame *frame)
                : 0;
 }
 
+static void soft_skip_drawing(int skip) {
+    gs_soft_skip_drawing(gs, skip);
+}
+
 static size_t soft_read_back(void *data, size_t bytes) {
     return gs_soft_download(gs, data, bytes);
 }
@@ -78,6 +82,7 @@ static void soft_state(PortStateIo *io) {
 
 const PortGsRenderer port_gs_soft = {
     .name = "soft",
+    .skip_drawing = soft_skip_drawing,
     .open = soft_open,
     .close = soft_close,
     .gif = soft_gif,

@@ -54,10 +54,10 @@ index a78997c797d50c96fccca72f5a4ff0fd536d144e..084de82c88939adfd6402b3e6b19c302
      if (step_result == 2) {
          ring_cast_e_detonate_target(spell);
 diff --git a/src/game/player/player_frame.c b/src/game/player/player_frame.c
-index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..c83ab34437472efe434c221e313b3ebe3f9fc004 100644
+index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..8b80297c27430c6d349c69b820a94d5b83971da5 100644
 --- a/src/game/player/player_frame.c
 +++ b/src/game/player/player_frame.c
-@@ -1,4 +1,12 @@
+@@ -1,12 +1,282 @@
  #include "common.h"
 +#include "actor.h"
 +#include "sdk/stdlib.h"
@@ -70,11 +70,11 @@ index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..c83ab34437472efe434c221e313b3ebe
  #include "game_work.h"
  #include "game/core.h"
  #include "game/gfx.h"
-@@ -6,7 +14,267 @@
+ #include "game/math.h"
  #include "game/player.h"
  #include "include_asm.h"
- 
--INCLUDE_ASM(func_001BA038);
++#include "port/dev_game.h"
++
 +/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_001BA038.md) */
 +void func_001BA038(void) {
 +    f32 delta[4];
@@ -296,6 +296,7 @@ index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..c83ab34437472efe434c221e313b3ebe
 +        game_work_state.cur_hp -= game_work_state.pending_damage;
 +    }
 +
++    port_dev_player_health(); /* PC: --invincible */
 +    if (game_work_state.cur_hp <= 0) {
 +        if ((game_work_state.accessory_flags & ACCESSORY_SACRIFICE) && player_render_work.floor_kind == 0) {
 +            sound_ops_a_play_se_simple(0x21, 0x3C007F);
@@ -335,7 +336,8 @@ index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..c83ab34437472efe434c221e313b3ebe
 +        }
 +    }
 +}
-+
+ 
+-INCLUDE_ASM(func_001BA038);
  
  void Player_DrawDamageFlash(void) {
      GameWork *work = &game_work_state;

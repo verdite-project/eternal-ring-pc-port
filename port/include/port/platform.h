@@ -26,6 +26,7 @@ typedef struct {
     long long dump_every;    /* --dump-every N: every Nth vblank's picture (1) */
     long long dump_from;     /* --dump-from V: none before vblank V (0) */
     const char *dump_at;     /* --dump-at V,V,...: only these vblanks' pictures dumped (with --dump-frames) */
+    int draw_for_dumps;      /* --draw-for-dumps: only what a dumped picture needs is drawn */
     const char *saves;       /* --saves DIR: where the memory card's folder is (the data folder's saves) */
     const char *settings;    /* --settings FILE: this run's settings.json, in place of the data folder's */
     const char *record_gs;   /* --record-gs FILE: what the GS is given, recorded (port/include/port/gs_stream.h) */

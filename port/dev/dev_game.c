@@ -1,0 +1,348 @@
+/* What the developers' options do to the game (port/include/port/dev_game.h), by the game's own functions and state. */
+#include <stdio.h>
+#include <string.h>
+
+#include "common.h"
+#include "actor.h"
+#include "game_work.h"
+#include "game/collision.h"
+#include "game/core.h"
+#include "game/entity.h"
+#include "game/gfx.h"
+#include "game/input.h"
+#include "game/item.h"
+#include "game/math.h"
+#include "game/player.h"
+#include "game/ring.h"
+#include "game/script.h"
+#include "game/ui.h"
+#include "port/dev_game.h"
+#include "port/dev_options.h"
+#include "port/game_data.h"
+#include "port/platform.h"
+#include "stage_list.h"
+
+/* An action that the game cannot do now (an event runs, a menu is open) waits this many vblanks, then is done anyhow. */
+#define WAIT_VBLANKS 900
+
+int port_input_script_add(const char *spec); /* port/include/port/input.h, whose PAD_* are the game's names as well */
+
+static long long play_began = -1;
+
+int port_dev_skip_title(void) {
+    static int skipped;
+
+    if (dev_options.start.stage < 0 || skipped) {
+        return 0;
+    }
+    skipped = 1;
+    return 1;
+}
+
+/* the place in the stage: the one given, or one of its entrances */
+static void set_anchor(const DevStage *where) {
+    const DevStageInfo *list = dev_stage_list();
+    const DevStageInfo *stage;
+    const f32 *place = where->place, *turn = where->turn;
+    s32 mode = 1;
+
+    if (list == NULL || where->stage >= DEV_STAGES || !list[where->stage].there) {
+        PORT_FATAL("the disc has no stage %d (--list-stages)", where->stage);
+    }
+    stage = &list[where->stage];
+    if (!where->has_place) {
+        if (where->entrance < stage->entrance_count) {
+            place = stage->entrances[where->entrance].place;
+            turn = stage->entrances[where->entrance].turn;
+            mode = stage->entrances[where->entrance].mode;
+        } else if (where->entrance > 0) {
+            PORT_FATAL("stage %d has %d entrances", where->stage, stage->entrance_count);
+        } else {
+            port_log("stage %d: no script leads there; its middle", where->stage);
+        }
+    }
+    save_camera_anchor.active_flag = where->stage;
+    save_camera_anchor.mode_flag = (u8)mode;
+    Vector_Copy(save_camera_anchor.vec0, identity_matrix[3]);
+    Vector_Copy(save_camera_anchor.vec1, identity_matrix[3]);
+    memcpy(save_camera_anchor.vec0, place, 3 * sizeof(f32));
+    memcpy(save_camera_anchor.vec1, turn, 2 * sizeof(f32));
+}
+
+static void give(s32 id, s32 count) {
+    Inventory_AddItem(id, count);
+}
+
+/* one of each thing that has a name, but plenty of what is used up */
+static void give_all(void) {
+    s32 i;
+
+    for (i = 1; i < 128; i++) {
+        if (item_info_table[i].name[0] != 0) {
+            give(i, 20);
+        }
+    }
+    for (i = 1; i < 16; i++) {
+        if (ring_info_table[i].name[0] != 0) {
+            give(200 + i, 1);
+        }
+    }
+    for (i = 1; i < 128; i++) {
+        if (spell_entry_table[i].name[0] != 0) {
+            give(300 + i, 1);
+        }
+    }
+    for (i = 1; i < 64; i++) {
+        if (magic_info_table[i].name[0] != 0) {
+            give(500 + i, 20);
+        }
+    }
+}
+
+void port_dev_new_game(void) {
+    static int given;
+
+    if (!dev_options.active) {
+        return;
+    }
+    if (dev_options.start.stage >= 0) {
+        set_anchor(&dev_options.start);
+    }
+    if (dev_options.give_all && !given) {
+        give_all();
+        given = 1;
+    }
+}
+
+static void place_player(const f32 *place, f32 pitch, f32 yaw) {
+    memcpy(game_camera.pos, place, 3 * sizeof(f32));
+    game_camera.rot[0] = pitch;
+    game_camera.rot[1] = yaw;
+    player_render_work.eye_height_offset = place[1] + player_render_work.height;
+    player_render_work.floor_height = player_render_work.eye_height_offset;
+    player_render_work.falling = 0;
+    player_render_work.climbing = 0;
+    func_00121720(); /* the floor there, and with it the area whose models are drawn, as when a stage begins */
+}
+
+static ModelInstance *model_of(DevKind kind, s32 index) {
+    const u16 counts[] = {stage_control->prop_count, stage_control->active_slots, stage_control->item_count,
+                          stage_control->slot_count};
+    ModelInstance *const slots[] = {stage_prop_model_slots, stage_actor_model_slots, stage_item_model_slots,
+                                    stage_model_slots};
+
+    return index >= 0 && index < counts[kind] ? &slots[kind][index] : NULL;
+}
+
+/* before the model, on the side the camera is on, at its height, looking at it */
+static void stand_near(ModelInstance *model) {
+    f32 away[4], place[4];
+    f32 distance = 220.0f + model->radius;
+
+    Vector_Subtract(away, game_camera.pos, model->pos);
+    away[1] = 0.0f;
+    if (away[0] * away[0] + away[2] * away[2] < 1.0f) {
+        away[2] = 1.0f;
+    }
+    away[3] = 0.0f;
+    sceVu0Normalize(away, away);
+    Vector_Scale(away, away, distance);
+    Vector_Add(place, model->pos, away);
+    place[1] = model->pos[1] - player_render_work.height;
+    place_player(place, 0.0f, Vec_AngleXZ(place, model->pos));
+}
+
+/* puts the ring in the first slot, as the ring screen does, and presses the button that casts */
+static void cast_ring(s32 ring_id) {
+    RingDef *ring;
+
+    if (ring_id <= 0 || ring_id >= 128 || spell_entry_table[ring_id].spell_idx == 0xFF) {
+        port_log("dev: ring %d casts nothing", ring_id);
+        return;
+    }
+    ring = &spell_entry_table[ring_id];
+    if (game_work_state.equipped_rings[0] != ring_id) {
+        game_work_state.equipped_rings[0] = (u8)ring_id;
+        if (ring->load_flag > 0) {
+            CdArchive_WaitAll();
+            CdArchive_ReadEntry(ring->spell_idx + 0x5DC, stage_asset_buf_a, 1, 1);
+            Texture_CaptureTableToSlot(stage_asset_buf_a, 0);
+        }
+    }
+    game_work_state.ring_slot = 0;
+    game_work_state.ring_charge = 100;
+    game_work_state.ring_charge_count = game_work_state.ring_charge_frames = 10;
+    game_work_state.cur_mp = game_work_state.max_mp = 999;
+    pad_buttons_held |= PAD_SQUARE;
+    pad_buttons_pressed |= PAD_SQUARE;
+}
+
+static void touch(DevKind kind, s32 index) {
+    ModelInstance *model = model_of(kind, index);
+
+    if (model == NULL) {
+        return;
+    }
+    player_render_work.interaction_target = model;
+    if (model->info->interaction_script_id != 0) {
+        Script_StartVm(model->info->interaction_script_id, model);
+    } else if (kind == DEV_ITEM && !(model->flags & 1)) {
+        player_render_work.pickup_index = (u8)index;
+        player_render_work.pickup_source = 0;
+        player_render_work.pickup_frame = 0;
+        game_work_state.clock_pause_b = 1;
+        game_work_state.cam_anchor_flag_b = 2;
+    }
+}
+
+static void kill_actor(s32 index) {
+    ActorCtrl *ctrl = &active_actor_slots[index];
+
+    if (ctrl->active && ctrl->entity_id != 0) {
+        ctrl->hit_damage = 30000;
+        ctrl->player_damage = 1;
+    }
+}
+
+static void report(void) {
+    s32 alive = 0;
+
+    for (s32 i = 0; i < stage_control->active_slots; i++) {
+        alive += active_actor_slots[i].active && !(active_actor_slots[i].motion.fields.flags & 0x80);
+    }
+    port_log("dev: stage %d at %.0f,%.0f,%.0f,%.3f,%.3f area %d hp %d mp %d level %d; %d of %d actors alive; paused %d, "
+             "scene %d, menu %d; falling %d; script faults %d%d%d%d%d%d%d; %u bad places",
+             current_stage_id, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], game_camera.rot[1],
+             game_camera.rot[0], game_work_state.cur_area, game_work_state.cur_hp, game_work_state.cur_mp,
+             game_work_state.level, alive, stage_control->active_slots, game_work_state.clock_pause_b,
+             game_work_state.cam_anchor_flag_b, game_work_state.menu_request, player_render_work.falling, D_001FF990[0], script_command_overflow[0],
+             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places());
+}
+
+static void do_action(const DevAction *action) {
+    ModelInstance *model;
+
+    switch (action->verb) {
+    case DEV_STAGE:
+        set_anchor(&action->stage);
+        game_work_state.cam_anchor_flag_a = 1;
+        game_work_state.cam_anchor_flag_b = 1;
+        break;
+    case DEV_CAST:
+        cast_ring(action->number);
+        break;
+    case DEV_USE:
+        give(action->number, 1);
+        item_use_request.item_id = (s16)action->number;
+        item_use_request.pending = 1;
+        break;
+    case DEV_GIVE:
+        give(action->number, action->count);
+        break;
+    case DEV_WEAPON:
+        CdArchive_WaitAll();
+        item_w29_c_load_stage_data(equipped_model_buf, action->number);
+        item_w29_c_init_stage_model(&equipped_weapon_model, equipped_model_buf, action->number);
+        break;
+    case DEV_SCRIPT:
+        Script_StartVm(action->number, NULL);
+        break;
+    case DEV_TOUCH:
+        touch(action->kind, action->number);
+        break;
+    case DEV_GOTO:
+        place_player(action->stage.place, action->stage.turn[0], action->stage.turn[1]);
+        break;
+    case DEV_NEAR:
+        model = model_of(action->kind, action->number);
+        if (model != NULL) {
+            stand_near(model);
+        }
+        if (model != NULL && action->kind == DEV_ACTOR) {
+            ActorCtrl *ctrl = &active_actor_slots[action->number];
+
+            port_log("dev: actor %d is enemy %d (updated by %p) at %.0f,%.0f,%.0f", action->number, ctrl->entity_id,
+                     (void *)ctrl->on_update, model->pos[0], model->pos[1], model->pos[2]);
+        }
+        break;
+    case DEV_KILL:
+        for (s32 i = 0; i < stage_control->active_slots; i++) {
+            if (action->number < 0 || action->number == i) {
+                kill_actor(i);
+            }
+        }
+        break;
+    case DEV_HURT:
+        game_work_state.pending_damage += action->number;
+        break;
+    case DEV_REPORT:
+        report();
+        break;
+    case DEV_PRESS:
+    case DEV_VERBS:
+        break;
+    }
+}
+
+/* the pad's part of --do, in --press's words with the vblank before them */
+static void schedule_presses(int after_start) {
+    for (int i = 0; i < dev_options.action_count; i++) {
+        DevAction *action = &dev_options.actions[i];
+        char spec[96];
+
+        if (action->verb == DEV_PRESS && action->after_start == after_start) {
+            snprintf(spec, sizeof(spec), "%lld:%s", action->when + (after_start ? play_began : 0), action->text);
+            if (!port_input_script_add(spec)) {
+                PORT_FATAL("--do: not a press (or too many): %s", action->text);
+            }
+            action->done = 1;
+        }
+    }
+}
+
+void port_dev_frame(void) {
+    static s32 last_stage = -1;
+    long long now = (long long)port_vblank_count();
+
+    if (dev_options.float_check) {
+        port_dev_float_check();
+    }
+    if (!dev_options.active) {
+        return;
+    }
+    if (last_stage != current_stage_id) {
+        last_stage = current_stage_id;
+        port_log("dev: stage %d: play begins at vblank %lld", current_stage_id, now);
+    }
+    if (play_began < 0) {
+        play_began = now;
+        schedule_presses(0);
+        schedule_presses(1);
+    }
+    for (int i = 0; i < dev_options.action_count; i++) {
+        DevAction *action = &dev_options.actions[i];
+        long long due = action->when + (action->after_start ? play_began : 0);
+
+        if (action->done || now < due) {
+            continue;
+        }
+        if (action->verb != DEV_REPORT && action->verb != DEV_STAGE && now - due < WAIT_VBLANKS &&
+            (game_work_state.clock_pause_b != 0 || game_work_state.menu_request != 0 ||
+             game_work_state.ring_menu_open_timer != 0 || item_use_request.pending != 0)) {
+            continue;
+        }
+        action->done = 1;
+        if (action->verb != DEV_REPORT) {
+            port_log("dev: vblank %lld: --do %d (verb %d, %d)", now, i, action->verb, action->number);
+        }
+        do_action(action);
+        break; /* (one a frame) */
+    }
+}
+
+void port_dev_player_health(void) {
+    if (dev_options.invincible) {
+        game_work_state.cur_hp = game_work_state.max_hp;
+        game_work_state.cur_mp = game_work_state.max_mp;
+    }
+}
