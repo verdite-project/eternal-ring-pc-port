@@ -26,7 +26,9 @@ def main():
     parser.add_argument("--disc", required=True)
     parser.add_argument("--out", required=True, help="a folder for the runs; those of an earlier test are replaced")
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--gpu", help="the graphics card that draws, by a part of its name")
     args = parser.parse_args()
+    gpu = ["--gpu", args.gpu] if args.gpu else []
     failures = []
 
     def check(what, ok, detail=""):
@@ -39,20 +41,20 @@ def main():
     def slot(name, number):
         return os.path.join(args.out, name, "data", "states", f"slot{number}.erstate")
 
-    def run(name, frames, *options, state=None, pictures=None, renderer="none", ends=0):
+    def run(name, frames, *options, state=None, pictures=None, renderer="none", ends=0, **more):
         folder = os.path.join(args.out, name)
         for part in ("data", "pictures"):  # only what this test makes
             shutil.rmtree(os.path.join(folder, part), ignore_errors=True)
         os.makedirs(os.path.dirname(slot(name, 0)))
         if state:
             shutil.copy(state, slot(name, 0))
-        command = [os.path.abspath(args.exe), "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames",
+        command = [os.path.abspath(args.exe), *gpu, "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames",
                    str(frames), "--skip-movies", "--clock", "2001-01-01T00:00:00", "--renderer", renderer, *options]
         if pictures:
             command += ["--dump-frames", os.path.join(folder, "pictures"), "--dump-at", pictures]
             os.makedirs(os.path.join(folder, "pictures"))
         done = subprocess.run(command, capture_output=True, timeout=170,
-                              env=dict(os.environ, ER_DATA_DIR=os.path.join(folder, "data")))
+                              env=dict(os.environ, ER_DATA_DIR=os.path.join(folder, "data"), **more))
         log = (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
         with open(os.path.join(folder, "log.txt"), "w", encoding="utf-8") as f:
             f.write(log)
@@ -111,6 +113,11 @@ def main():
         log = pool.submit(run, "refused_damaged", 120, *keys, state=damaged)
         none = pool.submit(run, "refused_none", 120, *keys)
         other = pool.submit(run, "refused_renderer", 120, *keys, state=slot("play", 0), renderer="soft")
+        short = pool.submit(run, "refused_memory", 120, "--start-stage", "0", "--keys", "100:state_save", ER_STATE_ROOM="100")
+        text = short.result()
+        check("not saved without the memory for it, and the game goes on",
+              "notice: Can't save the state: there is not enough memory" in text
+              and not os.path.exists(slot("refused_memory", 0)), text[-400:])
         for job, why in ((log, "the file is damaged"), (none, "there is none"),
                          (other, "it was made with another renderer")):
             text = job.result()

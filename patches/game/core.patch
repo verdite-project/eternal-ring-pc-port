@@ -540,7 +540,7 @@ index 46f48084212558b16e5be8115a6fa18fde3851ea..b988b269fa234e3d7400ae87f0924820
          sceGsSyncPath(0, 0);
          CdArchive_UpdateRead();
 diff --git a/src/game/core/stage_main.c b/src/game/core/stage_main.c
-index a0cea69111e56cd703783db2a9a46463e804bd18..48b29c9f2b2e6ec4f296218922f19c7e6ea806a5 100644
+index a0cea69111e56cd703783db2a9a46463e804bd18..fd30004f4ead5e9debd49af52ee748acd307237e 100644
 --- a/src/game/core/stage_main.c
 +++ b/src/game/core/stage_main.c
 @@ -4,6 +4,7 @@
@@ -551,6 +551,15 @@ index a0cea69111e56cd703783db2a9a46463e804bd18..48b29c9f2b2e6ec4f296218922f19c7e
  #include "game/item.h"
  #include "game/map.h"
  #include "game/math.h"
+@@ -359,7 +360,7 @@ u8 *Stage_LoadFile(s32 stage_id, StageFile *file) {
+     }
+ 
+     for (i = 0; i < 8; i++) {
+-        control->sound_data[i] += (uptr)file;
++        control->sound_data[i] += EE_WORD(file); /* PC: the file's place in game RAM, not the pointer's low half */
+     }
+ 
+     return arena;
 @@ -481,6 +482,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
      D_0035B83C = dist * dist;
      Vector_Copy(&D_001FF330, stage_control->settings.fog_vec);

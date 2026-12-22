@@ -17,5 +17,8 @@ void port_quick_menu_frame(void);
 /* The other way round, from the patched script_vm.c: 1 from the moment a script has woken its boss until what it does after
    the boss's death is over */
 int port_script_fight(void);
+/* 1 when this script only closes a door behind the player, or opens it first */
+struct ScriptVm;
+int port_script_is_door(const struct ScriptVm *vm);
 
 #endif

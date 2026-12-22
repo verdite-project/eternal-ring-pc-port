@@ -24,6 +24,12 @@ ivec2 wrap(ivec2 at, ivec2 size) {
     return (flags & FLAG_CLAMP) != 0u ? clamp(at, ivec2(0), size - 1) : ((at % size) + size) % size;
 }
 
+// The same for four places along one side (a whole number's remainder takes a GPU dozens of steps, and AMD's most).
+ivec4 wrap(ivec4 at, int size) {
+    return (flags & FLAG_CLAMP) != 0u ? clamp(at, ivec4(0), ivec4(size - 1))
+                                      : at - size * ivec4(floor((vec4(at) + 0.5) / float(size)));
+}
+
 vec4 texel(ivec2 at, ivec2 size, int layer) {
     return round(texelFetch(textures[texture_index], ivec3(wrap(at, size), layer), 0) * 255.0);
 }
@@ -54,12 +60,14 @@ vec4 smooth_texture(vec2 uv, vec4 part, bool by_alpha, out float solid) {
     ivec2 first = ivec2(floor(at)) - 1;
     vec2 w[4] = vec2[4](f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f),
                         f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
+    ivec4 xs = wrap(clamp(first.x + ivec4(0, 1, 2, 3), ivec4(least.x), ivec4(most.x)), size.x),
+          ys = wrap(clamp(first.y + ivec4(0, 1, 2, 3), ivec4(least.y), ivec4(most.y)), size.y);
     vec4 sum = vec4(0.0);
     float seen = 0.0;
     solid = 0.0;
     for (int y = 0; y < 4; y++) {
         for (int x = 0; x < 4; x++) {
-            vec4 t = texelFetch(textures[texture_index], ivec3(wrap(clamp(first + ivec2(x, y), least, most), size), 0), 0);
+            vec4 t = texelFetch(textures[texture_index], ivec3(xs[x], ys[y], 0), 0);
             float weight = w[x].x * w[y].y;
             if (t.a < 0.998 || (flags & FLAG_HOLES_SHOW) != 0u) { // (else a hole)
                 float counts = by_alpha ? weight * (t.a + 1.0 / 1024.0) : weight;

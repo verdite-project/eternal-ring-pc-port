@@ -76,7 +76,11 @@ for the blend (not on every GPU, and the sum still ends at 1), a capture for the
   cases. Unused textures are dropped after some seconds.
 - This is a decoder, not a GS: no pixel is ever drawn into it.
 - All textures are RGBA8 in one bindless array, holes marked by alpha 255 as on the disc.
-- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours.
+- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours. The
+  disc's own rule for the smaller copies goes by distance alone and was made for 640x224. Measured on the boat scene's
+  cliffs against a picture of 6400x4480 made small (root mean square, levels of 255, where the disc's rule takes a
+  smaller copy; four moments): ours 2.0 to 2.5 at 2x, no smaller copies 3.5 to 4.0 (it speckles), the disc's rule 5.4 to
+  8.6 (it blurs); at 4x 0.4 to 0.5, 0.7 to 0.9 and 3.8 to 6.7. (The disc's rule with our copies, not its own.)
 
 ## Depth
 
@@ -233,8 +237,13 @@ past the end and back.
 
 **A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). Where
 it does not come back, the game runs on unseen until a last quick save is written, says so and ends (an open player
-menu closes, for it would hold the game). `tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a
-PC without Vulkan gets the software renderer in a window.
+menu closes, for it would hold the game). The start and each start again draw one picture as play does and look at it
+(`render_draws`): where that fails with anti-aliasing it is tried without, and then the software renderer draws. A
+device lost three times, each within ten seconds of its start, ends the game the same way. Both are kept in
+`graphics.native_failed_on` with the card and the driver's version, so that the next start does not try the same again.
+A pipeline that cannot be made counts as a lost device: drawing without it faults the GPU itself.
+`tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a PC without Vulkan gets the software
+renderer in a window.
 
 For developers: `--pictures RATE` without a window, `ER_PICTURES_LOG=FILE` (a line for each picture), `--dump-between N`
 (the pictures at 1/N, 2/N... beside each dumped one), `--dump-state FILE`, `ER_LOSE_PICTURE=N` (as if the graphics device
@@ -245,6 +254,34 @@ went at picture N).
 The game counts frames, not time. A PS2 frame that took longer than a vsync slowed the whole game down. **The port does
 not copy that slowdown** (the owner's decision, 2026-12-21): game speed depends neither on the picture rate nor on load,
 and a stage that proves to be tuned around the slowdown is fixed to work at full speed.
+
+Checked with AMD's smallest GPU (two compute units, in a desktop processor) at 5120x2880 with 8x, which is 11 pictures a
+second: the game goes on at its 60 steps.
+
+What that GPU needs for a 16:9 picture in the heaviest stage, 80 (95 of 100 pictures are quicker), of the 16.7 ms there are:
+
+| | no anti-aliasing | 2x | 4x |
+| --- | --- | --- | --- |
+| 640x448 | | | 3.2 ms |
+| 1280x720 | 4.8 ms | 5.7 ms | 6.2 ms |
+| 1920x1080 | 8.5 ms | 10.1 ms | 10.7 ms |
+| 2560x1440 | | | 16.2 ms |
+| 3840x2160 | | | 41 ms |
+
+One spell of the 127 (ring 28: dozens of rings of light over the whole screen) takes up to 35 ms for half a second at
+1920x1080 with 4x.
+
+So the defaults hold there but on a large screen, and there **the picture is drawn smaller by itself** (`ease.c` in
+port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms, 1440 lines, then
+1080, then 2x, then 720 lines, then no anti-aliasing. Never up again in one run, never what the player has chosen in the
+menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
+
+Memory: 192 MB at the defaults in a 1920x1080 window, 552 MB at 3840x2160 with 4x (320 MB without), the window's own
+images not counted.
+
+`er_render_test speed --gpu NAME` times a synthetic frame. `ER_PICTURES_LOG=FILE` writes each picture's times, the GPU's
+own among them (`gpu_ms`); with `ER_PICTURE_SIZE=1920x1080` and `--headless --pictures 60` it is as if in such a window, and
+`ER_EASE=1` lets the rule above work there.
 
 A higher game tick rate is wanted later, so nothing in the renderer assumes 1/60 s: each frame carries the length of its
 step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limits for cuts are speeds.
@@ -262,7 +299,8 @@ step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limit
 
 - 1.3 core: dynamic rendering, synchronization2, descriptor indexing, buffer device address, timeline semaphore,
   `shaderDemoteToHelperInvocation`. No vendor extensions, no
-  interlock, no subgroup or ray features. Formats: RGBA8, D32F, both guaranteed. Works on NVIDIA, AMD, Intel and lavapipe (CI).
+  interlock, no subgroup or ray features. Formats: RGBA8, D32F, both guaranteed. Run on NVIDIA, on AMD
+  (a processor's own) and on lavapipe (CI); not yet on Intel.
 - volk loads Vulkan. A small block allocator of our own; the renderer has few, long-lived allocations.
 - Two frames in flight, per-frame arenas for instances, quads and draw records.
 - C interface, C++17 inside, one CMake target; shaders built by glslangValidator.

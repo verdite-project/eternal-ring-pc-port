@@ -10,10 +10,10 @@ index a75ac93c01574a447b8fe60a22079b496b74f8c0..9d0f26680b581fcb14ae50350c888352
 +    return NULL; /* PC: retail set no value for a kind that does not exist */
  }
 diff --git a/src/game/script/script_vm.c b/src/game/script/script_vm.c
-index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538bb8e65312 100644
+index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..b6967ed3c3871b47da4ca626f06a832280c2687c 100644
 --- a/src/game/script/script_vm.c
 +++ b/src/game/script/script_vm.c
-@@ -1,10 +1,69 @@
+@@ -1,10 +1,118 @@
  /* The script VM: starting and stepping the VMs, the bytecode loop, operand and variable access
     and the first command handlers. */
  #include "common.h"
@@ -80,10 +80,59 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538b
 +    }
 +    return port_boss_lives();
 +}
++
++/* 1 when a script does nothing more than open a door, wait until the player is away from it and close it again. All 160 of
++   them (in stages 2, 11, 13, 15, 18 and 82) end with setting the flag that says that the door moves, and their stage's
++   start does the same; the door itself starts shut. So nothing is lost when a load ends such a script. */
++int port_script_is_door(const ScriptVm *vm) {
++    enum { WAIT = 1, SOUND = 6, SOUND_STOP = 8, SOUND_AT = 9, SOUND_LOOP_AT = 10, PLAYER_DISTANCE = 128, SPIN_Y = 202,
++           LABEL = 0x190, END = 0x191, IF = 0x192, TOGETHER = 0x194, YIELD = 0x195, SET = 0x196, JUMP = 0x197 };
++    enum { VALUE_TABLE = 1, VALUE_LOCAL = 2, TABLE_PROP = 2, TABLE_FLAGS = 5 };
++    u32 *code = D_0035C550;
++    s32 watches = 0;
++
++    while (*code != 0 && *code != ((u32)LABEL << 16 | vm->script_id)) {
++        code = script_vm_skip_op(code);
++    }
++    if (*code == 0) {
++        return 0;
++    }
++    for (code++; *code != 0 && *code >> 16 != LABEL; code = script_vm_skip_op(code)) {
++        u32 op = *code >> 16, kind = code[1] & 0xFF, table = code[1] >> 8 & 0xFF;
++
++        watches |= op == PLAYER_DISTANCE;
++        if (code < vm->code) {
++            continue; /* done: a message that the door is locked, the key in the lock */
++        }
++        switch (op) {
++        case WAIT:
++        case SOUND_STOP:
++        case SOUND_AT:
++        case SOUND_LOOP_AT:
++        case SOUND:
++        case PLAYER_DISTANCE:
++        case SPIN_Y:
++        case END:
++        case IF:
++        case TOGETHER:
++        case YIELD:
++        case JUMP:
++            break;
++        case SET:
++            if (kind == VALUE_LOCAL || (kind == VALUE_TABLE && (table == TABLE_PROP || table == TABLE_FLAGS))) {
++                break;
++            }
++            return 0;
++        default:
++            return 0;
++        }
++    }
++    return watches;
++}
  
  static void Script_FillWords(void *dst, s32 count, s32 value) {
      s32 *word = dst;
-@@ -20,6 +79,8 @@ void Script_InitVms(u32 *code) {
+@@ -20,6 +128,8 @@ void Script_InitVms(u32 *code) {
  
      D_0035C550 = code;
      D_0035C54C = 0;
@@ -92,7 +141,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538b
      for (i = 0; i < 24; i++) {
          script_vm_contexts[i].code = D_0035C550;
          Script_FillWords(script_vm_contexts[i].cmds, sizeof(ScriptCmd) / sizeof(s32), 0);
-@@ -53,6 +114,7 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
+@@ -53,6 +163,7 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
  
      vm->target = target;
      vm->script_id = script_id;
@@ -100,7 +149,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538b
      vm->code = D_0035C550;
      while (1) {
          word = *vm->code;
-@@ -60,6 +122,13 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
+@@ -60,6 +171,13 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
          if ((word >> 16) == 0x190 && arg == script_id) {
              break;
          }
@@ -114,7 +163,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538b
  
          vm->code = script_vm_skip_op(vm->code);
      }
-@@ -561,7 +630,15 @@ void Script_ReadOperand(ScriptVm *vm, u32 *operand, ScriptArg *out) {
+@@ -561,7 +679,15 @@ void Script_ReadOperand(ScriptVm *vm, u32 *operand, ScriptArg *out) {
  void save_w41_a_read_table_var(ScriptArg *out, u32 packed, s32 offset) {
      u32 type = (packed >> 8) & 0xFFFF;
      u8 *table = script_var_tables[packed & 0xFF];
@@ -131,7 +180,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538b
  
      switch (type) {
      case 0:
-@@ -651,12 +728,18 @@ void save_w41_a_read_local_var(ScriptArg *out, ScriptVm *script, u32 packed, s32
+@@ -651,12 +777,18 @@ void save_w41_a_read_local_var(ScriptArg *out, ScriptVm *script, u32 packed, s32
  void save_w41_a_write_table_var(ScriptArg *src, u32 packed, s32 offset) {
      u32 type = (packed >> 8) & 0xFFFF;
      u8 *table = script_var_tables[packed & 0xFF];
@@ -151,7 +200,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..57b351ead92d8ba200c81b640e97538b
          break;
      case 2:
      case 3:
-@@ -857,6 +940,8 @@ void script_op_run_async_task(ScriptCmd *cmd) {
+@@ -857,6 +989,8 @@ void script_op_run_async_task(ScriptCmd *cmd) {
      if (cmd->step == 0) {
          cmd->step = 1;
          cmd->state = Script_StartVm(cmd->args[0].value.as_s32, 0);

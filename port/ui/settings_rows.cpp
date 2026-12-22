@@ -66,7 +66,19 @@ constexpr Choice renderers[] = {{"Modern (Vulkan)", PORT_RENDERER_NATIVE, has_na
                                 {"paraLLEl-GS (developers)", PORT_RENDERER_GS, never}};
 // This run may draw with another than the one chosen: just changed, named on the command line, or it did not start
 bool renderer_waits() { return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER); }
+// It did not work on this graphics card (port/game_render/native.c); chosen again, the next start tries it again
+bool native_failed() { return port_setting_text(SETTING_NATIVE_FAILED)[0] != 0; }
+void set_renderer(int value) {
+    if (value == PORT_RENDERER_NATIVE) {
+        port_setting_reset(SETTING_NATIVE_FAILED);
+    }
+    port_setting_choose(SETTING_RENDERER, value);
+}
 void describe_renderer(int value, char *out, size_t size) {
+    if (value == PORT_RENDERER_NATIVE && native_failed()) {
+        std::snprintf(out, size, "Modern (Vulkan), failed here");
+        return;
+    }
     for (const Choice &choice : renderers) {
         if (choice.value == value && renderer_waits()) {
             if (value == port_setting(SETTING_RENDERER)) {
@@ -79,6 +91,9 @@ void describe_renderer(int value, char *out, size_t size) {
 }
 const char *renderer_note() {
     static char text[96];
+    if (native_failed()) {
+        return "Modern failed on this graphics card. Choose it again to try it at the next start.";
+    }
     for (const Choice &choice : renderers) {
         if (choice.value == port_setting(SETTING_RENDERER) && renderer_waits()) {
             std::snprintf(text, sizeof(text), "Running now: %s.", choice.label);
@@ -86,6 +101,63 @@ const char *renderer_note() {
         }
     }
     return nullptr;
+}
+
+// The graphics cards of this machine: the first choice leaves it to the renderer
+constexpr int GPUS_SHOWN = 4;
+const char *gpu_names[GPUS_SHOWN];
+Choice gpus[GPUS_SHOWN + 1] = {{"Automatic", 0}, {"", 1}, {"", 2}, {"", 3}, {"", 4}};
+int gpu_count() { return std::min(port_native_gpus(gpu_names, GPUS_SHOWN), GPUS_SHOWN); }
+std::span<const Choice> gpu_choices() {
+    const int count = gpu_count();
+    for (int i = 0; i < count; i++) {
+        gpus[i + 1].label = gpu_names[i];
+    }
+    return {gpus, size_t(count + 1)};
+}
+bool several_gpus() { return gpu_count() > 1; }
+int get_gpu() {
+    const char *chosen = port_setting_text_next(SETTING_GPU);
+    const int count = gpu_count();
+    for (int i = 0; i < count && chosen[0] != 0; i++) {
+        if (std::strstr(gpu_names[i], chosen) != nullptr) {
+            return i + 1;
+        }
+    }
+    return 0;
+}
+void set_gpu(int choice) {
+    if (choice == 0) {
+        port_setting_reset(SETTING_GPU);
+    } else if (choice <= gpu_count()) {
+        port_setting_choose_text(SETTING_GPU, gpu_names[choice - 1]);
+    }
+}
+const char *gpu_note() {
+    static char text[320];
+    std::snprintf(text, sizeof(text), "Running now: %s. A change is for the next start.", port_native_gpu());
+    return text;
+}
+
+// Why the picture is less than the default: port/game_render/ease.c
+const char *resolution_note() {
+    static char text[160];
+    int lines = 0, of_samples = 0;
+    if (!port_native_eased(&lines, &of_samples) || lines == 0) {
+        return "";
+    }
+    std::snprintf(text, sizeof(text), "%d lines now, so that this graphics card keeps up. A size you choose stays.", lines);
+    return text;
+}
+const char *samples_note() {
+    static char text[160];
+    int lines = 0, of_samples = 0;
+    if (!port_native_eased(&lines, &of_samples) || of_samples == 0) {
+        return "";
+    }
+    std::snprintf(text, sizeof(text), "%s now, so that this graphics card keeps up. A number you choose stays.",
+                  of_samples == 2 ? "2x" : of_samples == 4 ? "4x" : "Off");
+    return text;
 }
 
 constexpr Choice resolutions[] = {{"The window's", PORT_RESOLUTION_WINDOW},
@@ -123,7 +195,7 @@ void describe_frame_rate(int rate, char *out, size_t size) {
     }
 }
 
-const SettingRow graphics_rows[] = {
+SettingRow graphics_rows[] = {
     {"Fullscreen",
      "The game over the whole screen.\nF11 does the same.",
      RowKind::toggle,
@@ -172,7 +244,9 @@ const SettingRow graphics_rows[] = {
      set<SETTING_RESOLUTION>,
      nullptr,
      describe_resolution,
-     native_takes<SETTING_RESOLUTION>},
+     native_takes<SETTING_RESOLUTION>,
+     nullptr,
+     resolution_note},
     {"Anti-Aliasing",
      "Smooths the jagged edges of things.",
      RowKind::choice,
@@ -182,7 +256,9 @@ const SettingRow graphics_rows[] = {
      set<SETTING_ANTIALIASING>,
      nullptr,
      nullptr,
-     native_takes<SETTING_ANTIALIASING>},
+     native_takes<SETTING_ANTIALIASING>,
+     nullptr,
+     samples_note},
     {"Anisotropic Filtering",
      "Keeps floors and walls sharp where they run away from you.",
      RowKind::choice,
@@ -232,12 +308,24 @@ const SettingRow graphics_rows[] = {
      renderers,
      {},
      get<SETTING_RENDERER>,
-     set<SETTING_RENDERER>,
+     set_renderer,
      nullptr,
      describe_renderer,
      nullptr,
      nullptr,
      renderer_note},
+    {"Graphics Card",
+     "Which of this computer's graphics cards draws the game.\nAutomatic: the fastest kind.",
+     RowKind::choice,
+     gpus, // (as many as there are: setting_tabs)
+     {},
+     get_gpu,
+     set_gpu,
+     nullptr,
+     nullptr,
+     several_gpus,
+     nullptr,
+     gpu_note},
 };
 
 // ---- Sound ----------------------------------------------------------------------------------------------------------
@@ -569,7 +657,14 @@ const SettingTab tabs[] = {
 
 } // namespace
 
-std::span<const SettingTab> setting_tabs() { return tabs; }
+std::span<const SettingTab> setting_tabs() {
+    for (SettingRow &row : graphics_rows) {
+        if (row.get == get_gpu) {
+            row.choices = gpu_choices();
+        }
+    }
+    return tabs;
+}
 
 // ---- The shown tabs' shown rows -------------------------------------------------------------------------------------
 namespace {

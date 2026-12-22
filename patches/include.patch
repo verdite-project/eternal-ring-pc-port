@@ -1,5 +1,5 @@
 diff --git a/include/actor.h b/include/actor.h
-index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5401ac0ee 100644
+index b0d712111f9a1a24417abd93991142b6f621d389..ac8a77f7c672f20ca13907068c5a81916adfb6b8 100644
 --- a/include/actor.h
 +++ b/include/actor.h
 @@ -80,8 +80,8 @@ typedef struct ModelInstance {
@@ -252,7 +252,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } ActorWorkAction;
  
  typedef struct ActorWorkBeam {
-@@ -529,12 +589,16 @@ typedef struct ActorWorkBeam {
+@@ -529,12 +589,15 @@ typedef struct ActorWorkBeam {
      f32 start_yaw;
      f32 turn_delta;
      u8 pad_38[0x10];
@@ -264,14 +264,14 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
 +    u8 pc_gap_48[0x1B8];
      union {
          struct ModelBehavBeam *beam;
-         s32 raw;
+-        s32 raw;
      } work48;
 -    f32 target_yaw;
 -    u8 pad_50[0x8];
  } ActorWorkBeam;
  
  typedef struct ActorWorkStalker {
-@@ -554,11 +618,15 @@ typedef struct ActorWorkDodge {
+@@ -554,11 +617,15 @@ typedef struct ActorWorkDodge {
  
  typedef struct ActorWorkEffect {
      u8 pad_00[0x14];
@@ -288,7 +288,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } ActorWorkEffect;
  
  typedef struct ActorWorkOrb {
-@@ -571,17 +639,28 @@ typedef struct ActorWorkOrb {
+@@ -571,17 +638,28 @@ typedef struct ActorWorkOrb {
      u8 pad_14[0x1C];
      f32 aim_yaw;
      u8 pad_34[0x14];
@@ -320,7 +320,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } ActorWorkBoneFx;
  
  typedef struct ActorWorkDebugMenu {
-@@ -627,8 +706,12 @@ typedef struct ActorWorkStrafe {
+@@ -627,8 +705,12 @@ typedef struct ActorWorkStrafe {
     reads it when the owner of the spell is its source). */
  typedef struct ActorWorkBeamOrigin {
      u8 pad_00[0x2C];
@@ -334,7 +334,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } ActorWorkBeamOrigin;
  
  /* The wind zone (wind_zone_*): the push strength at its source, the half width of the zone
-@@ -661,6 +744,10 @@ typedef struct ActorAuxEvent {
+@@ -661,6 +743,10 @@ typedef struct ActorAuxEvent {
      u8 pad_155[0x1];
      s8 move_slot;
      u8 pad_157[0xD];
@@ -345,7 +345,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
      void (*event_fn)(ActorCtrl *ctrl, u16 event_flags);
  } ActorAuxEvent;
  
-@@ -688,7 +775,7 @@ typedef struct {
+@@ -688,7 +774,7 @@ typedef struct {
     controllers and the target. Two areas are used differently per kind of actor: `work` and
     `aux` are laid out by the ActorWork* / ActorAux* records, one per layout. */
  struct ActorCtrl {
@@ -354,7 +354,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
      u16 entity_id;
      u8 bit_index;
      u8 active;
-@@ -734,6 +821,36 @@ struct ActorCtrl {
+@@ -734,6 +820,36 @@ struct ActorCtrl {
      f32 fly_dir[4];
      f32 gravity;
      f32 push_scale;
@@ -391,7 +391,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
      ActorStepFn step_fn;
      ActorStepFn prev_step_fn;
      void *on_update;
-@@ -745,21 +862,16 @@ struct ActorCtrl {
+@@ -745,21 +861,16 @@ struct ActorCtrl {
      void (*on_alert)(ActorCtrl *ctrl, struct Spell *spell, struct SpellHitInfo *hit);
      void *on_in_range;
      void *unk_E0;
@@ -417,7 +417,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  };
  
  /* A kind's record in the work or aux area overlays the controller (its members sit at
-@@ -768,6 +880,8 @@ struct ActorCtrl {
+@@ -768,6 +879,8 @@ struct ActorCtrl {
     &ctrl->work takes the address apart; both schedule differently from retail
     (sentry_scout_update, map_w46_f_patrol_swoop). */
  #define ACTOR_WORK(ctrl, type) ((type *)(ctrl))
@@ -426,7 +426,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  #define ACTOR_AUX(ctrl, type) ((type *)(ctrl))
  /* 0x58..0x5F as one word: bits 16..23 are `flags` */
  #define ACTOR_STATUS_BITS(ctrl) ((ctrl)->motion.bits)
-@@ -775,7 +889,8 @@ struct ActorCtrl {
+@@ -775,7 +888,8 @@ struct ActorCtrl {
  #define ACTOR_ACTION_BITS(ctrl) (*(u64 *)&(ctrl)->prev_step_timer)
  
  /* The controllers of the actors on the stage, and the player's. */
@@ -436,7 +436,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  extern ActorCtrl player_actor_slot;
  extern ModelInstance player_actor_data;
  /* The entity model pool, set up by System_Init. */
-@@ -865,10 +980,14 @@ extern SpellParams *spell_def_table;
+@@ -865,10 +979,14 @@ extern SpellParams *spell_def_table;
  
  typedef struct SpellWorkVel {
      u8 pad_00[0x24];
@@ -452,7 +452,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } SpellWorkVel;
  
  typedef struct SpellWorkFall {
-@@ -899,7 +1018,7 @@ typedef struct SpellWorkDrift {
+@@ -899,7 +1017,7 @@ typedef struct SpellWorkDrift {
  
  typedef struct SpellWorkTimed {
      u8 pad_00[0x24];
@@ -461,7 +461,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
      u8 pad_28[0x8];
      f32 move_speed;
      s32 phase_timer;
-@@ -909,6 +1028,10 @@ typedef struct SpellWorkTimed {
+@@ -909,6 +1027,10 @@ typedef struct SpellWorkTimed {
      u8 pad_44[0x4];
      s32 extra_a;
      s32 extra_b;
@@ -472,7 +472,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } SpellWorkTimed;
  
  typedef struct SpellWorkEmit {
-@@ -923,13 +1046,18 @@ typedef struct SpellWorkEmit {
+@@ -923,13 +1045,18 @@ typedef struct SpellWorkEmit {
  
  typedef struct SpellWorkMove {
      u8 pad_00[0x24];
@@ -493,7 +493,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } SpellWorkMove;
  
  /* Kinds that wander toward a point: the frames they may seek (0: no limit), their speed, the
-@@ -990,10 +1118,14 @@ typedef struct SpellWorkFanBolt {
+@@ -990,10 +1117,14 @@ typedef struct SpellWorkFanBolt {
  /* The sky strike spell: the target it struck last and the height it started from. */
  typedef struct SpellWorkSky {
      u8 pad_00[0x24];
@@ -509,7 +509,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } SpellWorkSky;
  
  /* The vortex spell: the two sizes of the ring it draws (func_001A4A68), grown and shrunk by its
-@@ -1051,18 +1183,30 @@ typedef struct SpellEffectState {
+@@ -1051,18 +1182,30 @@ typedef struct SpellEffectState {
      u8 pad_00[0x10];
      s32 remove_flag;
      u8 pad_14[0x4];
@@ -540,7 +540,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
      void *target_any;
  } SpellTargetAny;
  
-@@ -1074,24 +1218,33 @@ typedef struct Spell {
+@@ -1074,24 +1217,33 @@ typedef struct Spell {
      u16 active;
      u16 spell_id;
      u32 timer;
@@ -578,7 +578,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  } __attribute__((aligned(8))) Spell;
  
  /* A spell kind's init, update or state function; its tables are called as
-@@ -1111,7 +1264,7 @@ typedef struct SpellHitInfo {
+@@ -1111,7 +1263,7 @@ typedef struct SpellHitInfo {
      u16 spell_id;
  } SpellHitInfo;
  
@@ -587,7 +587,7 @@ index b0d712111f9a1a24417abd93991142b6f621d389..87d0bcab162e12ae2eacb313441e5ec5
  
  typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
  
-@@ -1123,7 +1276,7 @@ typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
+@@ -1123,7 +1275,7 @@ typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
  #define SPELL_FLAGS_LO(spell) (((u16 *)&(spell)->flags)[0])
  #define SPELL_FLAGS_HI(spell) (((u16 *)&(spell)->flags)[1])
  /* kinds that keep their damage where others keep a pointer to their parameters */
@@ -3024,6 +3024,27 @@ index 0000000000000000000000000000000000000000..f3d0cd53d25766b1b68431ab43ec35ee
 +void NativeModel_SetOwner(const void *owner, u32 life);
 +
 +#endif
+diff --git a/include/game/ring.h b/include/game/ring.h
+index f027c9c1e515a9b8aa8307bdd6d6f9f37f3a1fde..8164b9ecfdee85e16f4ff52b7988d7bab0378081 100644
+--- a/include/game/ring.h
++++ b/include/game/ring.h
+@@ -32,12 +32,10 @@ typedef struct {
+     s16 scroll;
+     s16 icon_id;
+     s32 result;
+-    char names[64][20];
+-    u8 pad_520[0xF00];
+-    s8 icon_ids[64];
+-    u8 pad_1460[0xC0];
+-    s8 magic_ids[64];
+-    u8 pad_1560[0xC0];
++    /* Room for 256 rows: the ring lists have up to 128. */
++    char names[256][20];
++    s8 icon_ids[256];
++    s8 magic_ids[256];
+     s8 chosen_counts[64]; /* the quantity picked in each row (gem shop, gem craft) */
+     s8 slot_indices[64];
+     s8 item_kinds[64];
 diff --git a/include/game/save.h b/include/game/save.h
 index 77dd1bf175ee756ba78baf0fc1da9c4ba23e99ea..18ae42ee8b4724eea249cdba4354eeb8e348aa18 100644
 --- a/include/game/save.h

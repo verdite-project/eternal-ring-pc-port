@@ -58,7 +58,7 @@ static int write_blocks(FILE *file, const uint8_t *data, size_t size, uint8_t *p
 }
 
 int state_file_write(const char *path, const StateOrigin *origin, const uint8_t *data, size_t size) {
-    size_t length = strlen(path) + sizeof(".part");
+    size_t length = strlen(path) + 16; /* (".part" and a number) */
     char *temp = malloc(length);
     uint8_t *packed = malloc(BLOCK_SIZE + BLOCK_SIZE / 255 + 16);
     uint32_t *table = malloc(sizeof(uint32_t) << LZ_HASH_BITS);
@@ -74,8 +74,7 @@ int state_file_write(const char *path, const StateOrigin *origin, const uint8_t 
     header.time = (int64_t)time(NULL);
     header.size = size;
     header.hash = state_hash(STATE_HASH_START, data, size);
-    if (temp != NULL && packed != NULL && table != NULL) {
-        snprintf(temp, length, "%s.part", path);
+    if (temp != NULL && packed != NULL && table != NULL && port_temp_name(temp, length, path, ".part")) {
         file = fopen(temp, "wb");
     }
     if (file != NULL) {

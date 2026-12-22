@@ -134,7 +134,7 @@ static int holds(char fill) {
 }
 
 static void no_faults(void) {
-    port_mc_fault = (PortMcFault){0, -1, -1, 0};
+    port_mc_fault = (PortMcFault){0, -1, -1, 0, 0, 0};
 }
 
 /* what an earlier run left */
@@ -172,6 +172,15 @@ int main(int argc, char **argv) {
     no_faults();
     port_mc_fault.free_kb = 99;
     check("little room is told", info(0, &type, &room) == 0 && room == 99);
+    no_faults();
+
+    port_mc_fault.changed = 1;
+    check("another card is told each time", info(0, &type, &room) == -1 && info(0, &type, &room) == -1);
+    no_faults();
+    port_mc_fault.unformatted = 1;
+    check("an unformatted card is told", info(0, &type, &room) == -2);
+    sceMcFormat(0, 0);
+    check("until it is formatted", info(0, &type, &room) == 0);
     no_faults();
 
     /* an empty card */

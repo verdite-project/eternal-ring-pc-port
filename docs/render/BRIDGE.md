@@ -71,6 +71,17 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | at enemies, over 580 pictures (`--plan duel`, 16 stages; `--plan rings`, stages 17 and 60 to 62) | none over 1%; the most 0.38% |
 | play with menus, 304 pictures over 38 stages (`--plan walk`), soft drawing every frame | none over 1%; the most, 0.96%, are menus |
 
+Played, with the validation layer and no word from it: the story from New Game to the gate (`tools/story_test.py`, one
+picture drawn in 150 vblanks), and
+from New Game to the first fight in real time at 240 pictures a second. A turn beside six enemies at 240 a second (stages 0,
+17, 61 and 62): each part of a close one comes and goes once, nothing goes on, off and on again.
+
+As a new player gets it (4 samples, stages drawn twice as far, textures with depth, here at twice the size), against soft
+runs of the walk and turn plans in every stage: 47 of 1,584 pictures had more than 5% of their 40x28 cells off. All were
+looked at: walls and water next to the eye, textures with depth, and 11 menus that the reference had drawn wrongly
+(`--draw-for-dumps` leaves out the frame a menu keeps; drawn in full, they agree). With `--pictures` a dumped picture is
+one step newer than the reference's: a step is shown without waiting for its vblank.
+
 What is left, and named:
 
 - **Mipmaps.** A quarter of the models' strips read smaller copies of their textures from the disc when more than about 1,000
@@ -89,7 +100,8 @@ What is left, and named:
   `ER_SOFT_ALL_PALETTES=1` soft does too, and the difference goes.
 - **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
   is seen, and in the strict picture ours falls the other way. The normal picture has a rule (DESIGN.md, "Depth") and shows
-  the wall, as the PS2 does for the most part.
+  the wall, as the PS2 does for the most part. The wings of stage 4's moths lie in one plane within a model and flicker
+  a little in both renderers.
 - **Parts with no texture.** Some of the disc's triangles have a TEX0 of all but nothing, which the PS2 takes for one
   pixel in the middle of the frame buffer (stage 51's enemy has such a scrap, stage 88 whole pieces of floor: up to 7%).
   Here they have their material's own colour.
@@ -97,6 +109,14 @@ What is left, and named:
   texture row that is the same for the whole line and falls between two of the filter's 16 steps.
 
 (All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
+
+## AMD against NVIDIA
+
+The same runs on both, as played (2026-12-22; an RTX 5080 and a Ryzen's own GPU): the title, the boat, a movie and 13
+stages at 1280x896, fights in four stages and every ring at 640x448, and the menus. Up to 1.4% of a stage picture's
+pixels are off by more than 2 levels of 255 (the boat 2.7%, a fight close up 4.3%), at most 0.2% by more than 16. It is
+the anisotropic filter, which each maker builds its own way: without it 0.02% are off by more than 2 (stages 1 and 23,
+the boat). The title, the movie and the menus are the same within 3 levels.
 
 ## For the developers
 

@@ -1,5 +1,5 @@
 # What the game draws, said to the native renderer (port/render) instead of to the GS.
-add_library(er_game_render STATIC native.c pictures.cpp state.c models.c flat.c movie.c checks.c)
+add_library(er_game_render STATIC native.c ease.c pictures.cpp state.c models.c flat.c movie.c checks.c)
 target_include_directories(er_game_render PUBLIC ${CMAKE_SOURCE_DIR}/port/include)
 target_compile_options(er_game_render PRIVATE -Wall -Wextra -Wshadow)
 target_link_libraries(er_game_render PUBLIC er_render)
@@ -13,6 +13,11 @@ if(NOT WIN32)
 endif()
 
 if(ER_RENDER_TESTS)
+    add_executable(er_ease_test tests/ease_test.c ease.c)
+    target_include_directories(er_ease_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/port/render)
+    target_compile_options(er_ease_test PRIVATE -Wall -Wextra -Wshadow)
+    add_test(NAME render_ease COMMAND er_ease_test)
+
     add_executable(er_bridge_test tests/bridge_test.c)
     target_include_directories(er_bridge_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     target_compile_options(er_bridge_test PRIVATE -Wall -Wextra -Wshadow)

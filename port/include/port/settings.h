@@ -24,6 +24,7 @@ extern "C" {
 typedef enum {
     SETTING_DISC,
     SETTING_RENDERER,
+    SETTING_GPU,
     SETTING_RESOLUTION,
     SETTING_FULLSCREEN,
     SETTING_SHAPE,
@@ -34,6 +35,7 @@ typedef enum {
     SETTING_FRAME_RATE,
     SETTING_VSYNC,
     SETTING_BENT_TEXTURES,
+    SETTING_NATIVE_FAILED, /* the graphics card and driver that the native renderer did not work on; "" */
     SETTING_VOLUME_MASTER,
     SETTING_MUTE,
     SETTING_VOLUME_MUSIC,
@@ -94,6 +96,7 @@ int port_setting(PortSetting setting);
 const char *port_setting_text(PortSetting setting);
 /* What it will be at the next start: what the menu shows */
 int port_setting_next(PortSetting setting);
+const char *port_setting_text_next(PortSetting setting);
 /* 1 when the player chose it (it is in settings.json), 0 when it is the default or this run's alone */
 int port_setting_chosen(PortSetting setting);
 
@@ -130,6 +133,8 @@ PortSettingsFile port_settings_open(const char *path);
 void port_settings_poll(double now);
 /* Writes what changed now (at exit, or before something that may not come back). 1 when nothing is left to write. */
 int port_settings_flush(void);
+/* From here on nothing is written: the file is another running copy's of the game (port/copies.h). */
+void port_settings_leave_file(void);
 /* A line for the player about the settings file (it was bad; it cannot be written), once each; NULL when there is
    nothing to say. */
 const char *port_settings_take_problem(void);
@@ -143,7 +148,8 @@ const char *port_settings_start(const char *const *assignments, int count);
 /* 1 when this run is one a person plays. A test or a measurement must be the same whatever the player chose, and change
    nothing. */
 int port_run_is_played(void);
-/* 1 when settings.json, not the command line, named the renderer: the start may then go on with another. */
+/* 1 when the setting, or its default, named the renderer and not the command line: the start may then go on with
+   another. */
 int port_settings_chose_renderer(void);
 /* The renderer this run draws with after all, by its name in the table, for the menu to say. NULL: as set. */
 void port_settings_renderer_is(const char *name);

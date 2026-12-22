@@ -132,7 +132,7 @@ static unsigned __stdcall vblank_thread(void *unused) {
     for (;;) {
         WCHAR name[32];
         unsigned asked;
-        LARGE_INTEGER now;
+        LARGE_INTEGER asked_at, now, frequency;
 
         AcquireSRWLockShared(&lock);
         asked = wanted_generation;
@@ -163,6 +163,8 @@ static unsigned __stdcall vblank_thread(void *unused) {
             Sleep(50); /* (nothing to wait for until another screen is asked for) */
             continue;
         }
+        QueryPerformanceFrequency(&frequency);
+        QueryPerformanceCounter(&asked_at);
         if (kmt_wait(&wait) != 0) {
             if (++failures >= WAIT_FAILURES) {
                 KmtCloseAdapter close = {wait.hAdapter};
@@ -175,6 +177,12 @@ static unsigned __stdcall vblank_thread(void *unused) {
         }
         failures = 0;
         QueryPerformanceCounter(&now);
+        if (now.QuadPart - asked_at.QuadPart < frequency.QuadPart / 1000) {
+            /* (no vblank comes that soon after another: a screen that is asleep lets every wait through at once, and this
+               thread would take a whole core) */
+            Sleep(1);
+            continue;
+        }
         AcquireSRWLockExclusive(&lock);
         kernel_vblank_qpc = now.QuadPart;
         ReleaseSRWLockExclusive(&lock);

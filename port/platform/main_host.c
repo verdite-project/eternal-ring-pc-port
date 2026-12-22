@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "port/crash_note.h"
+#include "port/console.h"
 #include "port/dev_options.h"
 #include "port/disc_check.h"
 #include "port/disc_page.h"
@@ -73,7 +74,8 @@ static void usage(FILE *out) {
         "  --headless         no window, and no sound device\n"
         "  --no-audio         no sound device\n"
         "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
-        "                     or none; soft by default for now\n"
+        "                     or none; the default is the setting's, native, or soft where Vulkan 1.3 does not start\n"
+        "  --gpu NAME         the graphics card that native draws with, by a part of its name\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
@@ -111,12 +113,14 @@ static void usage(FILE *out) {
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --skip-movies      (developers) every movie ends at once\n"
         "  --card-fault WHAT  (developers) a memory card that is not there (none), says it has little room (free:KB),\n"
-        "                     fails after some bytes more (write:BYTES), or when a file is closed (close)\n"
+        "                     fails after some bytes more (write:BYTES) or when a file is closed (close),\n"
+        "                     is another one each time (changed) or not formatted (unformatted)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
         "  --list-stages      (developers) the stages, and how many entrances each has\n"
         "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
         "  --invincible       (developers) health and magic stay full\n"
         "  --route FILE       (developers) press the pad's buttons so as to follow the way in FILE (docs/STAGES.md)\n"
+        "  --console          (developers) commands from standard input, in step with the game (docs/STAGES.md)\n"
         "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
         "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
         "                     below 200, weapons to 299, rings to 499, then gems)\n"
@@ -200,12 +204,14 @@ static void parse_options(int argc, char **argv) {
         {"--list-stages", &dev_options.list_stages},
         {"--invincible", &dev_options.invincible},
         {"--float-check", &dev_options.float_check},
+        {"--console", &dev_options.console},
     };
     static const struct {
         const char *name;
         const char **text;
     } texts[] = {
         {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
+        {"--gpu", &port_options.gpu},
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
@@ -508,6 +514,7 @@ int main(int argc, char **argv) {
     port_memory_init();
     port_address_init();
     port_int_divide_init();
+    (void)port_wall_seconds(); /* (its first call starts the clock: before there is another thread to ask it) */
     choose_disc();
     port_disc_open(port_options.disc);
     if (!port_data_init(read_disc, NULL)) {
@@ -529,7 +536,7 @@ int main(int argc, char **argv) {
             PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
         }
         /* (the setting stays: a driver's update may be all it needs) */
-        port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
+        port_notice("%s", port_native_refused());
         port_window_close();
         port_options.renderer = "soft";
         port_settings_renderer_is("soft");
@@ -540,6 +547,9 @@ int main(int argc, char **argv) {
     }
     /* a headless run is silent */
     port_sound_describe = port_dev_describe_sounds;
+    if (dev_options.console) {
+        port_console_start();
+    }
     port_sound_init(!port_options.headless && !port_options.no_audio);
     if (!port_options.headless) {
         port_play_process();

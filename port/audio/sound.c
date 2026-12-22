@@ -104,15 +104,22 @@ static void gains_step(void) {
     gains_assign();
 }
 
-static void apply_master(int16_t *out, int frames) {
+/* The next frames at the master volume. The SPU2 cuts a loud mix at 16 bits, and at full volume so do we, to the bit.
+   Below it the mix is lowered before it is cut: turned down, a loud moment is whole and not a cut one made quieter. */
+static void render_at_master(int16_t *out, int frames) {
+    static int32_t wide[GAIN_FRAMES * 2];
     int32_t gain = gain_now[SOUND_MASTER];
     int i;
 
     if (gain == GAIN_ONE) {
+        spu2_render(out, frames);
         return;
     }
+    spu2_render_wide(out, wide, frames);
     for (i = 0; i < frames * 2; i++) {
-        out[i] = (int16_t)(out[i] * (int64_t)gain / GAIN_ONE);
+        int64_t v = wide[i] * (int64_t)gain / GAIN_ONE;
+
+        out[i] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
     }
 }
 
@@ -175,8 +182,7 @@ void sound_render(int16_t *out, int frames) {
         if (count > frames) {
             count = frames;
         }
-        spu2_render(out, count);
-        apply_master(out, count);
+        render_at_master(out, count);
         out += count * 2;
         frames -= count;
     }

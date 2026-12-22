@@ -417,7 +417,7 @@ static void test_volumes(void) {
     with_effect = 1;
     check(volume_run(SOUND_EFFECTS, 0.0f, l) == music, "effects at 0: as if none were played, to the bit", 0, 0);
     volume_run(SOUND_MASTER, 0.5f, l);
-    near("half the master volume", l[1].rms, full[1].rms / 2, full[1].rms * 0.01);
+    near("half the master volume", l[0].rms, full[0].rms / 2, full[0].rms * 0.001);
     volume_run(SOUND_VOICE, 0.0f, l);
     check(l[1].peak == full[1].peak, "the voices' volume leaves the rest", l[1].peak, full[1].peak);
 
@@ -432,6 +432,35 @@ static void test_volumes(void) {
     rig_render(take, 480);
     rig_measure(take, 480, &ramp);
     check(ramp.peak == 0, "and silence after", ramp.peak, 0);
+    sound_set_volume(SOUND_MASTER, 1.0f);
+}
+
+/* More than 16 bits hold: at full volume it is cut, as on the PS2; turned down it is whole */
+static int cut_samples(int limit) {
+    int count = 0;
+    int i;
+
+    for (i = 0; i < 9600 * 2; i++) {
+        count += abs(take[i]) >= limit - 8 && abs(take[i]) <= limit + 8;
+    }
+    return count;
+}
+
+static void test_loud(void) {
+    RigLevels full[2];
+    RigLevels half[2];
+    int cut;
+
+    /* (the piece of music and the effect of test_volumes together: take holds them from frame 9600 on) */
+    volume_run(-1, 1, full);
+    memmove(take, take + 9600 * 2, 9600 * 2 * sizeof(take[0]));
+    cut = cut_samples(32767);
+    check(full[1].peak >= 32700 && cut > 100, "music and an effect are cut at full volume (samples)", cut, 100);
+    volume_run(SOUND_MASTER, 0.5f, half);
+    memmove(take, take + 9600 * 2, 9600 * 2 * sizeof(take[0]));
+    check(half[1].peak > 17000, "at half the volume the mix is not cut before it is lowered (peak)", half[1].peak, 17000);
+    check(cut_samples(16383) < cut / 4, "nor flat where the cut would be (samples)", cut_samples(16383), cut / 4);
+    check(half[1].rms > full[1].rms / 2, "and louder than half of the cut one", half[1].rms, full[1].rms / 2);
     sound_set_volume(SOUND_MASTER, 1.0f);
 }
 
@@ -534,6 +563,7 @@ int main(void) {
     test_loop();
     test_pan();
     test_volumes();
+    test_loud();
     test_state();
     test_load();
     test_refusals();

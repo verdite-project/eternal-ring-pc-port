@@ -29,8 +29,13 @@ Unlike the game's save points it works anywhere, so not at every moment:
 | in the first moments of a stage, while the picture fades, in a fall, in the swing of a weapon, while the player is held | the save waits for it to end, up to a second; then ... the reason |
 
 An event is refused because its script would not go on after the load. The scripts that a stage runs all the time are no
-event: the stage starts them again. (A door's script waits by it to close it, so near a door just opened a save is refused
-too: loaded, that door would stand open and turn on from there.)
+event: the stage starts them again.
+
+A door that closes behind the player is no event either. Its script opens it, waits by it until the player is away from it,
+closes it and sets the flag that says it moves; the stage's start sets that flag too, and the door starts shut, so nothing is
+missed. `port_script_is_door` reads the rest of the script to be sure that it does no more than that: 160 scripts in
+stages 2, 11, 13, 15, 18 and 82. Who saved in the doorway stands in a shut door after the load, and the game pushes them out
+of it to one side.
 
 A boss sleeps until a script wakes it, and that script or one it starts then waits for its death, to open the doors, show
 the key, move the lift. A load starts neither: the player stood before a boss that slept, in an arena that stayed shut. So
