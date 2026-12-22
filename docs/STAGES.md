@@ -166,9 +166,10 @@ something and ended. `--sounds` wants a sound asked for as well, where the game'
   by both renderers: at most 0.40% of a picture differs. Pages of every kind were looked at, those most used also in wide
   windows. There is no PS2 to compare with.
 - `forced_test.py`, all 64 cases: on Windows, with `--sounds`, and on Linux with AddressSanitizer,
-  UndefinedBehaviorSanitizer and `--float-check`, clean after the repair of full slots below. With both renderers side by
-  side the strict pictures of its spells are the same; as they are played, the rays of ring 67 are thinner in the native
-  renderer, because effects have perspective there (`graphics.bent_textures`).
+  UndefinedBehaviorSanitizer and `--float-check`, clean after the repair of full slots below. 52 of them also take
+  pictures: of 128 drawn by both renderers at most 0.25% of a picture differs. As they are played, the rays of ring 67
+  are thinner in the native renderer, because effects have perspective there (`graphics.bent_textures`). Some of the
+  pictures show little but a wall or a floor.
 
 Not run: `rings` in the test stages. What the bosses do in their own fights, the ending and the menus' pages are not
 what the tour is for: see The story and The menus above and [STORY_PATH.md](STORY_PATH.md).
