@@ -169,6 +169,7 @@ static void cast_ring(s32 ring_id) {
     }
     game_work_state.ring_slot = 0;
     game_work_state.ring_charge = 100;
+    game_work_state.ring_charge_count = game_work_state.ring_charge_frames = 10;
     game_work_state.cur_mp = game_work_state.max_mp = 999;
     pad_buttons_held |= PAD_SQUARE;
     pad_buttons_pressed |= PAD_SQUARE;

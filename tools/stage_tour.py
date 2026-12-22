@@ -193,7 +193,7 @@ def play(options, name, place, script):
         old.unlink()
     (folder / "do.txt").write_text("\n".join(script.lines) + "\n")
     frames = script.at + 60
-    every = max(frames // options.pictures, 1)
+    every = max(frames // max(options.pictures, 1), 1)
     command = [options.exe, "--headless", "--no-audio", "--fast", "--clock", "2001-01-01T00:00:00", "--disc", options.disc,
                "--renderer", options.renderer, "--frames", str(frames), "--start-stage", place, "--give", "all",
                "--do", f"@{folder / 'do.txt'}"]

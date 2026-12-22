@@ -72,6 +72,10 @@ if(ER_SANITIZE)
     add_compile_options(-fsanitize=${ER_SANITIZE} -fsanitize-recover=all -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=${ER_SANITIZE})
     message(STATUS "Sanitizers: ${ER_SANITIZE}")
+    # (the game's C calls through casts of a function's type everywhere, as the decomp needs it to match: not reported)
+    if(ER_SANITIZE MATCHES "undefined" AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        list(APPEND ER_GAME_FLAGS -fno-sanitize=function)
+    endif()
 endif()
 
 # ---- Frame pointers --------------------------------------------------------------------------------
