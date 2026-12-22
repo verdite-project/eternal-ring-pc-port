@@ -483,9 +483,11 @@ static int fight(void) {
 }
 
 /* ---- The file's lines ---------------------------------------------------------------------------- */
+static int was_free; /* the player was free once since the line began: a scene that begins after that ends `meet` */
+
 static void next_line(void) {
     line_at++;
-    line_began = 0;
+    line_began = was_free = 0;
     stuck_times = uses = 0;
     fight_until = 0;
     way_count = 0;
@@ -795,11 +797,11 @@ void dev_route_frame(void) {
     } else if (game_work_state.clock_pause_b != 0 || game_work_state.menu_request != 0 ||
                game_work_state.cam_anchor_flag_b != 0) {
         way_count = 0;
-        if ((strcmp(word, "use") == 0 && uses > 0) || strcmp(word, "meet") == 0) {
+        if ((strcmp(word, "use") == 0 && uses > 0) || (strcmp(word, "meet") == 0 && was_free)) {
             next_line();
         }
         return; /* (the game has the player) */
-    } else if (current_stage_id != line_stage) {
+    } else if ((was_free = 1) && current_stage_id != line_stage) {
         done = 1; /* the way led out of the stage */
     } else if ((fighting || now < fight_until) && fight()) {
         return;

@@ -156,10 +156,10 @@ static void bout_line(const char *what) {
     ActorCtrl *ctrl = &active_actor_slots[bout.actor];
     ModelInstance *model = &stage_actor_model_slots[bout.actor];
 
-    port_log("story: %s: actor %d (enemy %d) health %d at %.0f,%.0f,%.0f state %d, radius %.0f; player %d of %d, magic %d, level %d at "
+    port_log("story: %s: actor %d (enemy %d) health %d at %.0f,%.0f,%.0f state %d, radius %.0f, height %.0f; player %d of %d, magic %d, level %d at "
              "%.0f,%.0f,%.0f; %d swings, %d casts, %d healed; %lld vblanks",
              what, bout.actor, ctrl->entity_id, ctrl->health, model->pos[0], model->pos[1], model->pos[2],
-             ctrl->step_state, model->radius, game_work_state.cur_hp, game_work_state.max_hp, game_work_state.cur_mp,
+             ctrl->step_state, model->radius, model->height, game_work_state.cur_hp, game_work_state.max_hp, game_work_state.cur_mp,
              game_work_state.level, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], bout.swings, bout.casts,
              bout.healed, (long long)port_vblank_count() - bout.began);
 }
@@ -216,7 +216,10 @@ static int fight_to_end(int actor, int how, long long now, long long patience) {
         }
         return 0;
     }
-    if (now > bout.last_back + 60 && dev_gathered_wall_between(game_camera.pos, model->pos) == 0 &&
+    if (how == WITH_SPELLS && fabsf(aim[1] - game_camera.pos[1]) > 1500.0f) {
+        return 0; /* it has flown off: not after it over the edge */
+    }
+    if (how == WITH_BLOWS && now > bout.last_back + 60 && dev_gathered_wall_between(game_camera.pos, model->pos) == 0 &&
         fabsf(aim[1] - game_camera.pos[1]) > (far + model->radius) * 1.2f) {
         bout.back_until = now + 20; /* it flies over the player's head: where the view reaches it */
         bout.last_back = now;
@@ -229,8 +232,8 @@ static int fight_to_end(int actor, int how, long long now, long long patience) {
         dev_route_back();
         return 0;
     }
-    /* (an eye in its door is near a wall) */
-    blocked = far > (how == WITH_SPELLS ? 700.0f : 200.0f) && dev_gathered_wall_between(game_camera.pos, model->pos);
+    /* (an eye in its door is near a wall, and one that flies is over them) */
+    blocked = fabsf(aim[1] - game_camera.pos[1]) < 400.0f && far > (how == WITH_SPELLS ? 700.0f : 200.0f) && dev_gathered_wall_between(game_camera.pos, model->pos);
     /* (nearer when the spells do nothing: they may hit a corner) */
     if (blocked || far > (how == WITH_SPELLS ? now - bout.last_hurt > 1500 ? 250.0f : 900.0f : 130.0f)) {
         dev_route_go(aim[0], aim[2], model->radius + 100.0f); /* (it turns the player its own way) */
