@@ -415,13 +415,13 @@ void test_floor() {
             RenderVertex v[4]{};
             for (int i = 0; i < 4; i++) {
                 v[i].position[0] = i & 1 ? c.half : -c.half;
-                v[i].position[1] = 40;
+                v[i].position[1] = 40.3f; // (the far edge covers samples of pixels whose middle is outside)
                 v[i].position[2] = i & 2 ? c.near_end : 300;
                 memcpy(v[i].colour, RED, sizeof v[i].colour);
             }
             const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
             RenderMeshPart part{0, 6, 0, true};
-            settings(strict);
+            settings(strict, [&](RenderSettings &x) { x.samples = strict ? 1 : 4; });
             begin();
             RenderInstance in = instance_of(render_mesh_create(v, 4, index, 6, &part, 1), render_add_camera(&cam, 1));
             in.whole_triangles = c.whole;
@@ -430,6 +430,13 @@ void test_floor() {
             render_frame_end();
             Picture p = read("meshes_floor");
             int red = p.r(320, strict ? 168 : 336);
+            if (!(strict ? c.seen_strict : c.seen)) { // not even along an edge
+                red = 0;
+                for (int y = 0; y < (strict ? 224 : 448); y++)
+                    for (int x = 0; x < 640; x++)
+                        red = std::max(red, p.r(x, y));
+                CHECK(red == 0, "something is left of a floor that is not drawn: %d", red);
+            }
             CHECK((red > 100) == (strict ? c.seen_strict : c.seen), "floor to %g, whole %d, early %d, strict %d: %d",
                   c.near_end, c.whole, c.early, strict, red);
         }

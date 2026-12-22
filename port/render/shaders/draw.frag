@@ -134,7 +134,7 @@ void main() {
         c = floor(c + 1.0 / 512.0);
 #endif
     }
-    if (v_dropped > 0.0) {
+    if (v_dropped + fwidth(v_dropped) > 0.0) { // (the slope: at an edge the middle may lie outside)
         discard;
     }
 #if STRICT
