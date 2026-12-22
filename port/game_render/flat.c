@@ -33,6 +33,7 @@ static int style_of(const char *tag, uint64_t tex0, uint32_t prim, int nearest, 
         }
     }
     style->nearest = nearest != 0;
+    style->smooth = style->texture != 0 && !of_frame;
     style->blend = s.blend;
     style->fix = s.fix;
     style->cut_holes = s.holes == RENDER_HOLES_CUT;

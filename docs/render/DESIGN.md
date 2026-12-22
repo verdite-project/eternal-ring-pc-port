@@ -95,7 +95,8 @@ precise everywhere, finer than the PS2's far away.
 - Not covered: parts of one moving model that come into one plane as it moves (a moth's wings).
 
 Measured by drawing one frame of the game ten times with the camera moved by a hair, and counting pixels that go from one
-draw to another and back: of 38 stages' views at 1920x1440, one place in stage 12 flickered (4,700 pixels a step; 0 with the
+draw to another and back: of 38 stages' views at 1920x1440, one place in stage 12 flickered (4,700 pixels a step, 9,400 with
+4x anti-aliasing; 0 in both with the
 rule), stage 4's moths do, the rest came to under 40 pixels. Rejected: a bias by the order of drawing (388 draws deep to
 settle a handful of pairs, and it would sink decals), a constant bias alone (stage 12 kept 7,000).
 
@@ -117,9 +118,19 @@ not needed: the next frame draws all of it.
 
 ## Size and shape
 
-- **Resolution**: the picture is drawn at the window's size, or 1x to 8x of 640x448. Always whole frames of 448 lines or
-  more, never fields.
-- **Edges**: multisampling, up to 8 samples (`samples`), resolved at each capture and at the end. Cut-outs keep hard edges.
+- **Resolution**: the picture is drawn at the window's size, or 1x to 10x of 640x448 and then fitted to it. Always whole
+  frames of 448 lines or more, never fields. A change takes effect at the next picture; what the menus keep of the
+  frame behind them is drawn again at the new size.
+- **Edges**: multisampling, up to 8 samples (`samples`), resolved at each capture and at the end. A cut-out's edge is
+  inside a triangle, where multisampling sees nothing, so there the shader does the PS2's test once for each sample, at the
+  sample's own place, and writes the mask: the edge stays where it was, and is smooth. (Not alpha to coverage: the PS2 cuts at
+  the middle of the first hole texel, where the filtered alpha stops rising, so alpha says nothing of how near the edge is.)
+  Only textures with holes pay for it.
+- **Smaller copies of cut-outs.** The test's limit follows the size of the copy read, so that leaves and grass do not grow
+  as they go away.
+- **2D**: every texture is read by a filter that goes through its texels (Catmull-Rom), sharp at any size, where the PS2 read
+  most of it unfiltered. It never looks past the part of the sheet a quad shows, so tiles have no seams, and the game's
+  "0.13 to 127.87" is put on the texels' edges where each was one of the PS2's pixels. Strict pictures keep all of the PS2's.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
   around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by

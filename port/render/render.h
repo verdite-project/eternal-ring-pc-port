@@ -221,6 +221,7 @@ typedef struct {
                                    with RenderSettings.bent_textures, and in strict pictures */
     bool whole_triangles;       /* a triangle with a corner behind the eye, or far off the picture, is not drawn, as on the
                                    PS2; without this it is cut at the eye. Strict drops them always */
+    bool early_near;            /* that rule holds from Z 2^20 on, about 16 units from the eye, not from 1 unit */
     bool cut;
     const char *tag;            /* who draws it: a string that stays */
 } RenderInstance;
@@ -244,7 +245,8 @@ typedef struct {
     RenderTexture texture;
     bool nearest;
     bool clamp_texture;
-    bool smooth;           /* sharper and smoother than bilinear where the texture is drawn larger (Catmull-Rom) */
+    bool smooth;           /* sharper and smoother than bilinear where the texture is drawn larger (Catmull-Rom), and
+                              nothing of the texture around the part shown; `nearest` then counts in strict pictures only */
     RenderBlend blend;
     float fix;
     bool cut_holes;

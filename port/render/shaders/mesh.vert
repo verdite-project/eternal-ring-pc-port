@@ -69,9 +69,10 @@ void main() {
     v_colour = clamp(v_colour, 0.0, 255.0);
     v_fog = fog;
 
+    float most_z = (uint(inst.point_colour.w) & 4u) != 0u ? Z_ONE / 16.0 : Z_ONE;
 #if !STRICT
-    if (inst.point_colour.w >= 2.0 &&
-        (z > Z_ONE * w || any(greaterThan(abs(clip.xy) * scene.pixels.xy, vec2(2047.0 * w)))))
+    if ((uint(inst.point_colour.w) & 2u) != 0u &&
+        (z > most_z * w || any(greaterThan(abs(clip.xy) * scene.pixels.xy, vec2(2047.0 * w)))))
         v_dropped = 1.0;
 #else
     {
@@ -80,7 +81,7 @@ void main() {
         v_colour = floor(v_colour);
         vec2 at = (clip.xy / w * scene.pixels.xy) + 2048.0;
         if (!(w > 0.0) || any(lessThan(at, vec2(1.0))) || any(greaterThan(at, vec2(4095.0))) || z < 0.0 ||
-            z > Z_ONE * w) {
+            z > most_z * w) {
             v_dropped = 1.0;
         } else {
             at = floor(at * 16.0) / 16.0;

@@ -646,6 +646,20 @@ static RenderLights lights_of(const NativeModel *m) {
     return l;
 }
 
+/* People and monsters lose the triangles that come too near, so that one at arm's length does not cover the picture with
+ * the inside of its skin; walls, and what the player holds, are cut at the eye. */
+static bool is_actor(const NativeModel *m) {
+    return strcmp(m->tag, "actor") == 0;
+}
+
+/* What all drawers of strips have in common. Their Z is in sixteenths when they hold it against 0xFFFFFF, so that they
+ * give up at 16 units from the eye, not at 1. */
+static void strip_rules(const NativeModel *m, RenderInstance *in) {
+    in->flat_texture = true;
+    in->early_near = true;
+    in->whole_triangles = is_actor(m);
+}
+
 void native_packet(const NativeModel *m, const void *slots, const void *packet) {
     RenderInstance in;
     RenderLights lights;
@@ -661,14 +675,14 @@ void native_packet(const NativeModel *m, const void *slots, const void *packet) 
     lights = lights_of(m);
     in.lights = &lights;
     in.shade = RENDER_SHADE_LIT;
-    in.whole_triangles = strcmp(m->tag, "actor") == 0; /* (walls, and what the player holds, are cut at the eye) */
+    in.whole_triangles = is_actor(m);
     if (!packet_point_lit(m, slots, packet)) {
         in.point_light[3] = 0;
     }
     draw(m, packet_mesh(m, slots, packet), &in);
 }
 
-/* The drawers for people and monsters leave out a part none of whose vertices is on the screen, or not far off it: one
+/* The drawer for people and monsters leaves out a part none of whose vertices is on the screen, or not far off it: one
  * so near that it reaches past all sides goes, and what is behind it is seen. Settled here, once for a step of the game,
  * so that all pictures up to the next step agree. A part that is off to one side covers nothing, and a wider picture may
  * show it: it stays. Returns how many are left. */
@@ -693,7 +707,7 @@ static uint32_t leave_out_parts(const NativeModel *m, const NativePart *parts, u
                 eye[k] = view[0][k] * world[0] + view[1][k] * world[1] + view[2][k] * world[2] + view[3][k];
             }
             z = eye[2] > 0 ? camera->z_scale / eye[2] + camera->z_offset : -1;
-            if (z < 0 || z > 0xFFFFFF) {
+            if (z < 0 || z > 0xFFFFF) {
                 continue;
             }
             x = camera->focal[0] * eye[0] / eye[2] + camera->centre[0] - RENDER_SCREEN_W / 2;
@@ -718,7 +732,7 @@ void native_strips_lit(const NativeModel *m, const NativePart *parts, uint32_t p
         return;
     }
     in = start(m, n);
-    in.flat_texture = in.whole_triangles = true;
+    strip_rules(m, &in);
     if (!bridge_world_camera(&in.camera) || leave_out_parts(m, parts, n) == 0) {
         return;
     }
@@ -782,8 +796,8 @@ void native_strips_environment(const NativeModel *m, const NativePart *parts, ui
         return;
     }
     in = start(m, n);
-    in.flat_texture = in.whole_triangles = true;
-    if (!bridge_world_camera(&in.camera) || leave_out_parts(m, parts, n) == 0) {
+    strip_rules(m, &in);
+    if (!bridge_world_camera(&in.camera)) {
         return;
     }
     lights = lights_of(m);
@@ -826,7 +840,7 @@ void native_strips_colour(const NativeModel *m, const NativePart *parts, const f
         return;
     }
     in = start(m, n);
-    in.flat_texture = true;
+    strip_rules(m, &in);
     if (!bridge_world_camera(&in.camera)) {
         return;
     }
@@ -846,7 +860,7 @@ void native_strips_sky(const NativeModel *m, const NativePart *parts, NativeMatr
         return;
     }
     in = start(m, n);
-    in.flat_texture = true;
+    strip_rules(m, &in);
     /* The game puts 65536 where its matrix has the Z row's own number, which comes to a Z of 1 or 2 out of 2^24 all
      * over: behind everything. With W = middle - z the same numbers are a camera's. */
     bridge_camera_numbers(screen, &c);

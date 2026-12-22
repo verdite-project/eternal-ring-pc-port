@@ -726,6 +726,57 @@ void test_blends() {
     }
 }
 
+// A cut-out's edge: with samples it is smooth and where it was.
+void test_cut_outs() {
+    std::vector<uint32_t> half(64, rgba(200, 200, 200, 128));
+    for (size_t x = 32; x < 64; x++)
+        half[x] = rgba(200, 200, 200, 255);
+    RenderTexture tex = render_texture_rgba(half.data(), 64, 1);
+    const float white[4] = {128, 128, 128, 128};
+    RenderCamera cam = game_camera();
+    // (one texel is 10 pixels here; and at the quarter of the size, 2.5 of them a pixel: the smaller copies)
+    for (float wide : {640.0f, 25.6f}) {
+        double edge[2];
+        for (int samples : {1, 4}) {
+            settings(false, [&](RenderSettings &x) { x.width = 640, x.height = 448, x.samples = samples, x.anisotropy = 16; });
+            double sum = 0;
+            int between = 0;
+            for (int step = 0; step < 8; step++) { // (moved by an eighth of a pixel each time)
+                RenderVertex v[4]{};
+                for (int i = 0; i < 4; i++) {
+                    v[i].position[0] = (float(step) / 8 + (i & 1 ? wide : 0) - 320) * 1000 / 512;
+                    v[i].position[1] = ((i & 2 ? 224.0f : 0.0f) - 112) * 1000 / 256;
+                    v[i].position[2] = 1000;
+                    v[i].uv[0] = float(i & 1);
+                    v[i].uv[2] = 1;
+                    memcpy(v[i].colour, white, sizeof white);
+                }
+                const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
+                RenderMeshPart part{0, 6, tex, false};
+                RenderMesh mesh = render_mesh_create(v, 4, index, 6, &part, 1);
+                begin();
+                RenderInstance in = instance_of(mesh, render_add_camera(&cam, 1));
+                in.state.holes = RENDER_HOLES_CUT;
+                in.clamp_texture = true;
+                render_draw(&in);
+                render_frame_end();
+                Picture p = read("cut_outs");
+                for (int x = 0; x < 640; x++) {
+                    sum += p.r(x, 200) / 200.0;
+                    between += p.r(x, 200) > 20 && p.r(x, 200) < 180 && x > 3;
+                }
+                render_mesh_destroy(mesh);
+            }
+            edge[samples > 1] = sum / 8;
+            CHECK(samples > 1 ? between >= 4 : between == 0, "%d samples: %d of 8 edges are smooth", samples, between);
+        }
+        // (from the full size: solid to the middle of the first hole)
+        double want = 32.5 * wide / 64;
+        CHECK(near(edge[0], want, 0.6) && near(edge[1], want, 0.6), "at %.0f: the edge at %.2f and %.2f, not %.2f", wide,
+              edge[0], edge[1], want);
+    }
+}
+
 // ---- flat: the 2D, wide pictures, captures ----
 
 void test_flat() {
@@ -774,6 +825,41 @@ void test_flat() {
         CHECK(p.r(550, 50) == 0 && p.g(550, 50) == 0, "a hole is drawn");
         CHECK(p.r(428, 50) >= 49 && (p.g(428, 50) > 100) == strict, "the hole's colour shows: %d %d", p.r(428, 50),
               p.g(428, 50));
+    }
+
+    // `smooth`: its own texels at its own size, though the game's numbers lie a little inside them; nothing of what is
+    // around the part shown; no rim of what alpha 0 hides.
+    std::vector<uint32_t> sheet(16 * 16, rgba(255, 0, 255, 128));
+    for (int y = 4; y < 12; y++)
+        for (int x = 4; x < 12; x++)
+            sheet[size_t(y) * 16 + x] = rgba(0, uint32_t(x * 16), uint32_t(y * 16), 128);
+    RenderTexture atlas = render_texture_rgba(sheet.data(), 16, 16);
+    const uint32_t rim[2] = {rgba(200, 200, 200, 128), rgba(0, 0, 0, 0)};
+    RenderTexture faded = render_texture_rgba(rim, 2, 1);
+    for (int scale : {1, 5}) {
+        settings(false, [&](RenderSettings &x) { x.width = 640 * scale, x.height = 448 * scale, x.samples = 4; });
+        begin(100, 100, 100);
+        RenderStyle2d s = style_of(RENDER_OPAQUE, atlas);
+        s.smooth = true;
+        RenderPoint2d corners[2] = {{20, 10, 4.13f / 16, 4.0f / 16, 1, {128, 128, 128, 128}},
+                                    {28, 14, 11.87f / 16, 11.99f / 16, 1, {128, 128, 128, 128}}};
+        render_sprite(&s, corners);
+        s.blend = RENDER_OVER;
+        s.texture = faded;
+        sprite(s, 100, 10, 200, 20, 128, 128, 128, 128);
+        render_frame_end();
+        Picture p = read("flat_smooth");
+        for (int y = 0; y < 8; y++)
+            for (int x = 0; x < 8; x++)
+                CHECK_RGB(p, (20 + x) * scale + scale / 2, (20 + y) * scale + scale / 2, 0, (4 + x) * 16, (4 + y) * 16,
+                          1.01);
+        int stray = 0, dark = 0;
+        for (int y = 20 * scale; y < 28 * scale; y++)
+            for (int x = 20 * scale; x < 28 * scale; x++)
+                stray += p.r(x, y) > 0;
+        for (int x = 100 * scale; x < 200 * scale; x++)
+            dark += p.r(x, 30 * scale) < 99;
+        CHECK(!stray && !dark, "at %dx: %d pixels of what is around, %d of the hidden colour", scale, stray, dark);
     }
 
     // The half line of an odd field.
@@ -1111,6 +1197,18 @@ void test_menu() {
     CHECK(render_read_window(1, pixels.data(), w, h) && at(305, 110) == 0x28C864, "the texture is still there");
     render_ui(nullptr);
     CHECK(render_read_window(1, pixels.data(), w, h) && at(110, 110) == 0, "the menu is still there");
+
+    // A picture eight times as large as the window: each of its pixels counts, so thin lines give one even grey
+    settings(false, [](RenderSettings &x) { x.width = 2560, x.height = 1920; });
+    begin();
+    for (int i = 0; i < 640; i++) // (one column in four white)
+        sprite(style_of(RENDER_OPAQUE), float(i), 0, float(i) + 0.25f, 224, 255, 255, 255, 128);
+    render_frame_end();
+    CHECK(render_read_window(1, pixels.data(), 320, 240), "no picture fitted to a small window");
+    int uneven = 0;
+    for (int i = 0; i < 320 * 240; i++)
+        uneven += std::abs(int(pixels[size_t(i)] & 255) - 64) > 1;
+    CHECK(!uneven, "%d pixels of a large picture fitted to a small window are not the middle of its own", uneven);
 }
 
 void test_window() {
@@ -1139,7 +1237,8 @@ void test_window() {
 int main(int argc, char **argv) {
     std::map<std::string, void (*)()> groups = {
         {"memory", test_memory}, {"between", test_between}, {"meshes", test_meshes}, {"blends", test_blends},
-        {"flat", test_flat},     {"frames", test_frames},   {"movie", test_movie}, {"layers", test_layers},
+        {"cut_outs", test_cut_outs}, {"flat", test_flat}, {"frames", test_frames}, {"layers", test_layers},
+        {"movie", test_movie},
         {"menu", test_menu},     {"window", test_window}, {"speed", time_speed}};
     std::string group = argc > 1 ? argv[1] : "";
     RenderConfig config{};
@@ -1151,7 +1250,8 @@ int main(int argc, char **argv) {
     }
     if (!groups.count(group)) {
         printf(
-            "usage: er_render_test memory|between|meshes|blends|flat|frames|layers|movie|menu|window|speed [--dump DIR] [--gpu NAME]\n");
+            "usage: er_render_test memory|between|meshes|blends|cut_outs|flat|frames|layers|movie|menu|window|speed "
+            "[--dump DIR] [--gpu NAME]\n");
         return 2;
     }
     bool gpu = group != "memory" && group != "between";

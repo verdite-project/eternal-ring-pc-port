@@ -24,8 +24,8 @@ struct Lights {
 struct Instance {
     mat4 projection;
     vec4 tint;
-    vec4 point; // place, radius
-    vec4 point_colour; // w: 1 where the texture is laid without regard to depth, and 2 for whole triangles only
+    vec4 point; // place, radius; or in the 2D, the part of the texture shown
+    vec4 point_colour; // w: 1 where the texture is laid without regard to depth, + 2 whole_triangles, + 4 early_near
     vec4 fog; // F = x + y / W; what is added to z_scale and z_offset
     vec4 fog_colour;
     vec4 eye; // w: the tag's colour as r + 256 g + 65536 b when the tags are shown, else 0
@@ -73,7 +73,11 @@ const uint FLAG_BLED_LAYER = 2u;   // layer 1: the holes' colour filled from aro
 const uint FLAG_NEAREST = 4u;
 const uint FLAG_CLAMP = 8u;
 const uint FLAG_DECAL = 16u;       // the texture's colour in place of texture times colour
-const uint FLAG_SMOOTH = 32u;      // Catmull-Rom, not bilinear: RenderStyle2d.smooth
+const uint FLAG_SMOOTH = 32u;      // Catmull-Rom, not bilinear: RenderStyle2d.smooth; point: the part of the texture shown
+const uint FLAG_HOLES_SHOW = 64u;  // with it: alpha 255 is a colour like any other
+
+// Bits 8 to 11: how many samples a pixel of a cut-out is worked out for, each on its own; 0: the whole pixel at once
+const uint FLAG_SAMPLES = 256u;
 
 const uint FOG_NONE = 0u, FOG_DISTANCE = 1u, FOG_VERTEX = 2u;
 
