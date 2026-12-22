@@ -159,18 +159,22 @@ static void keep_up(RenderSettings *s, int width, int height) {
         as.height = (int)((float)width / as.aspect + 0.5f);
         as.height = as.height > height ? height : as.height;
     }
+    if (as.screen.shader != settings.screen.shader || (as.sharpening > 0) != (settings.sharpening > 0)) {
+        ease_other_shader(&ease);
+    }
     render_stats(&stats);
     before = as;
     ease_apply(&ease, &before, size, samples);
-    seen = ease_see(&ease, stats.gpu_pictures, stats.gpu_seconds, rate_asked());
+    seen = ease_see(&ease, stats.gpu_pictures, stats.gpu_seconds, stats.gpu_shader_seconds, rate_asked());
     if ((seen == EASE_SLOW && ease_down(&ease, &as, size, samples)) ||
         (seen == EASE_ROOM && ease_up(&ease, &as, size, samples))) {
         RenderSettings then = as;
 
         ease_apply(&ease, &then, size, samples);
         if (seen == EASE_SLOW) {
-            port_log("native: this graphics card is too slow for %d lines and %d samples: %d and %d from here on",
-                     before.height, before.samples, then.height, then.samples);
+            port_log("native: this graphics card is too slow for %d lines and %d samples%s: %d and %d from here on",
+                     before.height, before.samples, ease.for_shader ? " with this screen shader" : "", then.height,
+                     then.samples);
         } else {
             port_log("native: this graphics card has had time to spare for a minute: %d lines and %d samples again",
                      then.height, then.samples);
@@ -184,6 +188,16 @@ static void keep_up(RenderSettings *s, int width, int height) {
         }
         s->samples = as.samples;
     }
+}
+
+double port_native_shader_slow(void) {
+    RenderStats stats;
+
+    if (!started || !easing || !ease.for_shader) {
+        return 0;
+    }
+    render_stats(&stats);
+    return stats.gpu_shader_seconds * 1000;
 }
 
 int port_native_eased(int *lines, int *of_samples) {

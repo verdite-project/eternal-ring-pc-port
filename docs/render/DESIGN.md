@@ -185,7 +185,7 @@ not needed: the next frame draws all of it.
   screen's lines are the game's 448 where the picture has 3 window pixels for each (1344 high), else 224 of two each, so that
   the gaps show. The player menu is over it, untouched. The picture that is compared with the software renderer never has
   it. In a 2560x1440 window it costs 1 to 4.2 ms on the Radeon of a desktop Ryzen, a tenth of a millisecond on an RTX
-  5080; the picture that is drawn smaller by itself (Speed) does not count that.
+  5080, and the picture that is drawn smaller by itself (Speed) counts that.
 - **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
   conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
   title and the movies are 4:3 pictures with black sides.
@@ -296,7 +296,9 @@ port/game_render): on a processor's own GPU, when most of the last 90 pictures t
 its time where fewer than 60 a second are asked for), 1440 lines, then 1080, then 2x, then 720 lines, then no
 anti-aliasing. After a minute in which the level above would have taken less than 80% of the time (by its pixels and
 samples), up by one, and that twice in a run at the most, so that it never swings. Never what the player has chosen in the
-menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
+menu, whose rows say it. The time of a screen shader or the sharpening is in all of this, but told apart, as fewer lines do
+not make it less: where a picture is late only with it, the shader stays on and its row in the menu says so, and once it
+is turned off or changed the picture is as large again at once. A graphics card of its own is left alone: one that is late once is busy with something else.
 
 Memory: 192 MB at the defaults in a 1920x1080 window, 552 MB at 3840x2160 with 4x (320 MB without), the window's own
 images not counted.
