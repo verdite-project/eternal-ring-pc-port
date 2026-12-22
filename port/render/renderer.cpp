@@ -249,6 +249,10 @@ public:
         scrolled_.clear();
         set_fog(info.fog_colour[0], info.fog_colour[1], info.fog_colour[2]);
     }
+    void use_game_fov() {
+        if (next_)
+            next_->info.game_fov = true;
+    }
     void set_fog(uint8_t r, uint8_t g, uint8_t b) {
         fog_colour_[0] = r;
         fog_colour_[1] = g;
@@ -1336,7 +1340,7 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
     stats.cut = moved.cut;
     stats.unpaired = moved.unpaired;
 
-    const float wide = shape_of(settings), view = fov_of(settings);
+    const float wide = shape_of(settings), view = now.info.game_fov ? 1.0f : fov_of(settings);
     GpuScene scene{};
     scene.pixels[0] = RENDER_SCREEN_W / 2 * wide * view;
     scene.pixels[1] = RENDER_SCREEN_H / 2 * view;
@@ -1407,6 +1411,7 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         g.fix = f.style.fix;
         g.eye[3] = settings.tags ? packed_colour(f.style.tag) : 0;
         float across = f.stretch ? 1 : wide;
+        float nearer = f.style.anchor == RENDER_ANCHOR_WORLD && !f.stretch ? 1 / view : 1;
         float edge = f.stretch                               ? 0
                      : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
                      : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
@@ -1417,8 +1422,10 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
             const ScenePoint &p = now.points[k];
             GpuPoint q{};
-            q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) / across + edge + scene.sample_shift[0];
-            q.place[1] = p.y / (RENDER_SCREEN_H / 2) - 1 + scene.sample_shift[1];
+            q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) * nearer / across + edge + scene.sample_shift[0];
+            if (f.style.anchor == RENDER_ANCHOR_SIDES) // which edge, and how far in from it; q: the shape left between, over 4:3
+                q.place[0] = p.x * (1 - p.s * std::max(0.0f, 1 - p.q / wide));
+            q.place[1] = (p.y / (RENDER_SCREEN_H / 2) - 1) * nearer + scene.sample_shift[1];
             q.stq[0] = part.start[0] + part.times[0] * p.s;
             q.stq[1] = part.start[1] + part.times[1] * p.t;
             q.stq[2] = p.q;
@@ -1945,6 +1952,19 @@ void render_frame_cut(void) {
         self->next_->cut = true;
 }
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue) { self->set_fog(red, green, blue); }
+void render_use_game_fov(void) { self->use_game_fov(); }
+void render_side_bars(float aspect, float in) {
+    const float left = aspect / (4.0f / 3.0f);
+    RenderStyle2d style{};
+    style.blend = RENDER_OPAQUE;
+    style.anchor = RENDER_ANCHOR_SIDES;
+    style.tag = "side bars";
+    for (float side : {-1.0f, 1.0f}) {
+        const RenderPoint2d p[2] = {{side, 0, 0, 0, left, {0, 0, 0, 128}},
+                                    {side, RENDER_SCREEN_H, in, 0, left, {0, 0, 0, 128}}};
+        render_sprite(&style, p);
+    }
+}
 
 RenderCameraId render_add_camera(const RenderCamera *camera, uint64_t id) {
     if (!self->building("render_add_camera"))

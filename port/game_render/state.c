@@ -146,6 +146,44 @@ void native_test(int context, uint64_t test) {
     now.test[second(context)] = test;
 }
 
+static uint64_t kept_state[4];
+
+void native_state_push(void) {
+    memcpy(kept_state, now.alpha, sizeof now.alpha);
+    memcpy(kept_state + 2, now.test, sizeof now.test);
+}
+
+void native_state_pop(void) {
+    memcpy(now.alpha, kept_state, sizeof now.alpha);
+    memcpy(now.test, kept_state + 2, sizeof now.test);
+}
+
+const float *native_part_bones[NATIVE_MOST_PARTS];
+NativePart native_parts[NATIVE_MOST_PARTS];
+uint8_t native_shines[NATIVE_MOST_PARTS];
+
+void *native_memory(size_t size) {
+    static void *memory;
+    static size_t has;
+
+    if (memory == NULL) {
+        memory = calloc(1, size);
+        has = size;
+    }
+    if (memory == NULL || size != has) {
+        PORT_FATAL("no memory for the wide view");
+    }
+    return memory;
+}
+
+float native_view_widening(void) {
+    return PORT_NATIVE_ONLY ? render_view_widening() : 1.0f;
+}
+
+float native_view_heightening(void) {
+    return PORT_NATIVE_ONLY ? render_view_heightening() : 1.0f;
+}
+
 void native_fog_colour(int red, int green, int blue) {
     now.fog[0] = (uint8_t)red;
     now.fog[1] = (uint8_t)green;
