@@ -34,6 +34,9 @@ page, with the view on the prop; its script then looks at the item's kind (2 to 
 | 19 | 23 | the last bosses, then 23.6 | 21, entrance 2 | yes, the same |
 | 20 | 21 with 23.6 | the ending: nothing to play, only messages that wait for cross (21.5 counts from 1 to 9). Then stage 1000: the movies TEXT1 and STAFF, and the title | | yes, after 23's fight |
 
+The ending keeps nothing: no card is asked for or written, and after STAFF the game begins again as when it is switched on.
+A save from before the last fight goes on from there.
+
 Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the trial game.
 
 ## Bosses
@@ -49,6 +52,15 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 | 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full; without that both won and lost at 42 |
 | 52 | 9, 13, 16, 17 (42), rooted where they are; two of enemy 60 | 1000 | none: they drop rings 320 and 427, the door to 53 is open | won at level 46 to 48, also without held health |
 | 53 | 0 (40), an extra: nothing of the story asks for it | 20000 | none: it drops ring 427 and weapon 208, the door to 75 is open | won at level 50, ring 324, health held full; two of its blows kill at level 50, and at 99 the test's player, who does not dodge, still loses |
+
+The player's death in each of the last four fights gives the fall, the title and a new game, or Continue the last save.
+
+**At full speed.** Player, enemies, spells and scripts all take one step a frame, so nothing in a fight gets out of step when the
+frames never come late. The PS2 will have been late in the fights with many effects, and gave more time to react (not
+measured). Without that the shortest warnings are 14 vblanks (a quarter of a second) from the winged boss's shot or beam to the hit
+close by, 40 from the first move of the boss of 53, and about 20 before a wyvern of 52 breathes. The test's player, who never
+steps aside, can win the fights of 22, 23 and 52
+without help at levels 38 to 48; it also lost 22 with a weaker weapon, and 23 once. Only music, voices and movies go by the clock.
 
 A boss's experience is worth one level. Killing each enemy on the way once gives about level 8 in stage 2, 10 in the
 town at night, 18 in 0, 25 in 11, 28 in 13, 34 in 18, 41 in 22 (reckoned from the enemy table, not played); the tests

@@ -172,14 +172,30 @@ Counted 2026-12-22 with clang's coverage, no renderer: the plans `walk`, `actors
 | The rings' and the other menus' pages | ring forge (`RingForge_*`), lists and descriptions of rings, status details, choice of mono or stereo |
 | Shops | `ScriptOp_OpenShop`, `ShopMenu_*` |
 | The card's bad cases | no card, card changed, no space, not formatted, load failed (`McSave_Show*`) |
-| Enemies and bosses, their attacks | the drake with its breath, the orb with its children (`Orb_*`, `OrbChild_*`, `effect_orb_*`), wind zones, `HomeReturn_WalkHome`, some reactions of wyverns, stalkers, guardians and lurkers |
-| Spells that none of the 127 rings casts | `FanBolt*`, `ForwardShockwave_Update`, `WaveSpell_*`, `ClusterSpell_*`, `HeldOrbSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update`. Probably the bosses' |
-| About 65 more particle and effect functions | `Particle_UpdateRingBurst`, `Particle_*Vortex`, `Particle_UpdateGlide` and others, probably of those same spells |
+| Enemies and bosses, their attacks | `HomeReturn_WalkHome`, some reactions of stalkers, guardians and lurkers |
 | Scenes | a person walking to a point, the camera aimed at one, things that spin |
-| The player's death seen by the camera | `Player_StepDeathCamera`. The game over itself was played, without coverage |
 
 The list has the native renderer's five hooks too, which need a renderer to run. A function that was entered is not thereby
 tested in all it does.
+
+Since then the end of the game was played with `--routes finale` and some fights beside it, and looked at in both renderers.
+Of what this list had as probably the bosses':
+
+- **Seen:** the orb of 23 with its children, its shots, sweep and charge; the winged boss's volley and its beam (`HeldOrbSpell`);
+  the drake of 12 with its breath; the diving boss of 18; the first boss's wave (`ForwardShockwave`); the burning
+  blade that ring 320 gives (`BeamEffect`); the death camera.
+- **No caller found:** about 70 functions. The enemies' and the rings' spells are 176 records on the disc, and a kind of
+  spell is cast by a record, by its number in the code, or by a stage's script. Kinds 3, 20, 21, 31, 32, 35, 40 to 42, 44,
+  97, 126, 127 and 141 have none of these (`TripleRingSpell`, `ClusterSpell`, `WaveSpell`, `RadialBurstSpell`,
+  `WindBladeSpell` and others). This was found by reading, not by running.
+- **A record has them, no caller of the record was found:** `FanSpell` with `FanBolt` (1), `StarShotSpell` (166, 173).
+- **Scripts ask for them, not yet seen:** kinds 94 and 95 in stage 12, particle 37 in stage 0.
+- **No stage has the enemy:** 16, 25 and 49 (the wind zones).
+- The winged boss's flinch: a blow at level 99 with weapon 208 is not hard enough for it.
+
+A number compared with an exact value after a sine, a root or a sum was looked for in all of the game: where it ends or starts
+something. Two such places hung on the library's rounding, the orb's sweep and `Sentinel_TurnAndHop`; both go on since the
+sines are rounded to the nearest number. The others count whole steps or have a margin.
 
 ## Found on the way
 
