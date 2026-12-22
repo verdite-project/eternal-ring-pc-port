@@ -71,7 +71,8 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | at enemies, over 580 pictures (`--plan duel`, 16 stages; `--plan rings`, stages 17 and 60 to 62) | none over 1%; the most 0.38% |
 | play with menus, 304 pictures over 38 stages (`--plan walk`), soft drawing every frame | none over 1%; the most, 0.96%, are menus |
 
-Played, with the validation layer and no word from it: the story from New Game to the gate (`tools/story_test.py`), and
+Played, with the validation layer and no word from it: the story from New Game to the gate (`tools/story_test.py`, one
+picture drawn in 150 vblanks), and
 from New Game to the first fight in real time at 240 pictures a second. A turn beside six enemies at 240 a second (stages 0,
 17, 61 and 62): each part of a close one comes and goes once, nothing goes on, off and on again.
 
