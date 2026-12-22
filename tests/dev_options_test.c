@@ -36,6 +36,8 @@ int main(void) {
 
     CHECK(dev_option_do("+60:cast:12") && last()->verb == DEV_CAST && last()->number == 12 && last()->when == 60 &&
           last()->after_start);
+    CHECK(dev_option_do("+5:gain:5000") && last()->verb == DEV_GAIN && last()->number == 5000);
+    CHECK(!dev_option_do("+5:gain"));
     CHECK(dev_option_do("900:kill") && last()->number == -1 && !last()->after_start);
     CHECK(dev_option_do("900:kill:4") && last()->number == 4);
     CHECK(dev_option_do("+1:touch:item:7") && last()->kind == DEV_ITEM && last()->number == 7);
@@ -43,6 +45,8 @@ int main(void) {
     CHECK(dev_option_do("+1:stage:5:1") && last()->stage.stage == 5 && last()->stage.entrance == 1);
     CHECK(dev_option_do("+1:goto:1,2,3") && last()->stage.place[2] == 3.0f);
     CHECK(dev_option_do("+1:press:up+circle:30") && strcmp(last()->text, "up+circle:30") == 0);
+    CHECK(dev_option_do("9:wear:2:12") && last()->number == 2 && last()->count == 12 && !dev_option_do("9:wear:6:12") &&
+          !dev_option_do("9:wear:2"));
     CHECK(dev_option_do("+1:report") && dev_option_do("5:save:3") && !dev_option_do("5:save"));
     CHECK(!dev_option_do("+1:touch:door:7") && !dev_option_do("+1:cast") && !dev_option_do("cast:1") &&
           !dev_option_do("+1:dance") && !dev_option_do("+1:report:1") && !dev_option_do("@no such file"));

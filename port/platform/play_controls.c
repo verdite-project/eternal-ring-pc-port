@@ -47,11 +47,17 @@ float play_stick_amount(int value, int toward_high) {
 void play_action_amounts(const PortControls *controls, PlayBindingAmount amount_of, const void *devices,
                          float out[PLAY_ACTION_COUNT]) {
     for (int i = 0; i < PLAY_ACTION_COUNT; i++) {
+        int action = PORT_ACTION_PLAY_FIRST + i;
+        int turns = action >= ACTION_TURN_LEFT && action <= ACTION_LOOK_DOWN;
         float most = 0.0f;
 
         for (int slot = 0; slot < BINDING_SLOTS; slot++) {
             int binding = controls->bindings[PORT_ACTION_PLAY_FIRST + i][slot];
             float amount = binding != BINDING_NONE ? amount_of(binding, devices) : 0.0f;
+
+            if (turns && BINDING_KIND(binding) == BINDING_STICK) {
+                amount *= (float)controls->stick_turn_speed / 100.0f;
+            }
 
             most = amount > most ? amount : most;
         }

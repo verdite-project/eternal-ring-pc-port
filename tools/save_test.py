@@ -125,11 +125,56 @@ def round_trip(case):
     if not data(case.card, 1).exists():
         case.check(False, "no second save")
         return
-    one, two = data(case.card, 0).read_bytes(), data(case.card, 1).read_bytes()
+    same(case, data(case.card, 0).read_bytes(), data(case.card, 1).read_bytes())
+
+
+# The save's tables (docs/SAVES.md): where, how many entries, bytes each
+STAGE = 1
+WORLD_FLAGS, ITEMS_TAKEN, ENEMIES = (0x720, 0x40), (0x2020, 0x10), (0x2660, 0x20)  # 100 stages each
+BAG = (0xD320, 0xD470)  # weapons, items, rings, gems: a count each
+
+
+def late_save(case):
+    """A save as at the end of a long game: level 99 by the game's own way, 99 of each thing, every item of every stage
+    taken, and every flag and enemy count of the other stages used"""
+    new_save(case, play=("+20:gain:99999999", "+60:goto:300,-150,400,1.5,0.1"))
+    path = data(case.card, 0)
+    if not path.exists():
+        case.check(False, "no save on the card")
+        return None
+    image = bytearray(path.read_bytes())
+    for i in range(*BAG):
+        image[i] = 99 if image[i] else 0
+    for (at, size), value in ((ITEMS_TAKEN, 0xFF), (WORLD_FLAGS, 1), (ENEMIES, 1)):
+        for stage in range(100):
+            if stage != STAGE or value == 0xFF:
+                image[at + stage * size:at + (stage + 1) * size] = bytes([value]) * size
+    image[SEAL:SEAL + 8] = bytes(8)  # (as a PS2's: without a checksum)
+    path.write_bytes(image)
+    return bytes(image)
+
+
+def late_game(case):
+    """The late save loads, and saved again it is the same"""
+    one = late_save(case)
+    if one is None:
+        return
+    keys, end = save_keys(100, 1)
+    load(case, then=[*keys, "--do", f"+{end}:report"], frames=2300)
+    case.check(loaded(case) and case.in_play(), "the save did not load")
+    case.check("level 99;" in case.log, "not level 99")
+    if not data(case.card, 1).exists():
+        case.check(False, "no second save")
+        return
+    same(case, one, data(case.card, 1).read_bytes())
+
+
+def same(case, one, two):
     case.check(len(one) == BYTES and len(two) == BYTES, "a save is not as long as the game's")
     other = [i for i in range(min(len(one), len(two)))
              if one[i] != two[i] and not any(a <= i < b for a, b in RUNS_ON)]
-    case.check(not other, "the state differs after the load, at " + ", ".join(f"{i:#x}" for i in other[:12]))
+    case.check(not other, f"the state differs after the load in {len(other)} bytes, at " +
+               ", ".join(f"{i:#x}" for i in other[:12]))
 
 
 def overwrite(case):
@@ -218,6 +263,7 @@ def flip(at):
 
 CASES = {
     "round_trip": round_trip,
+    "late_game": late_game,
     "overwrite": overwrite,
     "second_card": second_card,
     "no_card": no_card,

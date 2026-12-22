@@ -12,6 +12,9 @@ int port_window_open(int for_vulkan);
 /* The SDL_Window, NULL while there is none. */
 void *port_window_handle(void);
 void port_window_close(void);
+/* A hidden window for a test of the whole program: "PICTURE:WIDTHxHEIGHT,...", its size from each of those pictures on.
+   Before port_window_open; no controller is opened then. 0 when the text is not that. */
+int port_window_hidden_sizes(const char *text);
 /* 1 while the window is open. */
 int port_window_is_open(void);
 /* Shows a picture's pixels (none when its size is 0) and handles the window's events: closing it ends the program. */

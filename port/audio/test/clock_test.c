@@ -170,7 +170,34 @@ static void test_hold(void) {
     }
     check(silent, "held: silence after the fade", silent, 1);
     check(sound_time() == before + 480, "held: the sound stands still", (double)(sound_time() - before), 480);
+    /* a volume's tone: heard as loud as asked, the sound still standing; nothing at 0 */
+    {
+        int loudest[3] = {0, 0, 0};
+        static const float gains[3] = {1.0f, 0.5f, 0.0f};
+
+        for (int k = 0; k < 3; k++) {
+            sound_clock_sample(gains[k]);
+            for (int pull = 0; pull < 40; pull++) {
+                sound_clock_pull(frames, 1024);
+                for (int i = 0; i < 1024 * 2; i++) {
+                    int size = abs(frames[i]);
+                    int step = i < 2 ? 0 : abs(frames[i] - frames[i - 2]);
+
+                    loudest[k] = size > loudest[k] ? size : loudest[k];
+                    if (step > 1000) {
+                        check(0, "the tone clicks: a step of", step, 1000);
+                    }
+                }
+            }
+            check(frames[2047] == 0, "the tone ends", frames[2047], 0);
+        }
+        check(loudest[0] > 5000 && loudest[0] < 10000, "the tone's loudest", loudest[0], 7000);
+        check(abs(loudest[1] * 2 - loudest[0]) < loudest[0] / 20, "half of it", loudest[1], loudest[0] / 2);
+        check(loudest[2] == 0, "none at 0", loudest[2], 0);
+        check(sound_time() == before + 480, "the tone: the sound stands still", (double)(sound_time() - before), 480);
+    }
     sound_clock_hold(0);
+    sound_clock_sample(1.0f); /* (only while held) */
     sound_clock_pull(frames, 1024);
     check(sound_time() == before + 480 + 1024, "let go: it goes on from there", (double)(sound_time() - before), 1504);
 }

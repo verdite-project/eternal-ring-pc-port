@@ -2,27 +2,21 @@
 // For each picture that has something to show, the context is laid out in the picture's own pixels and recorded as
 // triangles (ui_render.hpp); what shows the picture draws those. Nothing is loaded before the first thing to show, and
 // nothing is laid out while there is none.
-//
-// The drawing with SDL_RenderGeometryRaw is Holyland's launcher's, by way of Citadel.
 #include <SDL3/SDL.h>
 
 #include <RmlUi/Core.h>
 
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <unordered_map>
-#include <vector>
 
-#include "key_glyphs.hpp"
 #include "player_menu.hpp"
-#include "ring_pictures.hpp"
 #include "rows_rml.hpp"
 #include "ui_frame.h"
 #include "ui_pixels.hpp"
 #include "ui_render.hpp"
+#include "ui_sdl.hpp"
 #include "ui_ties.hpp"
 
 extern "C" {
@@ -34,19 +28,6 @@ extern "C" {
 }
 
 namespace {
-
-// The style sheets are laid out for a picture of 1260 x 780 dp: the dp fitted to the window, never below 0.4 pixels
-constexpr float LAYOUT_WIDTH_DP = 1260.0f, LAYOUT_HEIGHT_DP = 780.0f, LEAST_DP = 0.4f;
-
-class Pictures final : public ui::ImageSource {
-  public:
-    bool has(const std::string &source) const override {
-        return ui::is_key_glyph_source(source) || ui::is_ring_source(source);
-    }
-    std::optional<ui::TextureUpload> load(const std::string &source) const override {
-        return ui::is_ring_source(source) ? ui::load_ring(source) : ui::load_key_glyph(source);
-    }
-};
 
 class Ui {
   public:
@@ -66,7 +47,7 @@ class Ui {
 
     ui::SystemTies system_;
     ui::AssetFiles files_;
-    Pictures pictures_;
+    ui::MenuPictures pictures_;
     ui::Recorder recorder_;
     bool rml_started_ = false, ready_ = false;
     Rml::Context *context_ = nullptr;
@@ -75,9 +56,7 @@ class Ui {
     std::string notice_text_;
     bool notice_shown_ = false;
 
-    std::unordered_map<ui::TextureId, SDL_Texture *> textures_; // draw_sdl's
-    std::vector<float> xy_, uv_;
-    std::vector<SDL_FColor> colours_;
+    ui::SdlDrawer sdl_drawer_;
     ui::PixelDrawer pixel_drawer_;
 };
 
@@ -105,10 +84,7 @@ Ui::Ui(bool hint) {
 
 Ui::~Ui() {
     if (rml_started_) {
-        Rml::Shutdown(); // (the textures it lets go of go to the recorder: SDL's all go below)
-    }
-    for (auto &[id, texture] : textures_) {
-        SDL_DestroyTexture(texture);
+        Rml::Shutdown();
     }
 }
 
@@ -146,8 +122,7 @@ const ui::Frame *Ui::frame(int width, int height) {
     if (!notice && !hint && !menu_.shown()) {
         return nullptr;
     }
-    const float dp =
-        std::max(std::min(float(width) / LAYOUT_WIDTH_DP, float(height) / LAYOUT_HEIGHT_DP), LEAST_DP);
+    const float dp = ui::dp_for(width, height);
     recorder_.begin_frame(width, height);
     context_->SetDimensions(Rml::Vector2i(width, height));
     context_->SetDensityIndependentPixelRatio(dp);
@@ -164,75 +139,11 @@ void Ui::draw_pixels(uint32_t *pixels, int width, int height) {
     }
 }
 
-// On SDL's renderer, in its output's pixels: the new textures made, the triangles drawn (colours and textures are
-// premultiplied), the textures no longer used let go
 void Ui::draw_sdl(SDL_Renderer *renderer) {
     int width = 0, height = 0;
-    const ui::Frame *f = SDL_GetCurrentRenderOutputSize(renderer, &width, &height) ? frame(width, height) : nullptr;
-    if (f == nullptr) {
-        return;
-    }
-    bool good = true;
-    for (const ui::TextureUpload &upload : f->uploads) {
-        SDL_Texture *texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
-                                                 upload.width, upload.height);
-        if (texture == nullptr || !SDL_UpdateTexture(texture, nullptr, upload.rgba.data(), upload.width * 4) ||
-            !SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED) ||
-            !SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR)) {
-            good = false;
-            SDL_DestroyTexture(texture);
-            continue;
-        }
-        textures_[upload.id] = texture;
-    }
-    good = SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_BLEND_PREMULTIPLIED) && good;
-    for (const ui::Draw &draw : f->draws) {
-        SDL_Texture *texture = nullptr;
-        if (draw.texture != 0) {
-            auto found = textures_.find(draw.texture);
-            if (found == textures_.end()) {
-                continue;
-            }
-            texture = found->second;
-        }
-        // the draw's vertices: those its indices reach, from vertex_offset
-        uint32_t highest = 0;
-        for (uint32_t i = 0; i < draw.index_count; i++) {
-            highest = std::max(highest, f->indices[draw.first_index + i]);
-        }
-        const size_t count = size_t(highest) + 1;
-        xy_.resize(count * 2);
-        colours_.resize(count);
-        uv_.resize(count * 2);
-        for (size_t i = 0; i < count; i++) {
-            const ui::Vertex &v = f->vertices[draw.vertex_offset + i];
-            xy_[i * 2] = v.x + draw.translate_x;
-            xy_[i * 2 + 1] = v.y + draw.translate_y;
-            colours_[i] = SDL_FColor{float(v.r) / 255.0f, float(v.g) / 255.0f, float(v.b) / 255.0f, float(v.a) / 255.0f};
-            uv_[i * 2] = v.u;
-            uv_[i * 2 + 1] = v.v;
-        }
-        const SDL_Rect clip{draw.clip.x, draw.clip.y, draw.clip.width, draw.clip.height};
-        good = SDL_SetRenderClipRect(renderer, draw.clipped ? &clip : nullptr) &&
-               SDL_RenderGeometryRaw(renderer, texture, xy_.data(), sizeof(float) * 2, colours_.data(),
-                                     sizeof(SDL_FColor), uv_.data(), sizeof(float) * 2, int(count),
-                                     &f->indices[draw.first_index], int(draw.index_count), sizeof(uint32_t)) &&
-               good;
-    }
-    good = SDL_SetRenderClipRect(renderer, nullptr) && good;
-    good = SDL_SetRenderDrawBlendMode(renderer, SDL_BLENDMODE_NONE) && good;
-    if (!good) {
-        static bool said;
-        if (!said) {
-            said = true;
-            port_log("ui: SDL did not draw all of the menu: %s", SDL_GetError());
-        }
-    }
-    for (ui::TextureId id : f->releases) {
-        auto found = textures_.find(id);
-        if (found != textures_.end()) {
-            SDL_DestroyTexture(found->second);
-            textures_.erase(found);
+    if (SDL_GetCurrentRenderOutputSize(renderer, &width, &height)) {
+        if (const ui::Frame *f = frame(width, height)) {
+            sdl_drawer_.draw(*f, renderer);
         }
     }
 }

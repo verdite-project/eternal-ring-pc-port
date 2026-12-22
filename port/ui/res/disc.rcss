@@ -1,0 +1,76 @@
+/* The first start's page (disc.rml), over menu.rcss: the menu's colours and letters, in a window of its own */
+body {
+	decorator: vertical-gradient(#132120 #060a0b);
+}
+
+#page {
+	position: absolute;
+	left: 50%;
+	top: 34dp;
+	width: 720dp;
+	margin-left: -360dp;
+	text-align: center;
+}
+
+#emblem {
+	width: 200dp;
+	height: 200dp;
+	margin: 0 auto;
+}
+
+#emblem img {
+	display: block;
+	width: 200dp;
+	height: 200dp;
+}
+
+#name {
+	font-size: 50dp;
+	letter-spacing: 9dp;
+	margin: 4dp 0 20dp 0;
+}
+
+#asks p {
+	font-size: 21dp;
+	line-height: 1.4;
+	color: #cfcbbd;
+	margin-bottom: 8dp;
+}
+
+#problem {
+	height: 58dp;
+	padding-top: 10dp;
+	font-size: 19dp;
+	line-height: 1.3;
+	color: #e59a6c;
+}
+
+button {
+	display: block;
+	width: 320dp;
+	margin: 0 auto 10dp auto;
+	padding: 9dp 0;
+	font-size: 21dp;
+	color: #cfcbbd;
+	border: 1dp #4a4a38;
+	background-color: #14201f;
+}
+
+button.focused {
+	color: #f3e3bd;
+	border-color: #dcbc7c;
+	background-color: #2b2f26;
+}
+
+#drop {
+	font-size: 17dp;
+	color: #98978a;
+	margin-top: 8dp;
+}
+
+#prompts {
+	position: absolute;
+	left: 0;
+	right: 0;
+	bottom: 12dp;
+}

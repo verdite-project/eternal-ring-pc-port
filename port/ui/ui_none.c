@@ -1,6 +1,7 @@
 /* Built without SDL3: no player menu (port/include/port/ui.h) */
 #include <stddef.h>
 
+#include "port/disc_page.h"
 #include "port/ui.h"
 
 void port_ui_init(int hint) {
@@ -54,4 +55,11 @@ void port_ui_draw_pixels(uint32_t *pixels, int width, int height) {
     (void)pixels;
     (void)width;
     (void)height;
+}
+
+int port_disc_page(const char *why, char *path, size_t size) {
+    (void)why;
+    (void)path;
+    (void)size;
+    return -1;
 }

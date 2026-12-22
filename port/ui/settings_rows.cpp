@@ -22,6 +22,7 @@ extern "C" {
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/settings.h"
+#include "port/sound_iop.h"
 #include "port/ui.h"
 #include "port/window.h"
 }
@@ -31,7 +32,7 @@ namespace {
 
 // Whether the game reads the play actions of port/include/port/play_controls.h (walking, turning, attacking bound
 // directly, the mouse's view). Until it does, the rows for them are not shown.
-constexpr bool PLAY_ACTIONS_READ = false;
+constexpr bool PLAY_ACTIONS_READ = true;
 // Whether there are save states for F5 and F7
 constexpr bool SAVE_STATES = false;
 
@@ -62,9 +63,28 @@ bool never() { return false; }
 constexpr Choice renderers[] = {{"Modern (Vulkan)", PORT_RENDERER_NATIVE, has_native},
                                 {"PlayStation 2 (software)", PORT_RENDERER_SOFT, has_soft},
                                 {"paraLLEl-GS (developers)", PORT_RENDERER_GS, never}};
+// This run may draw with another than the one chosen: just changed, named on the command line, or it did not start
+bool renderer_waits() { return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER); }
+void describe_renderer(int value, char *out, size_t size) {
+    for (const Choice &choice : renderers) {
+        if (choice.value == value && renderer_waits()) {
+            if (value == port_setting(SETTING_RENDERER)) {
+                std::snprintf(out, size, "%s, running now", choice.label);
+            } else if (value == port_setting_next(SETTING_RENDERER)) {
+                std::snprintf(out, size, "%s, from the next start", choice.label);
+            }
+        }
+    }
+}
 const char *renderer_note() {
-    return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER) ? "Used from the next start on."
-                                                                                 : nullptr;
+    static char text[96];
+    for (const Choice &choice : renderers) {
+        if (choice.value == port_setting(SETTING_RENDERER) && renderer_waits()) {
+            std::snprintf(text, sizeof(text), "Running now: %s.", choice.label);
+            return text;
+        }
+    }
+    return nullptr;
 }
 
 constexpr Choice resolutions[] = {{"The window's", PORT_RESOLUTION_WINDOW},
@@ -180,7 +200,7 @@ const SettingRow graphics_rows[] = {
      get<SETTING_RENDERER>,
      set<SETTING_RENDERER>,
      nullptr,
-     nullptr,
+     describe_renderer,
      nullptr,
      nullptr,
      renderer_note},
@@ -189,22 +209,38 @@ const SettingRow graphics_rows[] = {
 // ---- Sound ----------------------------------------------------------------------------------------------------------
 
 constexpr NumberRange volume_range = {0, 100, 5};
-#define HELD "\nThe game is silent while this menu holds it: the new volume is heard when it closes."
+#define HELD "\nWhile this menu holds the game, a tone lets you hear the new volume."
+
+// (the game is silent now: a tone at the volume just chosen)
+void sound_sample(PortSetting setting) {
+    const int own = setting == SETTING_VOLUME_MASTER ? 100 : port_setting(setting);
+    port_sound_sample(port_setting(SETTING_MUTE) != 0
+                          ? 0.0f
+                          : float(port_setting(SETTING_VOLUME_MASTER)) * float(own) / 10000.0f);
+}
+template <PortSetting Setting> void set_volume(int percent) {
+    port_setting_choose(Setting, percent);
+    sound_sample(Setting);
+}
+void set_mute(int on) {
+    port_setting_choose(SETTING_MUTE, on);
+    sound_sample(SETTING_VOLUME_MASTER);
+}
 
 const SettingRow sound_rows[] = {
     {"Master Volume", "Everything you hear. The volumes below are parts of this one." HELD, RowKind::number, {},
-     volume_range, get<SETTING_VOLUME_MASTER>, set<SETTING_VOLUME_MASTER>, nullptr, describe_percent},
+     volume_range, get<SETTING_VOLUME_MASTER>, set_volume<SETTING_VOLUME_MASTER>, nullptr, describe_percent},
     {"Mute", "No sound at all. The volumes stay as they are for when it is turned off again.", RowKind::toggle, off_on,
-     {}, get<SETTING_MUTE>, set<SETTING_MUTE>},
+     {}, get<SETTING_MUTE>, set_mute},
     {"Volumes", "", RowKind::heading},
     {"Music", "The music of each place." HELD, RowKind::number, {}, volume_range, get<SETTING_VOLUME_MUSIC>,
-     set<SETTING_VOLUME_MUSIC>, nullptr, describe_percent},
+     set_volume<SETTING_VOLUME_MUSIC>, nullptr, describe_percent},
     {"Sound Effects", "Steps, blows, spells, creatures, doors." HELD, RowKind::number, {}, volume_range,
-     get<SETTING_VOLUME_EFFECTS>, set<SETTING_VOLUME_EFFECTS>, nullptr, describe_percent},
+     get<SETTING_VOLUME_EFFECTS>, set_volume<SETTING_VOLUME_EFFECTS>, nullptr, describe_percent},
     {"Voices", "What people say." HELD, RowKind::number, {}, volume_range, get<SETTING_VOLUME_VOICE>,
-     set<SETTING_VOLUME_VOICE>, nullptr, describe_percent},
+     set_volume<SETTING_VOLUME_VOICE>, nullptr, describe_percent},
     {"Movies", "The sound of the movies." HELD, RowKind::number, {}, volume_range, get<SETTING_VOLUME_MOVIES>,
-     set<SETTING_VOLUME_MOVIES>, nullptr, describe_percent},
+     set_volume<SETTING_VOLUME_MOVIES>, nullptr, describe_percent},
 };
 #undef HELD
 
