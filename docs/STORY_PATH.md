@@ -55,6 +55,9 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 
 The player's death in each of the last four fights gives the fall, the title and a new game, or Continue the last save.
 
+Sword and rings both hurt each of them. The winged boss of 22 can be struck only while it walks, before it takes off; the
+rings reach it in the air.
+
 **At full speed.** Player, enemies, spells and scripts all take one step a frame, so nothing in a fight gets out of step when the
 frames never come late. The PS2 will have been late in the fights with many effects, and gave more time to react (not
 measured). Without that the shortest warnings are 14 vblanks (a quarter of a second) from the winged boss's shot or beam to the hit
