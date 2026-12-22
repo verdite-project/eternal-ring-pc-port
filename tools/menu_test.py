@@ -64,7 +64,7 @@ class Case:
             self.check(t.unknown == 0, f"{name}: {t!r} has {t.unknown} signs the font does not have")
             self.check(all(0 <= x and x + w <= 640 and 0 <= y and y + 8 <= 224 for x, y, w in letters(t)),
                        f"{name}: {t!r} leaves the picture")
-        for i, a in enumerate(texts):
+        for i, a in enumerate(texts if overlap is not None else []):
             for b in texts[i + 1:]:
                 self.check((a.text, b.text) in overlap or not over(a, b), f"{name}: {a!r} lies over {b!r}")
         said = [t.text.strip() for t in texts]
@@ -615,6 +615,305 @@ def place_ring(place):
         if first <= place < last:
             return place + more
     return {114: 0x5A, 115: 0x64}.get(place, 0)
+
+
+# ---- The pause menu ------------------------------------------------------------------------------------------------
+MAIN, EQUIP_LIST, WEAR, STATUS, SETTINGS, BAG = 1, 3, 4, 5, 6, 7
+ITEMS, RINGS, MAG_GEMS, WEAPONS, OPTIONS, SOUND, CONTROLLER, WIELD, LOAD = 8, 9, 10, 11, 12, 13, 14, 15, 20
+
+
+def pause(c, g):
+    g.press("start", then=40)
+    c.same(g.state["page"], MAIN, "the menu is open")
+    g.left = {}
+
+
+def resume(c, g):
+    for _ in range(8):
+        if g.state["pause_menu"] == 0 and g.state["paused"] == 0:
+            break
+        g.press("circle", then=40)
+    c.check(g.until(lambda s: s["paused"] == 0, 300), "back in play")
+    g.run(20)
+
+
+def choose(g, row, item=None):
+    """a row of the menu's first list, whose bar is on the first row; then one of the second, which opens where it was
+    left"""
+    g.press("down", row, hold=3, then=9)
+    g.press("cross", then=60)
+    if item is not None:
+        more = item - g.left.get(row, 0)
+        g.press("down" if more > 0 else "up", abs(more), hold=3, then=9)
+        g.press("cross", then=70)
+        g.left[row] = item
+
+
+def up_to_main(c, g, row):
+    """from a page back to the first list, its bar on the first row"""
+    for _ in range(4):
+        if g.state["page"] == MAIN:
+            break
+        g.press("circle", then=40)
+    c.same(g.state["page"], MAIN, "back at the menu's first page")
+    g.press("up", row, hold=3, then=9)
+
+
+@case
+def menu_nothing(c):
+    """each page with nothing in the bag, level 1; the 0 of every field"""
+    with c.game("--start-stage", 90) as g:
+        g.begin()
+        names = g.names
+        for i in range(16):
+            g.set(f"weapons.{i}", 0)
+        for i in range(128):
+            if g.state["items"][i]:
+                g.set(f"items.{i}", 0)
+        g.set("weapon", 0)
+        pause(c, g)
+        c.texts(g, "main", names["stage"], *names["menus"][0])
+        choose(g, 0)
+        c.texts(g, "bag", *names["menus"][5])
+        up_to_main(c, g, 0)
+        for i, page in enumerate((ITEMS, RINGS, MAG_GEMS, WEAPONS)):
+            choose(g, 0, i)
+            c.same(g.state["page"], page, f"page {i} of the bag")
+            c.texts(g, f"bag{i}")
+            for key in ("cross", "triangle", "l2", "down", "up", "left", "right", "square"):
+                g.press(key, then=10)
+            c.same(g.state["page"], page, f"page {i} of the bag still")
+            up_to_main(c, g, 0)
+        for i, page in enumerate((WEAR, WEAR, WIELD)):
+            choose(g, 1)
+            c.texts(g, "equipment", *names["menus"][1])
+            up_to_main(c, g, 1)
+            choose(g, 1, i)
+            c.same(g.state["page"], page, f"page {i} of the equipment")
+            c.texts(g, f"equip{i}")
+            for slot in range(5 if page == WEAR else 1):
+                if page == WEAR:
+                    g.press("cross", then=30)
+                g.press("cross", then=30)
+                g.press("down")
+                g.press("cross", then=30)
+                if slot == 0:
+                    c.texts(g, f"equip{i}-list")
+            c.same((g.state["worn"], g.state["weapon"]), ([0] * 10, 0), "nothing worn")
+            up_to_main(c, g, 1)
+        choose(g, 2)
+        c.same(g.state["page"], STATUS, "the status page")
+        c.texts(g, "status", "NO EQUIP")
+        g.press("circle", then=60)
+        c.same(g.state["page"], MAIN, "back from the status page")
+        resume(c, g)
+
+
+def bag_page(c, g, names, table, page, row):
+    """every row of a page of the bag: its name, its text, how many"""
+    choose(g, 0, row)
+    c.same(g.state["page"], page, f"{table}: the page")
+    have = {i: n for i, n in enumerate(g.state[table]) if n > 0 and names[table][i]["name"]}
+    rows = g.state["rows"]
+    c.same(rows, len(have), f"{table}: rows")
+    left = {names[table][i]["name"]: i for i in have}
+    for at in range(rows):
+        c.check(to_row(g, at), f"{table}: row {at}")
+        g.run(24)
+        shown = [t for t in g.texts if t.x >= 0x170 and t.y < 0x6C]  # (what is said about the row, beside the list)
+        name = next((t.text.strip() for t in shown if t.text.strip() in left), None)
+        if not c.check(name is not None, f"{table}: row {at} says {shown}"):
+            continue
+        thing = names[table][left.pop(name)]
+        c.texts(g, f"{table}{at}", thing["name"], f"Level: {thing['level']}" if table == "gems" else thing["text"])
+        if table in ("rings", "weapons") and at % 7 == 0:
+            g.press("triangle", then=10)
+            c.texts(g, f"{table}{at}-power", overlap=None)
+            g.press("triangle", then=10)
+    c.same(sorted(left), [], f"{table}: not in the list")
+    up_to_main(c, g, 0)
+
+
+@case
+def menu_everything(c):
+    """99 of all there is: every row of the bag, and what is written about it"""
+    with c.game("--start-stage", 90, "--give", "all") as g:
+        g.begin()
+        names = g.names
+        for table in ("items", "weapons", "rings", "gems"):
+            for i, n in enumerate(g.state[table]):
+                if n:  # (some have no English name: nothing in the game gives them)
+                    g.set(f"{table}.{i}", 99 if names[table][i]["name"].isascii() else 0)
+        pause(c, g)
+        for i, (table, page) in enumerate((("items", ITEMS), ("rings", RINGS), ("gems", MAG_GEMS), ("weapons", WEAPONS))):
+            bag_page(c, g, names, table, page, i)
+        resume(c, g)
+
+
+@case
+def menu_largest(c):
+    """the largest number of each field, and how it says that somebody is ill"""
+    with c.game("--start-stage", 90, "--give", "all") as g:
+        g.begin()
+        names = g.names
+        longest = sorted((i for i, r in enumerate(names["rings"]) if r["name"].isascii() and 0 < i < 101),
+                         key=lambda i: -len(names["rings"][i]["name"]))[:10]
+        for k, ring in enumerate(longest):
+            g.set(f"worn.{k}", ring)
+        for name, value in (("level", 99), ("hp", 999), ("max_hp", 999), ("mp", 999), ("max_mp", 999), ("exp", 9999999),
+                            ("next_exp", 0)):
+            g.set(name, value)
+        for k in range(8):
+            g.set(f"levels.{k}", 999)
+            g.set(f"ill.{k}", 600)
+        pause(c, g)
+        c.texts(g, "main", "999", "/999", "9999999", "99", without=["NEXT 0"])
+        choose(g, 2)
+        c.texts(g, "status", "999", *(names["rings"][r]["name"] for r in longest))
+        g.press("circle", then=60)
+        for level, exp, more in ((98, 9999998, 9999999), (1, 0, 160)):
+            for name, value in (("level", level), ("exp", exp), ("next_exp", more), ("hp", 1), ("mp", 1)):
+                g.set(name, value)
+            g.run(4)
+            c.texts(g, f"main{level}", str(level), str(more))
+        for k in range(8):
+            g.set(f"levels.{k}", -99)
+            g.set(f"ill.{k}", 0)
+        g.set("hp", 999)
+        g.run(4)
+        c.texts(g, "main-low")
+        resume(c, g)
+
+
+@case
+def wear_rings(c):
+    """each of the ten places takes each kind of ring its page lists, and gives it back"""
+    with c.game("--start-stage", 90, *give({300 + r: 2 for r in range(1, 101)})) as g:
+        g.begin()
+        names = g.names
+        pause(c, g)
+        for side in range(2):
+            choose(g, 1, side)
+            c.same(g.state["page"], WEAR, "the page of the rings")
+            for slot in range(5):
+                g.press("cross", then=30)
+                rows = g.state["rows"]
+                c.check(rows > 10, f"{rows} rings to wear")
+                at = 1 + slot * (rows // 5)
+                to_row(g, at)
+                g.run(20)
+                c.texts(g, f"wear{side}{slot}")
+                g.press("cross", then=60)
+                worn = g.state["worn"][side * 5 + slot]
+                c.check(worn, f"place {side * 5 + slot} is empty")
+                c.texts(g, f"worn{side}{slot}", names["rings"][worn]["name"])
+                g.press("down", hold=3, then=9)
+            count = sum(1 for r in g.state["worn"][:5] if r)
+            c.same(g.state["worn_count"], count, "rings worn on the left hand")
+            for slot in range(4):  # and off again
+                g.press("cross", then=30)
+                to_row(g, 0)
+                g.press("cross", then=60)
+                g.press("down", hold=3, then=9)
+            s = g.state
+            c.same(sum(1 for r in s["worn"][side * 5:side * 5 + 5] if r), 1, "places left with a ring")
+            c.same(s["worn_count"], sum(1 for r in s["worn"][:5] if r), "rings worn on the left hand after")
+            if side == 0:
+                c.same(s["ring_slot"], next(i for i in range(5) if s["worn"][i]), "the ring that is cast")
+            up_to_main(c, g, 1)
+        resume(c, g)
+
+
+@case
+def wield(c):
+    """every weapon in the hand by the menu"""
+    with c.game("--start-stage", 90, *give({200 + w: 1 for w in range(1, 16)})) as g:
+        g.begin()
+        names = g.names
+        for i, weapon in enumerate(names["weapons"]):
+            if not weapon["name"].isascii():
+                g.set(f"weapons.{i}", 0)
+        pause(c, g)
+        choose(g, 1, 2)
+        c.same(g.state["page"], WIELD, "the page of the weapons")
+        seen = set()
+        for _ in range(40):  # (the list leaves out what is in the hand, so its rows move)
+            left = {names["weapons"][i]["name"] for i, n in enumerate(g.state["weapons"]) if n and i not in seen}
+            for at in range(1, g.state["rows"]):
+                to_row(g, at)
+                g.run(20)
+                said = [t.text.strip() for t in g.texts if t.x < 0x138 and t.y < 0x60]
+                if left & set(said):
+                    break
+            else:
+                break
+            c.texts(g, f"weapon{len(seen)}")
+            g.press("cross", then=70)
+            held = g.state["weapon"]
+            seen.add(held)
+            c.texts(g, f"weapon{held}-held", names["weapons"][held]["name"])
+        c.same(sorted(seen), [i for i, n in enumerate(g.state["weapons"]) if n], "weapons held")
+        to_row(g, 0)
+        g.press("cross", then=60)
+        c.same(g.state["weapon"], 0, "nothing in the hand")
+        resume(c, g)
+        g.press("square", then=60)
+
+
+@case
+def settings(c):
+    """each option both ways, the volumes from end to end, mono and stereo, the controller's page"""
+    with c.game("--start-stage", 90) as g:
+        g.begin()
+        names = g.names
+        pause(c, g)
+        choose(g, 3)
+        c.texts(g, "settings", *names["menus"][4])
+        up_to_main(c, g, 3)
+        choose(g, 3, 0)
+        c.same(g.state["page"], OPTIONS, "the options")
+        start = g.state
+        for row, name in enumerate(("walk_bob", "rumble", "analog", None, "ring_window")):
+            if name is None:
+                if g.state["analog"] == 0:
+                    continue
+                for key, end in (("right", 15), ("left", 0)):
+                    g.press(key, 17, hold=3, then=5)
+                    c.same(g.state["sensitivity"], end, "sensitivity")
+                    c.texts(g, f"options-sensitivity{end}")
+                g.press("down", hold=3, then=9)
+                continue
+            for turn in range(2):
+                g.press("cross", then=8)
+                c.same(g.state[name], int(start[name] == 0) if turn == 0 else start[name], f"option {name}")
+                c.texts(g, f"options-{name}{turn}")
+            g.press("down", hold=3, then=9)
+        for key, end in (("right", 90), ("left", 0)):
+            g.press(key, 20, hold=3, then=5)
+            c.same(g.state["gauge"], end, "the gauges")
+            c.texts(g, f"options-gauge{end}", f"{end} %")
+        up_to_main(c, g, 3)
+        choose(g, 3, 1)
+        c.same(g.state["page"], SOUND, "the sound settings")
+        for mono in (1, 0):
+            g.press("cross", then=8)
+            c.same(g.state["mono"], mono, "mono")
+            c.texts(g, f"sound-mono{mono}")
+        for i in range(2):
+            g.press("down", hold=3, then=9)
+            for key, end in (("right", 32), ("left", 0), ("right", 32)):
+                g.press(key, 34, hold=3, then=5)
+                c.same(g.state["volume"][i], end, f"volume {i}")
+            c.texts(g, f"sound-volume{i}")
+        up_to_main(c, g, 3)
+        choose(g, 3, 2)
+        c.same(g.state["page"], CONTROLLER, "the controller's page")
+        for i in range(4):
+            c.texts(g, f"controller{i}")
+            g.press("down", then=12)
+        g.press("cross", then=30)
+        up_to_main(c, g, 3)
+        resume(c, g)
 
 
 def main():
