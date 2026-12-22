@@ -7,7 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "port/crash_note.h"
+#include "port/copies.h"
+#include "port/crash.h"
 #include "port/console.h"
 #include "port/dev_options.h"
 #include "port/disc_check.h"
@@ -17,6 +18,7 @@
 #include "port/host_keys.h"
 #include "port/input.h"
 #include "port/mc_fault.h"
+#include "port/log_file.h"
 #include "port/log_ring.h"
 #include "port/native.h"
 #include "port/notice.h"
@@ -29,6 +31,7 @@
 #include "port/settings.h"
 #include "port/shots.h"
 #include "port/sound_iop.h"
+#include "port/stopped_page.h"
 #include "port/thread_name.h"
 #include "port/ui.h"
 #include "port/vblank_list.h"
@@ -343,97 +346,7 @@ static void parse_options(int argc, char **argv) {
 }
 
 #ifdef _WIN32
-#include <windows.h>
-/* A crash on Windows says where it was (Holyland's crash_report): `llvm-addr2line -f -e eternal-ring.exe ADDRESS` names
-   the place. A crash in a driver or a Vulkan layer is not in eternal-ring.exe: "module+offset" says which module. */
-static void crash_where(const void *address, char *out, size_t size) {
-    HMODULE module = NULL;
-    char path[MAX_PATH] = "?";
-    const char *name;
-
-    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                           (LPCSTR)address, &module) &&
-        module != NULL) {
-        GetModuleFileNameA(module, path, sizeof(path));
-    }
-    name = strrchr(path, '\\');
-    snprintf(out, size, "%s+0x%llx", name != NULL ? name + 1 : path,
-             (unsigned long long)((const char *)address - (const char *)module));
-}
-
-/* the callers, unwound from each module's .pdata (no symbols here: llvm-addr2line names eternal-ring.exe's) */
-static void crash_callers(const CONTEXT *crashed) {
-#if defined(_M_X64) || defined(__x86_64__)
-    CONTEXT context = *crashed;
-    char where[MAX_PATH + 32];
-
-    for (int depth = 0; depth < 32 && context.Rip != 0; depth++) {
-        DWORD64 base = 0;
-        PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &base, NULL);
-
-        if (function == NULL) {
-            context.Rip = *(DWORD64 *)context.Rsp; /* a leaf: the return address is on the stack */
-            context.Rsp += 8;
-        } else {
-            void *handler_data = NULL;
-            DWORD64 frame = 0;
-
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, function, &context, &handler_data, &frame, NULL);
-        }
-        if (context.Rip == 0) {
-            break;
-        }
-        crash_where((const void *)context.Rip, where, sizeof(where));
-        fprintf(stderr, "[port]   called from %p (%s)\n", (void *)context.Rip, where);
-    }
-#else
-    (void)crashed;
-#endif
-}
-
-static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
-    static volatile LONG reported;
-    char where[MAX_PATH + 32];
-
-    if (InterlockedExchange(&reported, 1) != 0) {
-        return EXCEPTION_CONTINUE_SEARCH; /* (said once) */
-    }
-
-    crash_where(e->ExceptionRecord->ExceptionAddress, where, sizeof(where));
-    fprintf(stderr, "[port] crashed: exception 0x%08lx at %p (%s)\n", (unsigned long)e->ExceptionRecord->ExceptionCode,
-            e->ExceptionRecord->ExceptionAddress, where);
-    fprintf(stderr, "[port] on thread %lu%s%s\n", (unsigned long)GetCurrentThreadId(),
-            port_crash_note()[0] ? ", which was " : " (no note of what it was doing)", port_crash_note());
-    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && e->ExceptionRecord->NumberParameters >= 2) {
-        fprintf(stderr, "[port] (a %s of %p)\n", e->ExceptionRecord->ExceptionInformation[0] ? "write" : "read",
-                (void *)e->ExceptionRecord->ExceptionInformation[1]);
-    }
-    crash_callers(e->ContextRecord);
-    fflush(stderr);
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-
-/* The game runs on fibers of our own (port/platform/fiber.c): a crash on one never reaches the unhandled exception
-   filter, which Windows calls from a thread's start, so the program ended with 0xC0000005 and not a word. The
-   game's code handles no exceptions (an integer division is int_divide.c's, which goes first), so one there is the
-   end: said here, as the filter would. */
-static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
-    switch (e->ExceptionRecord->ExceptionCode) {
-    case EXCEPTION_ACCESS_VIOLATION:
-    case EXCEPTION_ILLEGAL_INSTRUCTION:
-    case EXCEPTION_PRIV_INSTRUCTION:
-    case EXCEPTION_IN_PAGE_ERROR:
-    case EXCEPTION_INT_DIVIDE_BY_ZERO:
-    case EXCEPTION_STACK_OVERFLOW:
-        if (port_fiber_stack_has((const void *)(uintptr_t)e->ContextRecord->Rsp)) {
-            return crash_report(e);
-        }
-        break;
-    default:
-        break;
-    }
-    return EXCEPTION_CONTINUE_SEARCH;
-}
+#include <windows.h> /* SetErrorMode */
 #endif
 
 static int read_disc(void *disc, uint32_t lsn, uint32_t sectors, void *buffer) {
@@ -479,16 +392,34 @@ static void run_without_window(void) {
     port_options.headless = 1;
 }
 
+/* A PORT_FATAL in a played run: the page with the reason, or a box where there can be none */
+static void say_fatal(const char *text) {
+    if (!port_crash_page(text)) {
+        port_window_say_fatal(text);
+    }
+}
+
+/* A played run's log, with what was said so far */
+static void start_log_file(void) {
+    if (!port_log_file_start(port_data_dir())) {
+        port_log("log: " PORT_LOG_FILE " cannot be written in the data folder");
+        return;
+    }
+    for (size_t i = 0; i < log_ring_count(); i++) {
+        port_log_file_add(log_ring_line(i));
+    }
+}
+
 int main(int argc, char **argv) {
-    const char *bad_set;
+    const char *bad_set, *crashed;
     int windowed;
 
+    crashed = port_crash_start(argv);
     port_name_thread("eternal-ring"); /* (the game's thread: the frame profiler's lane) */
-#ifdef _WIN32
-    SetUnhandledExceptionFilter(crash_report);
-    AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
-#endif
     parse_options(argc, argv);
+    if (crashed != NULL && port_stopped_page(crashed, port_data_dir()) != PORT_STOPPED_AGAIN) {
+        return 1;
+    }
 #ifdef _WIN32
     if (port_options.headless || hidden_window) { /* nobody is there to click a box away */
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
@@ -510,8 +441,12 @@ int main(int argc, char **argv) {
     if (!port_shots_options(shots, shot_sizes)) {
         bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);
     }
-    if (port_run_is_played()) {
-        port_fatal_says = port_window_say_fatal;
+    if (port_run_is_played() && !hidden_window) {
+        port_fatal_says = say_fatal;
+        port_crash_page_on();
+        if (port_copies_number() == 0) { /* (a second copy would write into the first one's) */
+            start_log_file();
+        }
     }
     port_memory_init();
     port_address_init();
