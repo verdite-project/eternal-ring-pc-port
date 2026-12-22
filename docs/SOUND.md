@@ -181,6 +181,9 @@ movies, a walk in every stage, fights in seven, 127 rings and 60 items tried, me
   busy, no answer to the device was late in two and a half minutes (the slowest took 3% of its time). The notes come at
   the same times as with `--fast`. A call is heard one to two of the device's buffers later (21 to 43 ms), and the
   system's own on top.
+- The game's own option Mono centres the effects and gives the banks their mono headers, but the music's parts keep their
+  places left and right (their pan is in the sequences), and so the difference of the sides stays as large as before. The
+  disc's driver does the same with these calls.
 - Each volume row changes its own part only. (The parts do not add up to the whole to the bit: music and effects together
   drive the reverb to its limit more often than either alone.)
 - After a save state is loaded the sound goes on as it did when it was saved, to the bit.

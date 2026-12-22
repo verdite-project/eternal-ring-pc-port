@@ -41,6 +41,7 @@ RATE = 48000
 TICK = 201.344
 VBLANK = 48000 / 59.94
 TITLE = ["--press", "1000:start", "--press", "1250:up", "--press", "1310:cross"]
+SOUND_PAGE = [(200, "start"), (260, "up"), (285, "up"), (310, "cross"), (380, "down"), (420, "cross")]
 STATE_SAVED, STATE_LOADED = 900, 1500
 PLAY = ["--skip-movies", "--give", "all", "--invincible"]
 
@@ -60,6 +61,13 @@ def scenes(args):
                          *does([(200, "press:start:4")] + [(260 + i * 30, f"press:{b}:4") for i, b in enumerate(
                              "down cross up down circle down cross down circle right right left up circle".split())] +
                                [(900, "press:start:4"), (1000, "press:circle:4"), (1100, "press:circle:4")])]),
+        # the game's own sound page: to mono, both volumes down and up a little; back to play, a walk, and to stereo again
+        "mono": (3200, ["--start-stage", "70", *PLAY, *does([(at, f"press:{b}:4") for at, b in [
+            *SOUND_PAGE, (520, "cross"), (560, "down"), (590, "left"), (620, "left"), (650, "right"), (680, "down"),
+            (710, "left"), (740, "right"), (780, "circle"), (840, "circle"), (900, "circle")]] +
+            [(960, "press:right:20"), (1100, "press:up:200"), (1400, "press:right:20")] +
+            [(at + 1500, f"press:{b}:4") for at, b in [*SOUND_PAGE, (520, "cross"), (600, "circle"), (660, "circle"),
+                                                     (720, "circle")]])]),
         "port_menu": (2000, ["--start-stage", "70", *PLAY, "--keys",
                              "900:player_menu,930:menu.page.sound,960:menu.close,1200:player_menu,1230:menu.close"]),
         "quick": (2600, ["--start-stage", "2", *PLAY, "--quick-save-at", "900", "--quick-load", "1500:0"]),
@@ -96,7 +104,7 @@ def does(actions):
     return [word for at, what in actions for word in ("--do", f"+{at}:{what}")]
 
 
-DEFAULT = ("title first changes live state death menus port_menu quick walk_0 walk_1 walk_2 walk_3 walk_4 walk_5 walk_7 walk_8 walk_10 walk_12 "
+DEFAULT = ("title first changes live state mono death menus port_menu quick walk_0 walk_1 walk_2 walk_3 walk_4 walk_5 walk_7 walk_8 walk_10 walk_12 "
            "walk_14 walk_16 walk_18 walk_20 walk_22 walk_50 walk_70 walk_73 actors_1 actors_4 actors_8 actors_64").split()
 
 
