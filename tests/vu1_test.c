@@ -668,6 +668,25 @@ static void check_mac_flag(void) {
 }
 
 /* ---- Starting, ending, double buffers, XGKICK ---- */
+/* a run leaves the caller's float mode as it was: the game's threads compute in the EE's */
+static void check_float_mode(void) {
+#if defined(__x86_64__)
+    static const uint32_t modes[] = {PORT_MXCSR_EE, PORT_MXCSR_HOST};
+    const uint32_t mine = __builtin_ia32_stmxcsr();
+
+    for (int i = 0; i < 2; i++) {
+        uint32_t after;
+
+        reset();
+        __builtin_ia32_ldmxcsr(modes[i]);
+        run();
+        after = __builtin_ia32_stmxcsr();
+        __builtin_ia32_ldmxcsr(mine);
+        CHECK((after & ~PORT_MXCSR_FLAGS) == modes[i]);
+    }
+#endif
+}
+
 static void check_runs(void) {
     static const uint64_t tag = 1ull << 60 | 1ull << 15 | 2; /* PACKED, one register, two loops, the end */
     uint32_t i;
@@ -849,6 +868,7 @@ int main(void) {
     check_clip();
     check_mac_flag();
     check_runs();
+    check_float_mode();
     check_unknown();
     check_unpack();
     check_direct();

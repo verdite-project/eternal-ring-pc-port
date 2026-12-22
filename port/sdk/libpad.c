@@ -139,4 +139,5 @@ int scePadExitPressMode(int port, int slot) {
 void port_pad_state(PortStateIo *io) {
     PORT_STATE(io, held);
     PORT_STATE(io, pad_mode);
+    port_play_state(io);
 }

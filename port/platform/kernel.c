@@ -366,6 +366,11 @@ static void vblank_start(void) {
     sound_vblank();
     port_host_float_end(mode);
     zone_resume();
+    /* A save state is made or loaded here, with every thread in a kernel call: the host's fiber does it while this one
+       waits (port_kernel_run), and a loaded state goes on from this very place. */
+    if (port_state_wanted()) {
+        port_fiber_switch(threads[current].fiber, port_fiber_main());
+    }
 }
 
 /* Moves EE time on to `until`, raising the vblank and timer interrupts it passes, in their order. */
@@ -582,9 +587,12 @@ int port_kernel_run(int (*main_function)(void)) {
     game_main = main_function;
     threads[1].stack_size = MAIN_FIBER_STACK;
     threads[1].fiber = port_fiber_create(MAIN_FIBER_STACK, main_entry, NULL);
-    /* The game's main ends the program (main_entry), so nothing comes back here. */
-    port_fiber_switch(host, threads[1].fiber);
-    PORT_FATAL("the host's fiber was run again");
+    /* The host's fiber is back here only for a save state (vblank_start); then it goes on with the thread that is
+       current, which after a load is the state's. The game's main ends the program (main_entry). */
+    for (;;) {
+        port_state_host();
+        port_fiber_switch(host, threads[current].fiber);
+    }
 }
 
 void port_kernel_poll(void) {
@@ -1001,11 +1009,12 @@ void SetGsCrt(short interlace, short omode, short ffmd) {
 }
 
 /* IMR, the GS's interrupt mask: the GS raises none on the PC, so it is only kept */
-unsigned long GsPutIMR(unsigned long imr) {
-    static unsigned long kept;
-    unsigned long old = kept;
+static unsigned long gs_imr;
 
-    kept = imr;
+unsigned long GsPutIMR(unsigned long imr) {
+    unsigned long old = gs_imr;
+
+    gs_imr = imr;
     return old;
 }
 
@@ -1060,6 +1069,7 @@ void port_kernel_state(PortStateIo *io) {
     PORT_STATE(io, crt_interlace);
     PORT_STATE(io, crt_omode);
     PORT_STATE(io, crt_ffmd);
+    PORT_STATE(io, gs_imr);
     if (io->loading) {
         /* the vblanks are paced from here on */
         port_pacing_start(&pacing, port_wall_seconds());
