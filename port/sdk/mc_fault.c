@@ -4,7 +4,7 @@
 
 #include "port/mc_fault.h"
 
-PortMcFault port_mc_fault = {0, -1, -1, 0};
+PortMcFault port_mc_fault = {0, -1, -1, 0, 0, 0};
 
 /* a whole number from 0, or -1 */
 static int number_of(const char *text) {
@@ -15,6 +15,18 @@ static int number_of(const char *text) {
 }
 
 int port_mc_fault_parse(const char *text) {
+    if (strcmp(text, "ok") == 0) {
+        port_mc_fault = (PortMcFault){0, -1, -1, 0, 0, 0};
+        return 1;
+    }
+    if (strcmp(text, "changed") == 0) {
+        port_mc_fault.changed = 1;
+        return 1;
+    }
+    if (strcmp(text, "unformatted") == 0) {
+        port_mc_fault.unformatted = 1;
+        return 1;
+    }
     if (strcmp(text, "none") == 0) {
         port_mc_fault.no_card = 1;
         return 1;

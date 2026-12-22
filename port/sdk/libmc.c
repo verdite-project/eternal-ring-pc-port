@@ -40,6 +40,7 @@
 
 #define MC_OK 0
 #define MC_NEW_CARD (-1)
+#define MC_NO_FORMAT (-2)
 #define MC_NO_SPACE (-3)
 #define MC_NOT_FOUND (-4)
 #define MC_DENIED (-5)
@@ -345,9 +346,12 @@ int sceMcGetInfo(int port, int slot, int *type, int *free, int *format) {
         *free = free_kb(port);
     }
     if (format) {
-        *format = 1;
+        *format = !port_mc_fault.unformatted;
     }
-    if (!card_seen[port]) {
+    if (port_mc_fault.unformatted) {
+        return finish(1, MC_NO_FORMAT);
+    }
+    if (!card_seen[port] || port_mc_fault.changed) {
         card_seen[port] = 1;
         return finish(1, MC_NEW_CARD);
     }
@@ -684,6 +688,7 @@ int sceMcGetEntSpace(int port, int slot, char *path) {
 }
 
 int sceMcFormat(int port, int slot) {
+    port_mc_fault.unformatted = 0;
     return finish(9, card_present(port, slot) ? MC_OK : MC_NO_CARD);
 }
 

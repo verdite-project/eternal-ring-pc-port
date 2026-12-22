@@ -26,9 +26,11 @@
 #include "game/libdev.h"
 #include "game/player.h"
 #include "game/ring.h"
+#include "game/save.h"
 #include "game/ui.h"
 #include "port/console.h"
 #include "port/dev_options.h"
+#include "port/mc_fault.h"
 #include "port/host_keys.h"
 #include "port/play_input.h"
 #include "port/platform.h"
@@ -146,6 +148,7 @@ static const Number numbers[] = {
     {"bought", &player_render_work.items_bought, -4, 1},
     {"use_wait", &player_render_work.unk_1BC, -2, 1},
     {"page", &ring_menu_work.state, -2, 1},
+    {"first_row", &ring_menu_work.page_index, -2, 1},
     {"items", item_icon_flags, -1, 128},
     {"weapons", ring_icon_flags, -1, 16},
     {"rings", ring_owned_counts, -1, 128},
@@ -310,6 +313,11 @@ static void print_names(void) {
         }
         printf("]");
     }
+    printf("],\"places\":[");
+    for (int i = 0; i < 18; i++) {
+        printf("%s", i ? "," : "");
+        put_string(area_names[i]);
+    }
     printf("],\"stage\":");
     put_string(stage_names[current_stage_id]);
     printf("}\n");
@@ -380,6 +388,8 @@ static int command(char *line, long long vblank) {
         known = port_input_hold(rest);
     } else if (strcmp(line, "do") == 0) {
         known = do_soon(rest);
+    } else if (strcmp(line, "card") == 0) {
+        known = port_mc_fault_parse(rest);
     } else if (strcmp(line, "key") == 0) {
         known = timed(rest, port_host_keys_script);
     } else if (strcmp(line, "act") == 0) {

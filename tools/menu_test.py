@@ -625,6 +625,7 @@ ITEMS, RINGS, MAG_GEMS, WEAPONS, OPTIONS, SOUND, CONTROLLER, WIELD, LOAD = 8, 9,
 def pause(c, g):
     g.press("start", then=40)
     c.same(g.state["page"], MAIN, "the menu is open")
+    g.press("up", g.state["first_row"], hold=3, then=9)  # (it opens where it was left)
     g.left = {}
 
 
@@ -875,17 +876,15 @@ def settings(c):
         start = g.state
         for row, name in enumerate(("walk_bob", "rumble", "analog", None, "ring_window")):
             if name is None:
-                if g.state["analog"] == 0:
-                    continue
                 for key, end in (("right", 15), ("left", 0)):
                     g.press(key, 17, hold=3, then=5)
                     c.same(g.state["sensitivity"], end, "sensitivity")
                     c.texts(g, f"options-sensitivity{end}")
                 g.press("down", hold=3, then=9)
                 continue
-            for turn in range(2):
+            for turn in range(3 if name == "analog" else 2):  # (its last: on, for the sensitivity below it)
                 g.press("cross", then=8)
-                c.same(g.state[name], int(start[name] == 0) if turn == 0 else start[name], f"option {name}")
+                c.same(g.state[name], start[name] if turn == 1 else int(start[name] == 0), f"option {name}")
                 c.texts(g, f"options-{name}{turn}")
             g.press("down", hold=3, then=9)
         for key, end in (("right", 90), ("left", 0)):
@@ -908,12 +907,212 @@ def settings(c):
         up_to_main(c, g, 3)
         choose(g, 3, 2)
         c.same(g.state["page"], CONTROLLER, "the controller's page")
-        for i in range(4):
-            c.texts(g, f"controller{i}")
-            g.press("down", then=12)
-        g.press("cross", then=30)
+        for i, key in enumerate(("right", "right", "right", "right", "left", "left", "left", "left")):
+            c.texts(g, f"controller{i}", names["menus"][13][g.state["buttons"]])
+            g.press(key, then=40)
+            c.same(g.state["buttons"], min(i + 1, 3) if i < 4 else max(6 - i, 0), "the controller's type")
         up_to_main(c, g, 3)
         resume(c, g)
+
+
+# ---- Save and load -------------------------------------------------------------------------------------------------
+def saves(c):
+    return "--saves", str(c.dir / "saves")
+
+
+def save_screen(c, g, card=0, place=0):
+    g.do(f"save:{place}", 60)
+    c.texts(g, "cards")
+    if card != getattr(g, "card", 0):  # (the bar is where it was)
+        g.press("down", hold=3, then=9)
+    g.card = card
+    g.press("cross", then=120)
+
+
+def close_menu(c, g, what):
+    for _ in range(10):
+        if not g.shown():
+            break
+        g.press("circle", then=40)
+    c.same(g.shown(), [], f"{what}: back in play")
+
+
+@case
+def save_every_place(c):
+    """a save at each place there is, on both cards: the lists say where and how far"""
+    with c.game("--start-stage", 90, *saves(c)) as g:
+        g.begin()
+        places = g.names["places"]
+        said = {}
+        for place in range(1, len(places)):
+            card, slot, level = (place - 1) // 8 % 2, (place - 1) % 8, (1, 9, 10, 99)[place % 4]
+            g.set("level", level)
+            save_screen(c, g, card, place)
+            c.texts(g, f"list{place}", *said.get(card, {}).values())
+            g.press("down", slot, hold=3, then=9)
+            g.press("cross", then=20)
+            old = slot in said.setdefault(card, {})
+            c.texts(g, f"ask{place}", "Overwrite?" if old else "Save?", "Yes", "No", overlap=None)
+            if old:
+                g.press("up", then=8)
+            g.press("cross", then=8)
+            c.texts(g, f"saving{place}", "Saving...")
+            said[card][slot] = f"No{slot + 1} LV{level:02}/{places[place]}"
+            g.run(90)
+            close_menu(c, g, f"place {place}")
+        for card in range(2):
+            save_screen(c, g, card)
+            c.texts(g, f"list-of-card{card}", *said[card].values())
+            g.press("cross", then=20)
+            g.press("cross" if card else "circle", then=40)  # (No, and back)
+            c.texts(g, f"list-again{card}", *said[card].values())
+            close_menu(c, g, "after No")
+        # and one loaded from the pause menu
+        g.set("level", 50)
+        pause(c, g)
+        choose(g, 4)
+        c.texts(g, "load-cards")
+        g.press("cross", then=150)  # (the bar is on the second card, the last one used)
+        c.texts(g, "load-list", *said[1].values())
+        g.press("down", 2, hold=3, then=9)
+        g.press("cross", then=20)
+        c.texts(g, "load-ask", "Load?", "Yes", "No", overlap=None)
+        g.press("down", then=8)
+        g.press("cross", then=40)
+        c.texts(g, "load-list2", *said[1].values())
+        g.press("cross", then=20)
+        g.press("cross", then=4)
+        g.until_text("Loading...", 40, 2)
+        c.texts(g, "loading", "Loading...")
+        c.check(g.until(lambda s: s["level"] == int(said[1][2][6:8]) and s["paused"] == 0, 3000, 20), "loaded and in play")
+
+
+@case
+def load_from_title(c):
+    """no save; the list; back to the title and a new game"""
+    with c.game(*saves(c), part="empty") as g:
+        g.run(900)
+        g.press("cross", then=300)  # (without a save the bar is on New Game)
+        g.press("start", then=60)
+    with c.game("--start-stage", 90, *saves(c), part="save") as g:
+        g.begin()
+        save_screen(c, g, 0, 1)
+        g.press("cross", then=20)
+        g.press("cross", then=120)
+    with c.game(*saves(c), part="load") as g:
+        g.run(900)
+        for _ in range(30):
+            if g.until_text("MEMORY CARD Slot 1", 60):
+                break
+            g.press("cross", then=30)
+        c.texts(g, "cards")
+        g.press("circle", then=200)
+        c.texts(g, "title")
+        for _ in range(30):
+            if g.until_text("MEMORY CARD Slot 1", 60):
+                break
+            g.press("cross", then=30)
+        g.press("down", then=9)
+        g.press("cross", then=150)
+        c.texts(g, "second", "No saved data.")
+        g.press("circle", then=60)
+        g.press("up", then=9)
+        g.press("cross", then=150)
+        c.texts(g, "first", "LV01/")
+        for key in ("cross", "cross"):
+            g.press(key, then=60)
+        c.check(g.until(lambda s: s["stage"] == 90 and s["hp"] > 0 and s["paused"] == 0, 3000, 20), "loaded")
+
+
+@case
+def card_faults(c):
+    """each thing that can be wrong with a card, at each step: what is said, and that the way back is open"""
+    with c.game("--start-stage", 90, *saves(c)) as g:
+        g.begin()
+        before = g.state
+        for fault, said in (("none", "No MEMORY CARD(PS2) detected."), ("free:50", "Not enough space for save.")):
+            g.tell(f"card {fault}")
+            save_screen(c, g)
+            for _ in range(2):
+                if g.until_text(said, 60):
+                    break
+                g.press("cross", then=60)
+            c.texts(g, fault, said)
+            close_menu(c, g, fault)
+            g.tell("card ok")
+        for i, (fault, said) in enumerate((("write:1000", "Not enough space for save."), ("write:60000", "Not enough space for save."),
+                                           ("close", "Save Data failed."), ("none", "removed."), ("changed", "switched."))):
+            save_screen(c, g)
+            g.press("cross", then=20)
+            g.tell(f"card {fault}")
+            g.press("cross", then=4)
+            g.until_text("Saving...", 60, 2)
+            g.run(60)
+            c.texts(g, f"{fault}-saving", said)
+            g.tell("card ok")
+            close_menu(c, g, f"{fault} while saving")
+            folder = c.dir / "saves" / "mc0"
+            c.same([p.name for p in folder.rglob("*")], [], f"{fault}: left on the card")
+        # taken out and changed while the list is shown, a save there
+        save_screen(c, g, 0, 1)
+        g.press("cross", then=20)
+        g.press("cross", then=120)
+        for fault, said in (("none", "removed."), ("changed", "switched.")):
+            save_screen(c, g)
+            g.tell(f"card {fault}")
+            g.press("cross", then=20)
+            g.press("up", then=8)
+            g.press("cross", then=60)
+            c.texts(g, f"{fault}-over", said)
+            g.tell("card ok")
+            close_menu(c, g, f"{fault} at the question")
+            pause(c, g)
+            choose(g, 4)
+            g.press("cross", then=150)
+            g.press("cross", then=20)
+            g.tell(f"card {fault}")
+            g.press("cross", then=90)
+            c.texts(g, f"{fault}-load", said)
+            g.tell("card ok")
+            resume(c, g)
+        # a card that is not formatted: the port's never is, and the game's own way through it ends well too
+        g.tell("card unformatted")
+        save_screen(c, g)
+        c.texts(g, "unformatted", "MEMORY CARD(PS2) is not formatted.")
+        g.press("circle", then=20)
+        c.texts(g, "unformatted-again", "must be formatted to save.")
+        g.press("up", then=8)
+        g.press("cross", then=120)
+        c.texts(g, "unformatted-asked", "MEMORY CARD(PS2) is not formatted.")
+        g.press("up", then=8)
+        g.press("cross", then=150)
+        c.texts(g, "formatted", "No1 LV01/")
+        close_menu(c, g, "after formatting")
+        g.tell("card unformatted")
+        pause(c, g)
+        choose(g, 4)
+        g.press("cross", then=150)
+        c.texts(g, "unformatted-load", "No saved data.")
+        g.tell("card ok")
+        resume(c, g)
+        # what is on the card is damaged
+        data = c.dir / "saves" / "mc0" / "BISLUS-2001500" / "BISLUS-2001500"
+        whole = data.read_bytes()
+        data.write_bytes(whole[:0x4000] + bytes([whole[0x4000] ^ 1]) + whole[0x4001:])
+        pause(c, g)
+        choose(g, 4)
+        g.press("cross", then=150)
+        g.press("cross", then=20)
+        g.press("cross", then=120)
+        c.texts(g, "damaged-load", "Load Data failed.")
+        resume(c, g)
+        data.with_name("icon.sys").write_bytes(b"x")
+        save_screen(c, g)
+        c.texts(g, "damaged-list", "Data Damaged.")
+        close_menu(c, g, "after a damaged save")
+        after = g.state
+        c.same([after[k] for k in ("level", "items", "rings", "gems", "stage")],
+               [before[k] for k in ("level", "items", "rings", "gems", "stage")], "what the player has")
 
 
 def main():
