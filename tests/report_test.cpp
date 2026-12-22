@@ -53,6 +53,28 @@ void redacted() {
     CHECK(redact("", words).empty());
 }
 
+// This player's words, as the texts write them
+void own_words() {
+#ifdef _WIN32
+    set("USERPROFILE", "C:\\Users\\annab");
+#else
+    set("USERPROFILE", "");
+    set("HOME", "/home/annab");
+#endif
+    set("USERNAME", "annabel");
+    set("USER", "annabel");
+    const std::vector<report::Redaction> words = report::private_words("E:\\games\\er data");
+    CHECK(report::redact("annabel at E:\\games\\er data\\x", words) == "<user> at <data folder>\\x");
+    CHECK(report::redact("{\"disc\": \"E:\\\\games\\\\er data\\\\disc.iso\"}", words) ==
+          "{\"disc\": \"<data folder>\\\\disc.iso\"}"); // (settings.json)
+#ifdef _WIN32
+    CHECK(report::redact("C:\\\\Users\\\\annab\\\\disc.iso", words) == "~\\\\disc.iso");
+#else
+    CHECK(report::redact("/home/annab/disc.iso", words) == "~/disc.iso");
+#endif
+    CHECK(report::redact("D:/annab/disc.iso", words) == "D:/<user>/disc.iso"); // (the home folder's name is another's)
+}
+
 void files(const std::filesystem::path &folder) {
     const std::string here = folder.string();
     std::filesystem::remove_all(folder);
@@ -80,6 +102,7 @@ void files(const std::filesystem::path &folder) {
 
 int main(int argc, char **argv) {
     redacted();
+    own_words();
     files(argc > 1 ? argv[1] : "report_test_files");
     CHECK(port_log_file_start("no/such/folder") == 0);
     std::printf(failures == 0 ? "report: ok\n" : "report: %d failed\n", failures);

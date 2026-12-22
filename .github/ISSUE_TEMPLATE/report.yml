@@ -1,0 +1,101 @@
+# The problem report. The game's Make a Report (the F1 menu's page Report) and Report the Problem after a crash open this
+# form with "Where in the game" and "Details" filled in (port/report/report_link.cpp issue_url, by the boxes' ids) and
+# show the folder that holds the report's .zip. GitHub cannot attach a file from a link, so the zip box is required. A box's
+# id is the link's name for it: change one only with the code. From Holyland's (github.com/verdite-project/holyland, MIT).
+name: Problem report
+description: Something went wrong in the game.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. The quickest way is from the game: press **F1**, open **Report** and choose **Make a Report**. After a crash, **Report the Problem** does the same. Either fills in parts of this form and saves a report file (.zip) with the game's log, your PC's details, your settings, the game's last picture and your saves. What you put in here is public.
+
+        One problem per issue, please. Search the [open issues](https://github.com/verdite-project/eternal-ring-pc-port/issues) first: if yours is there, add to it instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Describe the problem in your own words. What did you see or hear, and what did you expect instead?
+      placeholder: |
+        Example: after opening a door in the Water Shrine, the walls flickered black for a second each time I turned.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: The steps that lead to it, as exactly as you can. If you don't know, say what you were doing just before.
+      placeholder: |
+        1. Load the save by the Water Shrine's entrance
+        2. Walk through the door on the left
+        3. Turn around
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem
+      options:
+        - The game crashed or froze
+        - Graphics (wrong, missing or flickering pictures)
+        - Speed (stutter, slow, uneven frame pacing)
+        - Sound or music
+        - Controls (keyboard, mouse or controller)
+        - Gameplay (something the game does wrong)
+        - Saves or quick saves
+        - The menu or settings
+        - Installing or starting it
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often
+      options:
+        - Every time
+        - Often
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where in the game
+      description: The stage and place. Filled in by the game when it can; add the area's name if you know it.
+      placeholder: "Example: Water Shrine, by the save point"
+  - type: input
+    id: since
+    attributes:
+      label: Since when
+      description: Did it start after an update or a settings change? Which version worked, if one did?
+      placeholder: "Example: since the last update"
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or video
+      description: >-
+        Drag a screenshot or a short video of the problem into this box. The report has the game's last picture, but
+        yours shows what you saw, when you saw it. For a flicker or a stutter a video helps most.
+      placeholder: Drag pictures or a video here.
+  - type: textarea
+    id: zip
+    attributes:
+      label: Report file (.zip)
+      description: >-
+        Drag the report's .zip into this box. When you report from the game, the folder that holds it
+        opens on its own ("reports" in the game's data folder). It has the logs we need to find the problem:
+        without it we usually can't.
+      placeholder: Drag the .zip here.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Filled in by the game (your PC, the build and the settings that matter). Leave it as it is.
+      render: text
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Other software running (overlays, recorders, mods), a controller adapter, an unusual screen setup, or anything you tried that helped.
