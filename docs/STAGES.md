@@ -228,6 +228,13 @@ sines are rounded to the nearest number. The others count whole steps or have a 
   PS2 showed 41 in a senseless pose for a moment, and ended 30's death with that bone at a senseless angle.
 - A script of stage 73 plays a sound at a height that is a whole number where a float belongs. On the PS2 that place is
   too far away to be heard, and here too.
+- Some blows are as heavy as they look, by the game's own code and data. `--watch` tells what each is made of. For the blow
+  and the breath of the boss of 13, both attacks of the boss of 53 and the breath of the drake of 12, the PS2's own machine
+  code of `Damage_CalcAgainstPlayer`, run on the same numbers, gave the same damage, and the numbers stand so on the disc.
+  The drake's are 254 and 255 in every element, some 9,800 health: it is meant to kill. The game knows no time in which
+  the player cannot be hurt. What it has is a mark that one attack hits once: in the enemy's work for a blow (cleared for
+  each swing: every 71 vblanks for the boss of 53), in the spell for a spell (`Spell_CheckHits`); a breath is many spells.
+  Neither breath looks for a wall: the drake's (spell 104) only moves on and calls `Spell_CheckHits`.
 - A shadow of size 0 divides by 0 (`ModelShadow_ProjectOntoSurface`, seen in stage 11). It is left so: the largest number,
   as the EE has it, and infinity both put every point of the floor outside the shadow, but for one exactly below the
   caster, and a triangle needs three. Nothing but the shadow's picture is made from it, and the native renderer leaves
