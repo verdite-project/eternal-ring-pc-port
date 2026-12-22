@@ -1,0 +1,10 @@
+# The gate opens to the Water Key (flag 73.14); stage 74 leads on to stage 3
+check have4 = 1
+walk 4900 9800
+use prop 122 item 4
+until flag73.14 = 1
+until free = 1
+use prop 122
+stage 74
+save 0
+end

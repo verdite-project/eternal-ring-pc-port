@@ -1,0 +1,13 @@
+# The halls of stage 2: the lever that raises the stairs, and the door to stage 1
+do goto:-2900,-300,7250,1.57
+walk -3200 7250
+stage 2
+fight on
+do goto:4790,450,-3500,3.14
+use prop 75
+until flag2.43 = 1
+do near:prop:73
+use prop 73
+stage 1
+save 0
+end
