@@ -1,6 +1,6 @@
 /* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
 /* PNG files of the pictures the GS scans out (--dump-frames): RGB, uncompressed deflate (stored blocks), from
-   Holyland's port/platform/video.c. The game's thread, and the flash recorder's writer (port/platform/flash_recorder.c),
+   Holyland's port/platform/video.c. The game's thread, or a writer's of its own,
    which starts after port_png_init has filled the CRC table: from then on the table is only read. */
 #include <stdint.h>
 #include <stdio.h>

@@ -1,0 +1,367 @@
+# The PC port of Eternal Ring: the eternal-ring-decomp game code compiled for the PC with the PS2 side (port/) under
+# it. After Citadel's CMakeLists.txt (the Shadow Tower Abyss port), itself modelled on Holyland's (King's Field IV).
+#
+# Layout:
+#   decomp/          git submodule of eternal-ring-decomp, pinned to one commit. Never edited here.
+#   patches/         the PC edits to the decomp, as git diffs with paths relative to the decomp root
+#                    (patches/game/<folder>.patch, patches/include.patch, patches/sce/<lib>.patch).
+#   port/            the PS2 side: the platform layer, the SDK stand-ins and the host's main.
+# At configure time the decomp's src/game and include/ are copied, the patches are applied to the copy, and the copy
+# (out/<preset>/decomp_src/) is compiled.
+#
+# Parts that come in a folder of their own are added when the folder is there, each with a CMakeLists.txt that makes
+# the library named here:
+#   port/gs/soft      er_gs_soft      exports port_gs_soft (port/include/port/gs_backend.h)
+#   port/gs/parallel  er_gs_parallel  exports port_gs_parallel
+#   port/gs/native    er_gs_native    exports port_gs_native
+#   port/audio        er_audio        port/include/port/sound_iop.h; without it port/standin/sound_none.c
+#   port/data         er_data         port/include/port/game_data.h and the game's data symbols; without it
+#                                     port/standin's zeroed ones
+cmake_minimum_required(VERSION 3.21)
+if(NOT DEFINED CMAKE_C_COMPILER AND NOT DEFINED ENV{CC})
+    find_program(ER_DEFAULT_CC clang)
+    if(ER_DEFAULT_CC)
+        set(CMAKE_C_COMPILER ${ER_DEFAULT_CC})
+    endif()
+endif()
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "The build type (the presets': RelWithDebInfo)" FORCE)
+endif()
+project(eternal-ring C CXX)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_C_EXTENSIONS ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "The PC port is 64-bit only")
+endif()
+if(MSVC AND NOT CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    message(FATAL_ERROR "The game code is GNU C: build it with clang or gcc")
+endif()
+
+# ---- How the game code is compiled ---------------------------------------------------------------
+# What the PS2 compiler (ee-gcc) did that the game may depend on: no
+# type-based alias analysis, wrapping signed overflow, no fused multiply-add, signed char, GCC's bit-field
+# layout (also on Windows). No stack protector: a save state puts back EE thread stacks from another process.
+set(ER_GAME_FLAGS
+    -fno-strict-aliasing -fwrapv -ffp-contract=off -fno-fast-math -fsigned-char -fno-common
+    -fgnu89-inline -fno-delete-null-pointer-checks -fno-stack-protector)
+if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
+    list(APPEND ER_GAME_FLAGS -fno-aggressive-loop-optimizations -fno-toplevel-reorder)
+endif()
+if(WIN32)
+    list(APPEND ER_GAME_FLAGS -mno-ms-bitfields)
+endif()
+# The 64-bit rules as errors: nothing may squeeze a 64-bit pointer into 32 bits or call a function it has
+# not declared (tools/port_abi_check.py checks what the compiler cannot: declarations against definitions).
+set(ER_GAME_ERRORS
+    -Werror=pointer-to-int-cast -Werror=int-to-pointer-cast -Werror=implicit-function-declaration
+    -Werror=implicit-int -Werror=int-conversion -Werror=return-type)
+if(CMAKE_C_COMPILER_ID STREQUAL "Clang")
+    list(APPEND ER_GAME_ERRORS -Werror=incompatible-function-pointer-types -Werror=shorten-64-to-32
+         -Wno-unused-but-set-variable -Wno-unused-variable -Wno-unused-function
+         -Wno-missing-braces -Wno-parentheses-equality -Wno-format-security -Wno-pointer-sign -Wno-comment
+         -Wno-array-bounds -Wno-pointer-bool-conversion -Wno-tautological-pointer-compare -Wno-unused-value)
+endif()
+
+# ---- Sanitizers ----------------------------------------------------------------------------------
+# -DER_SANITIZE=address,undefined builds everything with those sanitizers (the linux-clang-asan preset).
+set(ER_SANITIZE "" CACHE STRING "Build with these sanitizers (-fsanitize=...), e.g. address,undefined")
+if(ER_SANITIZE)
+    add_compile_options(-fsanitize=${ER_SANITIZE} -fsanitize-recover=all -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=${ER_SANITIZE})
+    message(STATUS "Sanitizers: ${ER_SANITIZE}")
+endif()
+
+# ---- Frame pointers --------------------------------------------------------------------------------
+# For profilers that walk the stacks by them (perf --call-graph fp).
+option(ER_FRAME_POINTERS "Keep frame pointers everywhere" OFF)
+if(ER_FRAME_POINTERS)
+    add_compile_options(-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer)
+endif()
+
+# ---- The decomp's game code, patched --------------------------------------------------------------
+# Everything below compiles the copy in decomp_src/, never decomp/ itself. Each configure builds the patched
+# decomp in a staging directory, then copies into decomp_src/ only the files whose content changed.
+set(ER_DECOMP ${CMAKE_SOURCE_DIR}/decomp)
+set(ER_STAGE ${CMAKE_BINARY_DIR}/decomp_stage)
+set(ER_SRC ${CMAKE_BINARY_DIR}/decomp_src)
+# (tools/patches.py's COPIED: the game, the headers, and the SDK libraries built from the decomp's C)
+set(ER_SCE_LIBS libdma libgraph)
+set(ER_COPIED src/game include src/sce/libdma src/sce/libgraph)
+if(NOT EXISTS ${ER_DECOMP}/src/game)
+    message(FATAL_ERROR "decomp/src/game is missing: run git submodule update --init")
+endif()
+find_package(Git REQUIRED)
+file(GLOB_RECURSE ER_PATCHES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/patches/*.patch)
+list(SORT ER_PATCHES)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ER_PATCHES})
+# moving the decomp pin re-runs configure: git's HEAD file of the submodule changes with it
+execute_process(COMMAND ${GIT_EXECUTABLE} -C ${ER_DECOMP} rev-parse --git-path HEAD
+    OUTPUT_VARIABLE ER_DECOMP_HEAD OUTPUT_STRIP_TRAILING_WHITESPACE RESULT_VARIABLE rc)
+if(rc EQUAL 0)
+    get_filename_component(ER_DECOMP_HEAD ${ER_DECOMP_HEAD} ABSOLUTE BASE_DIR ${ER_DECOMP})
+    if(EXISTS ${ER_DECOMP_HEAD})
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${ER_DECOMP_HEAD})
+    endif()
+endif()
+# decomp/ must be at its pin, unedited: an edit there would be compiled without being in a patch
+execute_process(COMMAND ${GIT_EXECUTABLE} -C ${ER_DECOMP} status --porcelain -- ${ER_COPIED}
+    OUTPUT_VARIABLE ER_DECOMP_EDITS OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_VARIABLE out RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "git status failed in ${ER_DECOMP}:\n${out}")
+endif()
+if(NOT "${ER_DECOMP_EDITS}" STREQUAL "")
+    message(FATAL_ERROR "decomp/ has local changes:\n${ER_DECOMP_EDITS}\n"
+        "decomp/ must stay at its pin, unedited. PC edits go in patches/ (tools/patches.py).")
+endif()
+file(REMOVE_RECURSE ${ER_STAGE})
+file(MAKE_DIRECTORY ${ER_STAGE}/src)
+foreach(dir ${ER_COPIED})
+    get_filename_component(parent ${ER_STAGE}/${dir} DIRECTORY)
+    file(MAKE_DIRECTORY ${parent})
+    file(COPY ${ER_DECOMP}/${dir} DESTINATION ${parent} NO_SOURCE_PERMISSIONS)
+endforeach()
+execute_process(COMMAND ${GIT_EXECUTABLE} init -q WORKING_DIRECTORY ${ER_STAGE} RESULT_VARIABLE rc
+    OUTPUT_VARIABLE out ERROR_VARIABLE out)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "git init failed in ${ER_STAGE}:\n${out}")
+endif()
+foreach(patch ${ER_PATCHES})
+    execute_process(COMMAND ${GIT_EXECUTABLE} apply --whitespace=nowarn ${patch}
+        WORKING_DIRECTORY ${ER_STAGE} RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE out)
+    if(NOT rc EQUAL 0)
+        message(FATAL_ERROR "patch ${patch} does not apply to decomp/ at its pin:\n${out}")
+    endif()
+endforeach()
+# sync the staging copy into decomp_src/, leaving unchanged files (and their objects) alone
+foreach(dir ${ER_COPIED})
+    if(EXISTS ${ER_SRC}/${dir})
+        file(CHMOD_RECURSE ${ER_SRC}/${dir}
+            FILE_PERMISSIONS OWNER_READ OWNER_WRITE GROUP_READ WORLD_READ
+            DIRECTORY_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    endif()
+endforeach()
+file(GLOB_RECURSE ER_STAGED LIST_DIRECTORIES false RELATIVE ${ER_STAGE} ${ER_STAGE}/src/* ${ER_STAGE}/include/*)
+foreach(rel ${ER_STAGED})
+    get_filename_component(dir ${ER_SRC}/${rel} DIRECTORY)
+    file(MAKE_DIRECTORY ${dir})
+    file(COPY_FILE ${ER_STAGE}/${rel} ${ER_SRC}/${rel} ONLY_IF_DIFFERENT)
+endforeach()
+file(GLOB_RECURSE ER_OLD LIST_DIRECTORIES true RELATIVE ${ER_SRC} ${ER_SRC}/src/* ${ER_SRC}/include/*)
+foreach(rel ${ER_OLD})
+    if(NOT EXISTS ${ER_STAGE}/${rel})
+        file(REMOVE_RECURSE ${ER_SRC}/${rel})
+    endif()
+endforeach()
+file(REMOVE_RECURSE ${ER_STAGE})
+# decomp_src/ is generated: an edit there is lost at the next configure, so its files are read-only.
+# Edit work/ instead (tools/patches.py).
+foreach(dir ${ER_COPIED})
+    file(CHMOD_RECURSE ${ER_SRC}/${dir}
+        FILE_PERMISSIONS OWNER_READ GROUP_READ WORLD_READ
+        DIRECTORY_PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+endforeach()
+
+# ---- The game, one object library per folder of src/game ------------------------------------------
+# Off: the program without the game's code (port/standin/no_game.c), for work on the platform alone.
+option(ER_BUILD_GAME "Compile and link the game's code" OFF)
+set(ER_GAME_TARGETS)
+set(ER_SDK_TARGETS)
+if(ER_BUILD_GAME)
+    # port/include comes first: a header there stands in for the decomp's of the same name.
+    file(GLOB ER_GAME_FOLDERS LIST_DIRECTORIES true RELATIVE ${ER_SRC}/src/game ${ER_SRC}/src/game/*)
+    foreach(folder ${ER_GAME_FOLDERS})
+        if(IS_DIRECTORY ${ER_SRC}/src/game/${folder})
+            file(GLOB sources CONFIGURE_DEPENDS ${ER_SRC}/src/game/${folder}/*.c)
+            if(sources)
+                add_library(game_${folder} OBJECT ${sources})
+                list(APPEND ER_GAME_TARGETS game_${folder})
+            endif()
+        endif()
+    endforeach()
+    foreach(target ${ER_GAME_TARGETS})
+        target_compile_options(${target} PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS})
+        target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include
+            ${ER_SRC}/src/game)
+        # the PS2 runtime's names, pointed at the port's (port/include/port/game_names.h)
+        target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    endforeach()
+    add_custom_target(game_code DEPENDS ${ER_GAME_TARGETS})
+
+    # ---- The SDK libraries built from the decomp's own C (patches/sce/) -----------------------------
+    foreach(lib ${ER_SCE_LIBS})
+        file(GLOB sources CONFIGURE_DEPENDS ${ER_SRC}/src/sce/${lib}/*.c)
+        add_library(sdk_${lib} OBJECT ${sources})
+        target_compile_options(sdk_${lib} PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS})
+        target_include_directories(sdk_${lib} PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include)
+        list(APPEND ER_SDK_TARGETS sdk_${lib})
+    endforeach()
+endif()
+
+# ---- The PS2 side (port/) -------------------------------------------------------------------------
+# VU1's arithmetic rounds as the mode it sets says (vu1_internal.h)
+set_source_files_properties(port/platform/vu1.c PROPERTIES COMPILE_OPTIONS "-frounding-math")
+add_library(er_port STATIC
+    port/platform/crash_note.c
+    port/platform/data_dir.c
+    port/platform/disc.c
+    port/platform/disc_image.c
+    port/platform/dmac.c
+    port/platform/ee_address.c
+    port/platform/fiber.c
+    port/platform/file_replace.c
+    port/platform/gs.c
+    port/platform/host_time.c
+    port/platform/input.c
+    port/platform/int_divide.c
+    port/platform/iso9660.c
+    port/platform/kernel.c
+    port/platform/log_ring.c
+    port/platform/memory.c
+    port/platform/pacing.c
+    port/platform/png.c
+    port/platform/vblank_list.c
+    port/platform/vif1.c
+    port/platform/vu1.c
+    port/math/libvu0.c
+    port/sdk/libc_ps2.c
+    port/sdk/libcdvd.c
+    port/sdk/libmc.c
+    port/sdk/libpad.c
+    port/sdk/libsdr.c
+    port/sdk/mc_path.c
+    port/sdk/sif.c
+    port/sdk/sifdev.c
+    port/sdk/stubs.c
+    ${CMAKE_BINARY_DIR}/version.c)
+target_include_directories(er_port PUBLIC port/include)
+# the port's SDK stand-ins implement the decomp's SDK headers (sdk/libcdvd.h and the rest)
+target_include_directories(er_port PRIVATE ${ER_SRC}/include)
+target_compile_options(er_port PRIVATE -Wall -Wextra -Wshadow)
+find_package(Threads REQUIRED)
+
+# The build's version (port/include/port/version.h): the release's from ER_VERSION, and the source's git commit
+# written into build_rev.h at every build (tools/build_rev.cmake)
+set(ER_VERSION "" CACHE STRING "The release's version (0.1.0); empty for a developer's build")
+if(NOT ER_VERSION MATCHES "^([0-9]+(\\.[0-9]+)*)?$")
+    message(FATAL_ERROR "ER_VERSION must be dotted numbers (0.1.0), not '${ER_VERSION}'")
+endif()
+configure_file(port/platform/version.c.in ${CMAKE_BINARY_DIR}/version.c @ONLY)
+add_custom_target(er_build_rev
+    COMMAND ${CMAKE_COMMAND} -DSRC=${CMAKE_SOURCE_DIR} -DOUT=${CMAKE_BINARY_DIR}/build_rev.h -DVERSION=${ER_VERSION}
+        -P ${CMAKE_SOURCE_DIR}/tools/build_rev.cmake
+    BYPRODUCTS ${CMAKE_BINARY_DIR}/build_rev.h)
+add_dependencies(er_port er_build_rev)
+target_include_directories(er_port PRIVATE ${CMAKE_BINARY_DIR})
+
+# The profiler's counters and zones (port/include/port/profile.h, zones.h): a library of their own, which a renderer
+# adds to as well
+add_library(er_profile STATIC port/platform/profile.c port/platform/zones.c port/platform/thread_name.c)
+target_include_directories(er_profile PUBLIC port/include)
+target_compile_options(er_profile PRIVATE -Wall -Wextra -Wshadow)
+target_link_libraries(er_profile PUBLIC Threads::Threads)
+
+# the GS stream's recordings (port/include/port/gs_stream.h): --record-gs, and the tools that read them
+add_library(er_gs_stream STATIC port/platform/gs_stream.c)
+target_include_directories(er_gs_stream PUBLIC port/include)
+target_compile_options(er_gs_stream PRIVATE -Wall -Wextra -Wshadow)
+
+include(cmake/libchdr.cmake) # CHD disc images (port/platform/disc_image.c)
+er_add_libchdr(${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(er_port PUBLIC er_profile PRIVATE er_gs_stream er_chdr m)
+if(WIN32)
+    target_link_libraries(er_port PRIVATE winmm) # timeBeginPeriod (host_time.c)
+endif()
+
+# the window, keyboard and gamepad on SDL3 (without it: headless only)
+find_package(SDL3 CONFIG)
+if(SDL3_FOUND)
+    target_sources(er_port PRIVATE port/platform/window_sdl.c)
+    target_link_libraries(er_port PRIVATE SDL3::SDL3)
+else()
+    message(STATUS "SDL3 not found: no window (headless only)")
+    target_sources(er_port PRIVATE port/platform/window_none.c)
+endif()
+
+# ---- The parts in folders of their own (the list at the top) ----------------------------------------
+enable_testing()
+foreach(renderer soft parallel native)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/port/gs/${renderer}/CMakeLists.txt)
+        add_subdirectory(port/gs/${renderer})
+        string(TOUPPER ${renderer} name)
+        target_compile_definitions(er_port PRIVATE ER_HAVE_${name})
+        target_link_libraries(er_port PUBLIC er_gs_${renderer})
+        message(STATUS "Renderer: ${renderer}")
+    endif()
+endforeach()
+if(EXISTS ${CMAKE_SOURCE_DIR}/port/audio/CMakeLists.txt)
+    add_subdirectory(port/audio)
+else()
+    message(STATUS "STAND-IN: no sound (port/audio is not here)")
+    add_library(er_audio STATIC port/standin/sound_none.c)
+    target_include_directories(er_audio PRIVATE port/include)
+endif()
+if(EXISTS ${CMAKE_SOURCE_DIR}/port/data/CMakeLists.txt)
+    add_subdirectory(port/data)
+else()
+    message(STATUS "STAND-IN: the game's data tables are zeros (port/data is not here)")
+    add_library(er_data STATIC port/standin/data_none.c)
+    target_include_directories(er_data PRIVATE port/include)
+endif()
+# (they call back into the port, the log and the IOP's memory: CMake repeats the static libraries)
+target_link_libraries(er_audio PUBLIC er_port)
+target_link_libraries(er_data PUBLIC er_port)
+target_link_libraries(er_port PUBLIC er_audio er_data)
+
+# ---- The program --------------------------------------------------------------------------------
+set(ER_OBJECTS)
+if(ER_BUILD_GAME)
+    # the game's main is the EE main thread's entry (port/platform/main_host.c runs it)
+    set_source_files_properties(${ER_SRC}/src/game/core/main.c PROPERTIES COMPILE_DEFINITIONS "main=er_game_main")
+    foreach(target ${ER_GAME_TARGETS} ${ER_SDK_TARGETS})
+        list(APPEND ER_OBJECTS $<TARGET_OBJECTS:${target}>)
+    endforeach()
+else()
+    set(ER_OBJECTS port/standin/no_game.c)
+endif()
+add_executable(eternal-ring port/platform/main_host.c ${ER_OBJECTS})
+# At a fixed address (no ASLR): the same build puts the game's code and data at the same place every run, which save
+# states and comparing two runs' memory need.
+if(WIN32)
+    target_link_options(eternal-ring PRIVATE -Wl,--disable-dynamicbase)
+else()
+    target_link_options(eternal-ring PRIVATE -no-pie)
+endif()
+target_link_libraries(eternal-ring PRIVATE er_port m)
+if(SDL3_FOUND AND WIN32)
+    # the SDL3.dll of the MinGW package beside the program, so that it starts without it on the PATH
+    add_custom_command(OUTPUT ${CMAKE_BINARY_DIR}/SDL3.dll
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> ${CMAKE_BINARY_DIR}/SDL3.dll
+        DEPENDS $<TARGET_FILE:SDL3::SDL3>
+        COMMENT "Copying SDL3.dll")
+    add_custom_target(er_sdl3_dll ALL DEPENDS ${CMAKE_BINARY_DIR}/SDL3.dll)
+    add_dependencies(eternal-ring er_sdl3_dll)
+endif()
+
+# ---- Tests ------------------------------------------------------------------------------------------
+# er_test(NAME SOURCES... [LIBS ...] [ARGS ...]): tests/NAME_test.c with the sources it checks
+function(er_test name)
+    cmake_parse_arguments(T "" "" "LIBS;ARGS" ${ARGN})
+    add_executable(${name}_test ${CMAKE_SOURCE_DIR}/tests/${name}_test.c ${T_UNPARSED_ARGUMENTS})
+    target_include_directories(${name}_test PRIVATE ${CMAKE_SOURCE_DIR}/port/include)
+    target_link_libraries(${name}_test PRIVATE ${T_LIBS})
+    add_test(NAME ${name} COMMAND ${name}_test ${T_ARGS})
+endfunction()
+er_test(data_dir port/platform/data_dir.c)
+er_test(ee_address LIBS er_port)
+er_test(file_replace port/platform/file_replace.c)
+er_test(input port/platform/input.c)
+er_test(log_ring port/platform/log_ring.c)
+er_test(mc_path port/sdk/mc_path.c)
+er_test(pacing port/platform/pacing.c LIBS m)
+er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
+er_test(profile LIBS er_profile)
+er_test(vblank_list port/platform/vblank_list.c)
+er_test(vu0_macro LIBS er_port m)

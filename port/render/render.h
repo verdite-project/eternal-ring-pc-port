@@ -1,0 +1,258 @@
+/* What the game's draw functions call to draw (docs/render/DESIGN.md).
+ *
+ * A frame is a list, built between render_frame_begin and render_frame_end in the order of the calls, and that order
+ * is the drawing order. Nothing is drawn while it is built. All pointers are read during the call only.
+ *
+ * Units are the PS2's: matrices are the game's sceVu0FMATRIX (four columns of x y z w); screen places are pixels of
+ * its 640x224 picture from the top left; colours are 0 to 255 with 128 as 1.0 where they multiply a texture; Z is the
+ * GS's, 0 to 2^24, larger is nearer.
+ *
+ * Nothing here is a type of the game's, so that the game's code and the renderer can change apart from each other.
+ *
+ * One thread builds frames and calls everything here. */
+#ifndef PORT_RENDER_H
+#define PORT_RENDER_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define RENDER_SCREEN_W 640
+#define RENDER_SCREEN_H 224
+#define RENDER_MAX_BONES 256
+
+typedef uint32_t RenderTexture; /* 0: no texture (white) */
+typedef uint32_t RenderMesh;    /* 0: none */
+typedef uint32_t RenderCameraId;
+
+/* ---- Start, stop, settings ---- */
+
+typedef struct {
+    void *sdl_window;  /* an SDL_Window made with SDL_WINDOW_VULKAN, or NULL to draw headless */
+    bool validation;   /* turn on Vulkan's validation layer if it is there */
+    const char *gpu;   /* part of a GPU's name to choose it by, or NULL */
+    void (*log)(const char *line); /* NULL: stderr */
+} RenderConfig;
+
+typedef struct {
+    int width, height;   /* the picture drawn; 0: 640x448, or the window's size */
+    float aspect;        /* the picture's shape; 0: 4:3 */
+    float fov_scale;     /* the tangent of half the view over the game's own; 0: 1 */
+    int anisotropy;      /* 1 (off), 2, 4, 8, 16: the 3D's textures, with mipmaps */
+    int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */
+    bool vsync;
+    bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
+    bool half_line;      /* strict only: the field sceGsSetHalfOffset moves up by half a line */
+} RenderSettings;
+
+bool render_init(const RenderConfig *config);
+void render_shutdown(void);
+void render_set_settings(const RenderSettings *settings);
+/* How much further out than the PS2's the picture's left and right edges are: what the game's culling widens by. */
+float render_view_widening(void);
+/* The same for its top and bottom edges: 1 but for a changed field of view. */
+float render_view_heightening(void);
+
+/* ---- Textures ---- */
+
+/* Texels in memory, RGBA with alpha as the GS has it (128 is 1.0, 255 a hole). The same content gives the same texture,
+ * kept until render_shutdown. */
+RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height);
+
+/* The PS2's texture memory, kept on the CPU only to decode textures from (texmem.h). Blocks and buffer widths are the
+ * GS's (256 bytes; 64 pixels). */
+void render_texmem_upload(int block, int buffer_width, int format, int x, int y, int width, int height,
+                          const void *data);
+void render_texmem_copy(int src_block, int src_width, int src_x, int src_y, int dst_block, int dst_width, int dst_x,
+                        int dst_y, int format, int width, int height);
+/* The texture a TEX0 value names as memory is now. Good for this frame, and as long as a mesh has it; ask again for the
+ * next frame (cheap when nothing changed). 0 if the format is not known. */
+RenderTexture render_texture_tex0(uint64_t tex0);
+
+/* The frame as drawn so far, as a texture 640x224 in size. Good until the next frame begins. */
+RenderTexture render_capture(void);
+/* The capture made last, in this frame or an earlier one: what the ring menu draws its background from. */
+RenderTexture render_last_capture(void);
+
+/* ---- Meshes ---- */
+
+typedef struct {
+    float position[3];
+    float normal[3];
+    float uv[3];     /* s, t, q */
+    float colour[4]; /* 0 to 255, 128 as 1.0 for alpha */
+    uint32_t bone;
+} RenderVertex;
+
+typedef struct {
+    uint32_t first_index, index_count;
+    RenderTexture texture;
+    bool nearest;
+} RenderMeshPart;
+
+/* Triangles: three indices each. */
+RenderMesh render_mesh_create(const RenderVertex *vertices, uint32_t vertex_count, const uint32_t *indices,
+                              uint32_t index_count, const RenderMeshPart *parts, uint32_t part_count);
+/* New vertices for a mesh that keeps its shape (a packet edited in place). Frames already ended keep the old ones. */
+void render_mesh_update(RenderMesh mesh, const RenderVertex *vertices, uint32_t vertex_count);
+void render_mesh_set_texture(RenderMesh mesh, uint32_t part, RenderTexture texture);
+void render_mesh_destroy(RenderMesh mesh);
+
+/* ---- A frame ---- */
+
+typedef struct {
+    uint8_t clear[3];
+    uint8_t fog_colour[3];
+    float step_seconds; /* the game time from the frame before to this one; 0: 1/60 */
+} RenderFrameInfo;
+
+void render_frame_begin(const RenderFrameInfo *info);
+void render_frame_end(void);
+/* The fog's colour from here on (the game changes it inside a frame). */
+void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue);
+
+/* x = centre[0] + focal[0] X / W, y likewise, Z = z_scale / W + z_offset, with (X, Y, W) = view * point. */
+typedef struct {
+    float view[4][4]; /* turn and move only */
+    float focal[2];   /* 512, 256 */
+    float centre[2];  /* 320, 112 */
+    float z_scale;    /* 16777471 */
+    float z_offset;   /* -256 */
+    bool fixed_shape; /* not widened by the field of view (the first-person weapon) */
+    bool cut;         /* not a movement from the frame before */
+} RenderCamera;
+
+RenderCameraId render_add_camera(const RenderCamera *camera, uint64_t id);
+
+typedef enum {
+    RENDER_OPAQUE,
+    RENDER_OVER,     /* Cs As + Cd (1 - As) */
+    RENDER_ADD,      /* Cd + Cs As */
+    RENDER_ADD_FIX,  /* Cd + Cs fix */
+    RENDER_SUBTRACT, /* Cd - Cs As */
+    RENDER_MIX_FIX   /* Cs (1 - fix) + Cd fix */
+} RenderBlend;
+
+typedef enum {
+    RENDER_HOLES_CUT,       /* alpha 255 draws nothing: the game's TEST 0x70FF5 */
+    RENDER_HOLES_DRAWN,     /* no test */
+    RENDER_HOLES_KEEP_DEPTH /* alpha 255 draws its colour and leaves Z alone */
+} RenderHoles;
+
+typedef enum { RENDER_DEPTH_GREATER, RENDER_DEPTH_GEQUAL, RENDER_DEPTH_ALWAYS } RenderDepth;
+
+typedef struct {
+    RenderBlend blend;
+    float fix; /* 1.0 is the GS's 0x80 */
+    RenderHoles holes;
+    RenderDepth depth;
+    bool depth_write;
+    bool fog;
+} RenderState;
+
+typedef enum {
+    RENDER_SHADE_LIT,         /* (ambient + lights) * vertex colour, and the point light */
+    RENDER_SHADE_VERTEX,      /* the vertex colour */
+    RENDER_SHADE_FLAT,        /* the instance's tint */
+    RENDER_SHADE_ENVIRONMENT, /* as _LIT, alpha half the fog's F, uv from the eye's reflection (environment_eye) */
+    RENDER_SHADE_PROJECTED    /* tint; uv = projection * world place: the shadow blob */
+} RenderShade;
+
+typedef struct {
+    float direction[4][4]; /* the game's light matrix: a normal in the world to three brightnesses */
+    float colour[4][4];    /* three colours, then the ambient */
+} RenderLights;
+
+/* What a thing on the screen is, so that it can be found in the frame before. */
+typedef struct {
+    uint64_t owner;      /* the game's object: its address or slot, with a count that changes when it is used again */
+    uint32_t part, pass; /* which of its draws */
+} RenderId;
+
+typedef struct {
+    RenderId id;
+    RenderMesh mesh;
+    RenderCameraId camera;
+    const float (*bones)[4][4]; /* bone to world */
+    uint32_t bone_count;
+    const uint8_t *hidden_bones; /* NULL, or one byte a bone: not 0 leaves its triangles out */
+    RenderState state;
+    RenderShade shade;
+    const RenderLights *lights; /* RENDER_SHADE_LIT */
+    float tint[4];              /* _LIT, _VERTEX, _ENVIRONMENT: multiplies, 1.0 as it is. _FLAT, _PROJECTED: the
+                                   colour itself, 0 to 255 */
+    float point_light[4];       /* world place, radius; radius 0: none */
+    float point_colour[3];
+    float fog[2];               /* F = fog[0] + fog[1] / W; 255 none */
+    float z_bias;               /* added to z_scale */
+    float z_offset_bias;        /* added to z_offset */
+    float projection[4][4];     /* RENDER_SHADE_PROJECTED: world to s and t */
+    float environment_eye[3];   /* RENDER_SHADE_ENVIRONMENT: the way to the eye in the mesh's space, length 1 */
+    RenderTexture texture;      /* not 0: in place of every part's */
+    bool clamp_texture;
+    bool cut;
+    const char *tag;            /* who draws it: a string that stays */
+} RenderInstance;
+
+void render_draw(const RenderInstance *instance);
+
+typedef enum {
+    RENDER_ANCHOR_MIDDLE,  /* in the 4:3 middle */
+    RENDER_ANCHOR_LEFT,    /* moved with the picture's left edge */
+    RENDER_ANCHOR_RIGHT,
+    RENDER_ANCHOR_STRETCH  /* over the picture's whole width; quads that reach from 0 to 640 do so themselves */
+} RenderAnchor;
+
+typedef struct {
+    float x, y;
+    float s, t, q; /* over the texture's size: 0 to 1; q 1 for a flat quad */
+    uint8_t colour[4];
+} RenderPoint2d;
+
+typedef struct {
+    RenderTexture texture;
+    bool nearest;
+    bool clamp_texture;
+    RenderBlend blend;
+    float fix;
+    bool cut_holes;
+    RenderAnchor anchor;
+    const char *tag;
+} RenderStyle2d;
+
+/* Two corners: top left and bottom right; the second's colour is used, as the GS's sprites do. */
+void render_sprite(const RenderStyle2d *style, const RenderPoint2d corners[2]);
+/* Triangles, or a strip of them. */
+void render_triangles(const RenderStyle2d *style, const RenderPoint2d *points, uint32_t count, bool strip);
+
+/* ---- Pictures ---- */
+
+/* Draws the frame ended last at time t: 1 is the frame itself, less is between the frame before and it. To the window if
+ * there is one. False if there was nothing to draw or the window is not to be drawn to now. */
+bool render_present(float t);
+/* The same into memory: RGBA, rows from the top, alpha 255. Waits for the GPU. */
+bool render_read_picture(float t, uint32_t *pixels, int width, int height);
+/* The picture's size as the settings have it. */
+void render_picture_size(int *width, int *height);
+
+typedef struct {
+    uint32_t instances, quads, draw_calls, passes, triangles, textures, meshes;
+    uint32_t paired, cut, unpaired;  /* instances of the last picture between */
+    uint32_t validation_messages;
+    uint64_t gpu_memory;
+} RenderStats;
+
+void render_stats(RenderStats *stats);
+
+/* The tags of the "over" draws whose alpha may have passed 1.0 since the start, which the renderer cannot draw exactly
+ * (DESIGN.md, Materials). Each is also logged once. Returns how many there are; fills in at most `room`. */
+uint32_t render_over_above_one(const char **tags, uint32_t room);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
