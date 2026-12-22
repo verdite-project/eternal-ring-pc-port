@@ -145,7 +145,7 @@ static void start_again(void) {
     port_pictures_stop();
     port_pictures_say();
     port_log("native: the graphics device was lost: starting again");
-    if (!render_restart()) {
+    if (getenv("ER_LOSE_FOR_GOOD") != NULL || !render_restart()) { /* (developers: with ER_LOSE_PICTURE) */
         go_blind();
         return;
     }
