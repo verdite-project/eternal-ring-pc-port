@@ -55,3 +55,4 @@ Kept current by each pull request.
 | Boot | the logo, the title, the card's load screen and the opening scene of a new game run on Windows; later play, saving and the other stages are not tested yet |
 | Movies | none: every movie ends at once (`port/sdk/movie.c`) |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
+| Software reference renderer | complete; checked against paraLLEl-GS on another game's recordings, not yet on Eternal Ring's; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |
