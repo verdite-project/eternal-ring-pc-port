@@ -68,6 +68,7 @@ static int result_value;
 static int result_command;
 
 #define MC_NEW_SUFFIX ".new"
+#define MC_NEW_ROOM 16 /* the suffix, with the number of a second copy of the game (port_temp_name) */
 
 static struct {
     FILE *file;
@@ -126,7 +127,7 @@ static int card_present(int port, int slot) {
 static int host_path_of(int port, const char *name, char *card_path, char *host_path) {
     /* (room for the suffix of a file being written) */
     if (!mc_card_path(current_dir, name, card_path, MC_PATH_MAX) ||
-        !mc_host_path(card_folder[port], card_path, host_path, MC_PATH_MAX - sizeof(MC_NEW_SUFFIX))) {
+        !mc_host_path(card_folder[port], card_path, host_path, MC_PATH_MAX - MC_NEW_ROOM)) {
         port_log("memory card: a name refused: %.64s", name);
         return 0;
     }
@@ -185,10 +186,7 @@ static int free_kb(int port) {
 /* ---- A save's files, written beside their places ------------------------------------------------- */
 /* (host_path_of left room for the suffix) */
 static void new_path_of(const char *path, char out[MC_PATH_MAX]) {
-    size_t length = strlen(path);
-
-    memcpy(out, path, length);
-    memcpy(out + length, MC_NEW_SUFFIX, sizeof(MC_NEW_SUFFIX));
+    (void)port_temp_name(out, MC_PATH_MAX, path, MC_NEW_SUFFIX);
 }
 
 /* the length of the folder a path is in */

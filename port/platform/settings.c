@@ -399,7 +399,7 @@ static int make_folder_of(const char *path) {
 }
 
 int port_settings_flush(void) {
-    char temporary[PATH_BYTES + 8];
+    char temporary[PATH_BYTES + 16];
     uint32_t mode;
     char *text;
     FILE *f;
@@ -411,8 +411,7 @@ int port_settings_flush(void) {
     mode = port_host_float_begin();
     text = file.root != NULL ? cJSON_Print(file.root) : NULL;
     port_host_float_end(mode);
-    snprintf(temporary, sizeof(temporary), "%s.new", file.path);
-    ok = text != NULL && make_folder_of(file.path);
+    ok = text != NULL && port_temp_name(temporary, sizeof(temporary), file.path, ".new") && make_folder_of(file.path);
     f = ok ? fopen(temporary, "wb") : NULL;
     ok = f != NULL && fputs(text, f) >= 0 && fputc('\n', f) != EOF;
     if (f != NULL && fclose(f) != 0) {
@@ -425,6 +424,10 @@ int port_settings_flush(void) {
     }
     file.changed = !ok;
     return ok;
+}
+
+void port_settings_leave_file(void) {
+    file.path[0] = 0;
 }
 
 void port_settings_poll(double now) {

@@ -39,7 +39,7 @@ def main():
     def slot(name, number):
         return os.path.join(args.out, name, "data", "states", f"slot{number}.erstate")
 
-    def run(name, frames, *options, state=None, pictures=None, renderer="none", ends=0):
+    def run(name, frames, *options, state=None, pictures=None, renderer="none", ends=0, **more):
         folder = os.path.join(args.out, name)
         for part in ("data", "pictures"):  # only what this test makes
             shutil.rmtree(os.path.join(folder, part), ignore_errors=True)
@@ -52,7 +52,7 @@ def main():
             command += ["--dump-frames", os.path.join(folder, "pictures"), "--dump-at", pictures]
             os.makedirs(os.path.join(folder, "pictures"))
         done = subprocess.run(command, capture_output=True, timeout=170,
-                              env=dict(os.environ, ER_DATA_DIR=os.path.join(folder, "data")))
+                              env=dict(os.environ, ER_DATA_DIR=os.path.join(folder, "data"), **more))
         log = (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
         with open(os.path.join(folder, "log.txt"), "w", encoding="utf-8") as f:
             f.write(log)
@@ -111,6 +111,11 @@ def main():
         log = pool.submit(run, "refused_damaged", 120, *keys, state=damaged)
         none = pool.submit(run, "refused_none", 120, *keys)
         other = pool.submit(run, "refused_renderer", 120, *keys, state=slot("play", 0), renderer="soft")
+        short = pool.submit(run, "refused_memory", 120, "--start-stage", "0", "--keys", "100:state_save", ER_STATE_ROOM="100")
+        text = short.result()
+        check("not saved without the memory for it, and the game goes on",
+              "notice: Can't save the state: there is not enough memory" in text
+              and not os.path.exists(slot("refused_memory", 0)), text[-400:])
         for job, why in ((log, "the file is damaged"), (none, "there is none"),
                          (other, "it was made with another renderer")):
             text = job.result()

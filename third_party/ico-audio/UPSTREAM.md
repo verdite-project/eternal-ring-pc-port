@@ -16,7 +16,8 @@ older libsd (its `LIBSD.IRX` is 24,909 bytes); `docs/SOUND.md` says how that one
 
 Changed here, and to be made again when the files are copied anew:
 - `spu2.c`, `spu2.h`: `spu2_set_voice_gain` and `spu2_set_memin_gain`, the player's separate volumes for music, effects
-  and voices (at full volume the output is the same to the bit), and `spu2_state`, for save states;
+  and voices (at full volume the output is the same to the bit), `spu2_render_wide`, the sum before its 16-bit limits, for
+  the player's master volume, and `spu2_state`, for save states;
 - `spu2_sd.c`, `spu2_sd.h`: `spu2_sd_state`, the same for libsd's.
 
 Not copied: ico-pc's SNDN2DRV server, streams and output, and its `libsd_irx.c`. This game's driver is FromSoftware's

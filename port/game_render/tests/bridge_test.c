@@ -759,6 +759,36 @@ static void test_save_state(void) {
     port_native_state(&load);
     state_picture();
     PIXEL(150, 75, 200, 0, 0);
+    /* the renderer started again with that kept frame */
+    CHECK(render_restart(), "the renderer starts again");
+    bridge_models_lost();
+    bridge_state_lost();
+    state_picture();
+    PIXEL(150, 75, 200, 0, 0);
+
+    /* loaded again and again, each time with another kept frame: the textures of those before go, and their memory is
+       used again (the renderer keeps it: what the first 200 loads took is enough for the next) */
+    {
+        RenderStats stats[3];
+
+        for (int round = 0; round < 3; round++) {
+            for (int i = 0; i < 200; i++) {
+                state_bytes[state_size - 4096] = (uint8_t)(i % 100); /* (in the picture's last rows) */
+                state_bytes[state_size - 4100] = (uint8_t)(i / 100 + 2 * round);
+                state_at = 0;
+                port_native_state(&load);
+                state_picture();
+            }
+            for (int i = 0; i < 700; i++) {
+                begin();
+                take();
+            }
+            render_stats(&stats[round]);
+            CHECK(stats[round].textures < 5 && stats[round].gpu_memory == stats[0].gpu_memory,
+                  "%d loads: %u textures, %u MB", 200 * (round + 1), stats[round].textures,
+                  (unsigned)(stats[round].gpu_memory >> 20));
+        }
+    }
     free(state_bytes);
 }
 

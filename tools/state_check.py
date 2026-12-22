@@ -55,7 +55,8 @@ def main():
     checked, wrong = 0, []
     for first in range(0, len(objects), 100):
         for kind, _, name in symbols(args.nm, *objects[first:first + 100]):
-            if kind in READ_ONLY or name.startswith("."):
+            # (___asan_: the address sanitizer's own, in every object of a build with it)
+            if kind in READ_ONLY or name.startswith((".", "___asan_")):
                 continue
             checked += 1
             # (a static of the same name as one elsewhere has several places: one of them has to be right)

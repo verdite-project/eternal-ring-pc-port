@@ -33,6 +33,20 @@ static struct {
     int width, height;
     RenderTexture texture;
 } loaded_frame;
+static void drop_loaded_frame(void) {
+    if (loaded_frame.pixels != NULL) {
+        render_texture_forget(loaded_frame.texture);
+        free(loaded_frame.pixels);
+        memset(&loaded_frame, 0, sizeof loaded_frame);
+    }
+}
+
+void bridge_state_lost(void) {
+    if (loaded_frame.pixels != NULL) {
+        loaded_frame.texture = render_texture_rgba(loaded_frame.pixels, loaded_frame.width, loaded_frame.height);
+    }
+}
+
 static int state_loaded; /* the rest of the frame under way was begun before it */
 
 NativeDrawStats bridge_stats;
@@ -87,8 +101,7 @@ void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
 
 void native_frame_backup(void) {
     if (port_native_on && now.building) {
-        free(loaded_frame.pixels);
-        memset(&loaded_frame, 0, sizeof loaded_frame);
+        drop_loaded_frame();
         (void)render_capture();
     }
 }
@@ -411,13 +424,18 @@ static void kept_frame_state(PortStateIo *io) {
     }
     PORT_STATE(io, size);
     if (io->loading) {
-        free(loaded_frame.pixels);
-        memset(&loaded_frame, 0, sizeof loaded_frame);
+        drop_loaded_frame();
         pixels = NULL;
         if (size[0] > 0) {
             pixels = malloc((size_t)size[0] * (size_t)size[1] * sizeof *pixels);
-            if (pixels == NULL) {
-                PORT_FATAL("no memory for a save state's kept frame");
+            if (pixels == NULL) { /* (left out: only a menu's background is missing) */
+                uint32_t skipped[256];
+
+                for (size_t left = (size_t)size[0] * (size_t)size[1], n; left > 0; left -= n) {
+                    n = left < 256 ? left : 256;
+                    port_state_bytes(io, skipped, n * sizeof *skipped);
+                }
+                size[0] = 0;
             }
         }
     }

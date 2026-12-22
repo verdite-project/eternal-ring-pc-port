@@ -1,6 +1,7 @@
 /* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
 /* A file put in place of another in one step (port/include/port/file_replace.h). */
 #ifdef _WIN32
+#include <stdio.h>
 #include <windows.h>
 #else
 #define _GNU_SOURCE /* (fsync under -std=c99) */
@@ -11,6 +12,19 @@
 #endif
 
 #include "port/file_replace.h"
+
+static int copy_number;
+
+void port_temp_number(int number) {
+    copy_number = number;
+}
+
+int port_temp_name(char *out, size_t size, const char *path, const char *suffix) {
+    int n = copy_number == 0 ? snprintf(out, size, "%s%s", path, suffix)
+                             : snprintf(out, size, "%s%s%d", path, suffix, copy_number + 1);
+
+    return n > 0 && (size_t)n < size;
+}
 
 #ifdef _WIN32
 /* another program has one of the files open for a moment (a virus scanner, a cloud folder's sync) */

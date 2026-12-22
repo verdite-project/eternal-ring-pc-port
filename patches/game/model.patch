@@ -1,0 +1,14 @@
+diff --git a/src/game/model/model_behav3.c b/src/game/model/model_behav3.c
+index b6524790f25658f12875e9056a156f32fed765ac..17188f8dd573a72784718e8a2b8ad71a54626532 100644
+--- a/src/game/model/model_behav3.c
++++ b/src/game/model/model_behav3.c
+@@ -55,7 +55,8 @@ void model_behav_stalk_attack(ActorCtrl *ctrl, ModelInstance *target) {
+ }
+ 
+ void model_behav_stalk_on_damage(ActorCtrl *ctrl) {
+-    ACTOR_WORK(ctrl, ActorWorkBeam)->work48.raw = 0;
++    /* PC: retail clears the word through another kind's record, whose pointer there stands elsewhere on the PC */
++    ACTOR_WORK(ctrl, ActorWorkStalker)->move_speed = 0.0f;
+     ctrl->push_scale = 0.9f;
+     if (effect_push_step_primary(ctrl, 3) != 0) {
+         ctrl->push_scale = 0.2f;

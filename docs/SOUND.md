@@ -113,7 +113,10 @@ effects port 5 of the synthesizer (G).
 - **The disc** (`sound_disc.h`). The device's thread must not wait for a drive, so a thread reads 1 MB ahead (5.5 s of a
   stream) through a second opening of the image.
 - **Volumes**: `port_sound_volume` for all, music, effects, voices and movies, 0 to 1, on top of what the game asks for.
-  A change runs over 43 ms at most, so it makes no click. At 1 the sound is the same to the bit as without them.
+  A change runs over 43 ms at most, so it makes no click. At 1 the sound is the same to the bit as without them. The
+  SPU2 cuts what goes past 16 bits, and at full master volume so does the port. Below it the mix is summed without the
+  limits (`spu2_render_wide`), lowered, and only then cut: a loud moment turned down is whole, not a cut one made quieter.
+  The reverb keeps its own limits, as they are part of its sound.
 
 Environment, for developers: `ER_AUDIO_DUMP=file.wav` writes the sound to a file, with no device; `ER_AUDIO_STATS=1`
 logs the device's buffer and, at the end, how often it asked and how close the answers came to being late;
@@ -177,6 +180,20 @@ movies, a walk in every stage, fights in eight, 127 rings and 60 items tried, me
   it was asked for: the game waits three frames for its buffer.
 - The game itself goes past what the SPU2 can give: a spell that starts its sound every 16 frames while the last one still
   rings is cut off at the limit in 14% of a second's samples. The disc's driver makes the same.
+- **Entering stage 1 is loud, and meant to be.** Its start script shuts the door behind the player: effect 14 at volume
+  127, 140 units from the camera with a range of 4,000, so nearly at full strength. With the reverb it reaches the limit
+  for a tenth of a second. `--start-stage 1` and the door from stage 2 give the same request to the digit, and the disc's
+  driver the same samples. At a master volume of 90% nothing of it is cut.
+- **The player has no footsteps** in this game (G: no code of the player's asks for an effect while walking; falls,
+  swings, spells, items and death do). The steps one hears are creatures'.
+- **Voice lines and pages** (D). 454 of the scripts' 505 message pages have a line, always the one asked for just before
+  the page; each is used once, by its own stage, and within a stage nearly always in rising order. Letters and seconds
+  go together (correlation 0.72; with the lines moved by one page 0.13), and no line is too short or too long to be read
+  aloud (3.5 to 27 letters a second). Of the 51 pages without one, 40 have 17 letters or fewer. In the story's first
+  steps every line came from the stage's own row and played to its end, unless a button turned the page, but for two in
+  stage 73: their page is timed by the script (in frames) and shorter than the line, which loses its last 0.7 and 0.1
+  seconds to the next. 28 of the 116 timed pages are shorter than their line; whether
+  the script then waits was only seen for those played.
 - In real time on SDL's dummy device, with 240 pictures a second by the native renderer and every core of the machine
   busy, no answer to the device was late in two and a half minutes (the slowest took 3% of its time). The notes come at
   the same times as with `--fast`. A call is heard one to two of the device's buffers later (21 to 43 ms), and the
@@ -193,4 +210,4 @@ libsd's tables and pitches, not the SPU2 itself. That rests on `ico-audio`'s own
 descriptions.
 
 What no test here can say, and a person should listen for: whether the instruments and the amount of reverb are the
-PS2's; whether voice lines match their text; the stream marked 44,100 Hz; and a real device's steadiness.
+PS2's; whether a voice says the words of its page; the stream marked 44,100 Hz; and a real device's steadiness.
