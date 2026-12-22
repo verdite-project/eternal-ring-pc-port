@@ -23,8 +23,8 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   the scripts: items below 200, weapons to 299, rings to 499, gems above.
 - `--do WHEN:VERB[:...]`, as often as wanted, or `--do @FILE` with one a line. WHEN is a vblank, or `+V`, V vblanks
   after play began. While the game is paused by a menu or a script an action waits up to 900 vblanks.
-  `stage:N[:PLACE]`, `cast:RING`, `use:ITEM`, `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`,
-  `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `press:BUTTON[+BUTTON][:HOLD]`,
+  `stage:N[:PLACE]`, `cast:RING`, `wear:SLOT:RING`, `use:ITEM`, `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`,
+  `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`, `hurt:N`, `gain:EXPERIENCE`, `press:BUTTON[+BUTTON][:HOLD]`,
   `save:PLACE` (opens the save screen, as a save point), `report`;
   KIND is `prop`, `actor`, `item` or `model`.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a

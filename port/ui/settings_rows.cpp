@@ -33,7 +33,7 @@ namespace {
 
 // Whether the game reads the play actions of port/include/port/play_controls.h (walking, turning, attacking bound
 // directly, the mouse's view). Until it does, the rows for them are not shown.
-constexpr bool PLAY_ACTIONS_READ = false;
+constexpr bool PLAY_ACTIONS_READ = true;
 // Whether there are save states for F5 and F7
 
 bool play_actions() { return PLAY_ACTIONS_READ; }

@@ -259,6 +259,8 @@ add_library(er_port STATIC
     port/platform/memory.c
     port/platform/notice.c
     port/platform/pacing.c
+    port/platform/play_input.c
+    port/platform/window_size.c
     port/platform/png.c
     port/platform/quick_history.c
     port/platform/quick_history_rules.c
@@ -442,8 +444,11 @@ if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
-        LIBS SDL3::SDL3 m)
+        port/platform/play_input.c port/platform/input.c port/platform/window_size.c
+        LIBS SDL3::SDL3 er_cjson m)
+    set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
+er_test(window_size port/platform/window_size.c LIBS er_cjson)
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
 er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
@@ -459,6 +464,7 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
+er_test(play_input port/platform/play_input.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
 er_test(quick_history port/platform/quick_history_rules.c)

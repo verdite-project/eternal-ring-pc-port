@@ -56,7 +56,9 @@ float play_stick_amount(int value, int toward_high);
 
 /* One binding's amount now, 0 to 1, from whatever `devices` is */
 typedef float (*PlayBindingAmount)(int binding, const void *devices);
-/* Each play action's amount (out[action - PORT_ACTION_PLAY_FIRST]): the largest of its slots' */
+/* Each play action's amount (out[action - PORT_ACTION_PLAY_FIRST]): the largest of its slots'. 1 is the game's own full
+   speed; a stick that turns or tilts the view goes past it by the player's stick_turn_speed, a key or button does not,
+   so that the original layouts turn as the original did. */
 void play_action_amounts(const PortControls *controls, PlayBindingAmount amount_of, const void *devices,
                          float out[PLAY_ACTION_COUNT]);
 

@@ -16,6 +16,7 @@ typedef struct {
 typedef enum {
     DEV_STAGE,  /* stage:N[:PLACE]   go to a stage */
     DEV_CAST,   /* cast:RING         put the ring on and cast it */
+    DEV_WEAR,   /* wear:SLOT:RING    put the ring in slot 1 to 5, with the magic to cast it; an action casts it */
     DEV_USE,    /* use:ITEM          use one of the item */
     DEV_GIVE,   /* give:ID[:COUNT]   as the script's: items below 200, weapons to 299, rings to 499, gems above */
     DEV_WEAPON, /* weapon:ID         hold the weapon */
@@ -25,6 +26,7 @@ typedef enum {
     DEV_NEAR,   /* near:KIND:I       stand before prop, actor, item or model I and look at it */
     DEV_KILL,   /* kill[:I]          deal actor I, or every one, more damage than it has health */
     DEV_HURT,   /* hurt:N            take N damage */
+    DEV_GAIN,   /* gain:N            gain N experience, and the levels it is worth */
     DEV_PRESS,  /* press:B[+B][:H]   hold buttons, as --press */
     DEV_SAVE,   /* save:PLACE        open the save screen, as the save point with that place's name does */
     DEV_REPORT, /* report            a line in the log: where the player is and how things are */
