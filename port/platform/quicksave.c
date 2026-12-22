@@ -29,6 +29,7 @@
 #include "port/quick_history.h"
 #include "port/quick_info.h"
 #include "port/quicksave.h"
+#include "port/savestate.h"
 
 #define QUICK_VERSION 1u
 #define QUICK_HEADER_SIZE 32u
@@ -263,6 +264,16 @@ void port_quick_vblank(void) {
         const At *at = &load_at[load_at_next++];
 
         ask(PORT_QUICK_LOAD, at->slot, at->slot < 0 ? at->path : NULL, 1);
+    }
+}
+
+/* (a save state) A load the game has begun and not ended (port/game/quick_game.c's `loading` is in the state too). What
+   was asked for before a state is loaded is forgotten. */
+void port_quick_state(PortStateIo *io) {
+    PORT_STATE(io, expected);
+    PORT_STATE(io, loaded_name);
+    if (io->loading) {
+        request.kind = PORT_QUICK_NONE;
     }
 }
 

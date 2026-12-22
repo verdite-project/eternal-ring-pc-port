@@ -1111,22 +1111,26 @@ static uint64_t interpret(uint32_t pc, uint32_t top, uint32_t itop) {
 
 /* ---- Runs -------------------------------------------------------------------------------- */
 static void run(uint32_t pc, uint32_t top, uint32_t itop) {
-    int saved_round = fegetround();
-
     if (!vu.decoded) {
         vu.flags_read = 0;
         decode_all();
     }
-    fesetround(FE_TOWARDZERO);
 #if VU_DAZ
-    run_csr = _mm_getcsr();
+    /* (MXCSR itself: glibc's fegetround reads the x87's rounding, which is not what the game's thread computes with,
+       and giving that back left the thread rounding to nearest) */
+    const unsigned saved_csr = _mm_getcsr();
+
+    run_csr = saved_csr | _MM_ROUND_TOWARD_ZERO;
     _mm_setcsr(run_csr | MXCSR_DAZ);
-#endif
     interpret(pc, top, itop);
-#if VU_DAZ
-    _mm_setcsr(run_csr);
-#endif
+    _mm_setcsr(saved_csr);
+#else
+    const int saved_round = fegetround();
+
+    fesetround(FE_TOWARDZERO);
+    interpret(pc, top, itop);
     fesetround(saved_round);
+#endif
 }
 
 /* The frame profiler's zone for a run that starts at pc (a pair address): one a start address, named

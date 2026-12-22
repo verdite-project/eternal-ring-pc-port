@@ -259,10 +259,13 @@ static void state_bytes(void *io, void *data, size_t size) {
 }
 
 void port_sound_state(PortStateIo *io) {
+    if (io->loading) {
+        sound_clock_load_enter();
+        sound_state(state_bytes, io);
+        sound_clock_load_leave(game_frame());
+        return;
+    }
     sound_clock_enter(game_frame());
     sound_state(state_bytes, io);
     sound_clock_leave();
-    if (io->loading) {
-        sound_clock_realign(game_frame());
-    }
 }

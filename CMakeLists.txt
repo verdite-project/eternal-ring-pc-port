@@ -255,6 +255,7 @@ add_library(er_port STATIC
     port/platform/iso9660.c
     port/platform/kernel.c
     port/platform/log_ring.c
+    port/platform/lz4_block.c
     port/platform/memory.c
     port/platform/notice.c
     port/platform/pacing.c
@@ -265,10 +266,12 @@ add_library(er_port STATIC
     port/platform/quick_history_rules.c
     port/platform/quick_info.c
     port/platform/quicksave.c
+    port/platform/savestate.c
     port/platform/settings.c
     port/platform/settings_apply.c
     port/platform/settings_table.c
     port/platform/shots.c
+    port/platform/state_file.c
     port/platform/vblank_list.c
     port/platform/vif1.c
     port/platform/vu1.c
@@ -283,6 +286,7 @@ add_library(er_port STATIC
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c
+    port/standin/state_none.c
     ${CMAKE_BINARY_DIR}/version.c)
 target_include_directories(er_port PUBLIC port/include)
 # the port's SDK stand-ins implement the decomp's SDK headers (sdk/libcdvd.h and the rest)
@@ -397,7 +401,13 @@ if(ER_BUILD_GAME)
 else()
     set(ER_OBJECTS port/standin/no_game.c)
 endif()
-add_executable(eternal-ring port/platform/main_host.c ${ER_OBJECTS})
+# Save states copy the game's data as one block of the program's image: the objects that hold it are linked between two
+# markers, and the linker keeps that order (tools/state_check.py checks it). The game's data is named here as well as in
+# er_data, whose copy of these objects then has nothing left to give and is not linked.
+add_library(er_state_begin OBJECT port/platform/state_begin.c)
+add_library(er_state_end OBJECT port/platform/state_end.c)
+add_executable(eternal-ring port/platform/main_host.c $<TARGET_OBJECTS:er_state_begin> ${ER_OBJECTS}
+    $<TARGET_OBJECTS:er_data_storage> $<TARGET_OBJECTS:er_state_end>)
 # At a fixed address (no ASLR): the same build puts the game's code and data at the same place every run, which save
 # states and comparing two runs' memory need.
 if(WIN32)
@@ -461,6 +471,16 @@ er_test(quick_history port/platform/quick_history_rules.c)
 er_test(quick_info port/platform/quick_info.c)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
+er_test(state_file port/platform/state_file.c port/platform/lz4_block.c port/platform/file_replace.c
+    ARGS ${CMAKE_BINARY_DIR}/state_file_test.erstate)
+# the game's data lies between save states' markers in the linked program (tools/state_check.py)
+find_package(Python3 COMPONENTS Interpreter)
+if(ER_BUILD_GAME AND Python3_FOUND AND CMAKE_NM)
+    file(GENERATE OUTPUT ${CMAKE_BINARY_DIR}/state_objects.txt
+        CONTENT "$<JOIN:${ER_OBJECTS};$<TARGET_OBJECTS:er_data_storage>,\n>\n")
+    add_test(NAME state_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tools/state_check.py --nm ${CMAKE_NM}
+        --exe $<TARGET_FILE:eternal-ring> --objects ${CMAKE_BINARY_DIR}/state_objects.txt)
+endif()
 # the player menu's parts (port/ui): tests/ui_NAME_test.cpp
 function(er_ui_test name)
     cmake_parse_arguments(T "" "" "LIBS" ${ARGN})

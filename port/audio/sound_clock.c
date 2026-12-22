@@ -199,8 +199,11 @@ void sound_clock_stats(SoundClockStats *stats) {
     sound_unlock(&lock);
 }
 
-void sound_clock_realign(uint64_t game_frame) {
+void sound_clock_load_enter(void) {
     sound_lock(&lock);
+}
+
+void sound_clock_load_leave(uint64_t game_frame) {
     offset = (int64_t)sound_time() - (int64_t)game_frame;
     sound_unlock(&lock);
 }
