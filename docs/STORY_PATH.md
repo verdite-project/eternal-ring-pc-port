@@ -25,13 +25,13 @@ page, with the view on the prop; its script then looks at the item's kind (2 to 
 | 11a | 10 | a chain of lifts and cable cars, each called by a lever and at its end when its flag is 2: props 13 (10.1), 14 (10.4), 15 (10.6), 17 (10.10), 19 (10.14), 21 (10.18), 18 (10.12), 16 (10.8). Each goes back by itself after 1500 ticks | 11 | yes |
 | 11b | 11 | two lifts (props 11 and 10: 11.2, 11.4) lead up to platforms that slide on rails and stop at one another. Prop 16 takes prop 8 to its far end; from the row in the west prop 15 sends prop 7 across, which holds prop 8 before the hanging cabin on its way back. The lever in the cabin (prop 43, 11.29) uncovers the Fire Key (item slot 0, kind 6). The key is used on props 20 and 21 (11.28); behind them the boss (11.32). 11.27 is set when actor 3 is dead | 12 | yes |
 | 12 | 12 | doors with an eye over each, which open when a spell hits the eye (actors 1 to 8: 12.4 to 12.11). Entering the altar hall changes the stage's layer and begins a scene at the altar; two talks with actor 25 (12.18) wake the drake, actor 9 (12.20 is 11). It keeps its place, and its breath kills at once whoever stands still. Past x 9400 a scene (12.21, 12.25) | 13 | yes |
-| 13 | 13 | four pedestals, props 33, 34, 35, 37, take the Earth, Fire, Wind and Water Keys (kinds 8, 6, 7, 4); before that a boss, behind door prop 2, bars the way to 14 | 14, 15, 18, 90 | the boss |
+| 13 | 13 | four pedestals, props 33, 34, 35, 37, take the Earth, Fire, Wind and Water Keys (kinds 8, 6, 7, 4); before that a boss, behind door prop 2, bars the way to 14 | 14, 15, 18, 90 | yes |
 | 14 | 14, 15 | door prop 14 to 15. There the three enemies of the west ring (actors 1 to 3) hold the lift prop 8, those of the east (4 to 6) the lift prop 9; upstairs the levers props 6 and 4 (15.8, 15.7) bring the lift prop 3 to the middle, down to the ways to 13 and 9 | 13, 9 | yes, the way to 9 |
-| 15 | 18 | up the tower to the lift prop 30, which begins the boss; it leaves the Wind Key (item slot 0, kind 7), and with that taken the lift goes back (18.19, 18.22). The Wind Key opens props 2 and 3 (18.2) to 17, where the Earth Key (kind 8) lies in the chest prop 2; that opens props 4 and 5 (18.3) to 13 | 16, 17, 13 | as far as the Earth Key |
+| 15 | 18 | up the tower to the lift prop 30, which begins the boss; it leaves the Wind Key (item slot 0, kind 7), and with that taken the lift goes back (18.19, 18.22). The Wind Key opens props 2 and 3 (18.2) to 17, where the Earth Key (kind 8) lies in the chest prop 2; that opens props 4 and 5 (18.3) to 13 | 16, 17, 13 | yes |
 | 16 | 16, 9 | a scene in 16 (16.4 is 2 at its end). Going from 9 to 4 sets 9.7, from 9 to 15 sets 15.6; both open the way back | 4, 15, 18 | yes, 15 to 9 to 16 to 18 |
-| 17 | 90 | between the parts; its own menu leads back or to 23 or 19 (90.1, 19.2, 13.6, 23.1) | 13, 19, 23 | yes, from a state given |
-| 18 | 19, 20, 21, 22 | the boss of 22 | 23 | yes, the same |
-| 19 | 23 | the last bosses, then 23.6 | 21, entrance 2 | yes, the same |
+| 17 | 90 | between the parts; its own menu leads back or to 23 or 19 (90.1, 19.2, 13.6, 23.1) | 13, 19, 23 | yes |
+| 18 | 19, 20, 21, 22 | the boss of 22 | 23 | yes |
+| 19 | 23 | the last bosses, then 23.6 | 21, entrance 2 | yes |
 | 20 | 21 with 23.6 | the ending: nothing to play, only messages that wait for cross (21.5 counts from 1 to 9). Then stage 1000: the movies TEXT1 and STAFF, and the title | | yes, after 23's fight |
 
 Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the trial game.
@@ -52,7 +52,12 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 
 A boss's experience is worth one level. Killing each enemy on the way once gives about level 8 in stage 2, 10 in the
 town at night, 18 in 0, 25 in 11, 28 in 13, 34 in 18, 41 in 22 (reckoned from the enemy table, not played); the tests
-fight a little below that. They give themselves the level, the ring and the herbs; the rest is from the game's scripts.
+fight a little below that. They give themselves the level, the ring, the weapon and the herbs; the rest is from the game's scripts.
+
+The steps of tools/routes/story go from New Game to stage 90, and those of tools/routes/finale from there to the title
+after the ending. The finale's first step gives itself the keys, so that it can be run alone; story step 28 does the same
+with the keys of the way before. Its save, put in the finale's `states` folder as `01_four_keys.erquick`, joins the two:
+`--routes finale --steps 2-7`.
 
 ## Game speed
 
