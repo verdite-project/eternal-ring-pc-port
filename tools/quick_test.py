@@ -11,6 +11,7 @@
   and from a damaged file is refused
 - a save is refused in a boss's fight and taken after it (stage 22, whose boss wakes at once), but not among the beach's enemies
 - a save in a house of the town, which is another layer of the stage, is loaded there: the player can go out by its door
+- a save in an open doorway: the door is shut after the load, the player is not stuck in it, and it opens again
 """
 import argparse
 import os
@@ -74,7 +75,7 @@ def main():
         return data[-IMAGE:]
 
     for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged", "elsewhere", "fight",
-                 "beach", "house"):
+                 "beach", "house", "out", "door2", "door13", "through2", "through13"):
         # only what this test makes
         for part in ("data",):
             shutil.rmtree(os.path.join(args.out, name, part), ignore_errors=True)
@@ -97,6 +98,13 @@ def main():
                             "200:stage:71:-2200,-150,296,-1.5", "--keys", "650:game_save")
         house = pool.submit(run, "house", 1500, "--start-stage", "70", "--route",
                             route("house", "do near:prop:66", "wait 30", "use prop 66", "until free = 1", "save 1", "end"))
+        # a door that swings and one that slides up: opened by prop N, and gone through from one place to the other
+        doors = {"2": ("use prop 0", "2330 4800", "2100 4800", "1770 4800"),
+                 "13": ("use prop 1", "300 3530", "300 3300", "300 2970")}
+        opened = {stage: pool.submit(run, "door" + stage, 1500, "--start-stage", stage, "--route",
+                                     route("door" + stage, "level 90", "safe on", "now goto:" + ",-150,".join(here.split()), "wait 40",
+                                           use, "wait 190", f"walk {middle} 40", "save 1", "end"))
+                  for stage, (use, here, middle, _) in doors.items()}
         empty = pool.submit(run, "empty", 1100, "--keys", "700:game_save,1000:game_load")
         plain, saved, elsewhere = plain.result()[0], saved.result(), elsewhere.result()[0]
         says("saved in play", saved[1], "Quick saved to slot 1")
@@ -128,6 +136,11 @@ def main():
         in_house = os.path.join(house.result()[0], "data")
         out = pool.submit(run, "out", 1500, "--quick-load", "600:1", "--route",
                           route("out", "use prop 71", "until free = 1", "walk 3633 1900 60", "end"), data=in_house)
+        through = {stage: pool.submit(run, "through" + stage, 2500, "--quick-load", "600:1", "--route",
+                                      route("through" + stage, "level 90", "safe on", "wait 30", use, "wait 190", f"walk {here} 80",
+                                            f"walk {there} 80", "end"),
+                                      data=os.path.join(opened[stage].result()[0], "data"))
+                   for stage, (use, here, _, there) in doors.items()}
         damaged = pool.submit(run, "damaged", 700, "--start-stage", "20", "--set", "quick_saves.slot=1", "--keys",
                               "300:game_load", data=bad)
         for name, job in (("in play", again), ("from the title", title)):
@@ -151,6 +164,9 @@ def main():
     says("a save on the beach", beach.result()[1], "Quick saved to slot 0")
     says("loaded in a house", out.result()[1], "Quick loaded slot 1\n")
     says("and out by its door", out.result()[1], "route: done", prefix="")
+    for stage in doors:
+        says(f"a save in a doorway of stage {stage}", opened[stage].result()[1], "Quick saved to slot 1")
+        says("and through its door both ways after the load", through[stage].result()[1], "route: done", prefix="")
     says("no save on the title", empty.result()[1], "Can't quick save now: only in play")
     says("an empty slot", empty.result()[1], "Nothing to quick load: slot 0 is empty")
     print(f"{len(failures)} failed" if failures else "all passed")
