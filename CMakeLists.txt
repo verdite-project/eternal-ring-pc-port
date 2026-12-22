@@ -475,6 +475,8 @@ er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
 er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
     ARGS ${CMAKE_BINARY_DIR}/disc_check_test.iso)
+er_test(disc port/platform/disc.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
+    ARGS ${CMAKE_BINARY_DIR}/disc_test.iso)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)

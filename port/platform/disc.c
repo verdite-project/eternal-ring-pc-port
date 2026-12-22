@@ -17,7 +17,11 @@ typedef struct {
     uint32_t size;
 } DiscFile;
 
+/* How long a read that fails is tried again: a sleeping disk, a network folder or a USB disk just after the PC woke up */
+#define READ_AGAIN_SECONDS 15.0
+
 static DiscImage *image;
+static char *image_path;
 static uint32_t disc_sectors;
 static DiscFile *files;
 static size_t file_count;
@@ -67,6 +71,7 @@ void port_disc_open(const char *path) {
     if (listed != ISO9660_OK) {
         PORT_FATAL("%s: not a readable ISO 9660 disc", path);
     }
+    image_path = strdup(path);
     port_log("disc: %s (%s), %zu files, %u sectors", path, disc_image_format(image), file_count, disc_sectors);
 }
 
@@ -102,9 +107,35 @@ int port_disc_find(const char *name, uint32_t *lsn, uint32_t *size) {
     return 0;
 }
 
+/* The image opened anew for each try: a file whose disk went away for a moment does not come back by itself */
+static int read_again(uint32_t lsn, uint32_t sectors, void *buffer) {
+    double waited = 0.0, pause = 0.05;
+
+    port_log("disc: cannot read sectors %u..%u: trying again", lsn, lsn + sectors - 1);
+    while (image_path != NULL && waited < READ_AGAIN_SECONDS) {
+        DiscImage *again;
+        FILE *file;
+
+        port_sleep(pause);
+        waited += pause;
+        pause = pause < 0.5 ? pause * 2.0 : 1.0;
+        file = fopen(image_path, "rb");
+        if (file == NULL || disc_image_open(file, &again) != DISC_IMAGE_OK) {
+            continue;
+        }
+        disc_image_close(image);
+        image = again;
+        if (disc_image_read(image, lsn, sectors, buffer) == sectors) {
+            port_log("disc: read after %.2f seconds", waited);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int port_disc_read(uint32_t lsn, uint32_t sectors, void *buffer) {
     if (image == NULL || lsn > disc_sectors || sectors > disc_sectors - lsn) {
         return 0;
     }
-    return disc_image_read(image, lsn, sectors, buffer) == sectors;
+    return disc_image_read(image, lsn, sectors, buffer) == sectors || read_again(lsn, sectors, buffer);
 }

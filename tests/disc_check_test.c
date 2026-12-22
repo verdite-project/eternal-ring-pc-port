@@ -76,6 +76,21 @@ int main(int argc, char **argv) {
     check(why != NULL && strstr(why, "PlayStation 2") != NULL, "a PlayStation disc", why);
     why = with_cnf(path, "README.TXT;1", "BOOT2 = cdrom0:\\SLUS_200.15;1\r\n");
     check(why != NULL && strstr(why, "PlayStation 2") != NULL, "no SYSTEM.CNF", why);
+    (void)with_cnf(path, "SYSTEM.CNF;1", "BOOT2 = cdrom0:\\SLUS_200.15;1\r\n");
+    both_ends(image + ROOT * SECTOR + 2 * 34 + 10, 2 * SECTOR + 1); /* (SYSTEM.CNF as large as three sectors) */
+    for (size_t kept = SECTORS; kept >= CNF + 2; kept--) {
+        file = fopen(path, "wb");
+        if (file != NULL) {
+            fwrite(image, SECTOR, kept, file);
+            fclose(file);
+        }
+        why = port_disc_check(path);
+        if (kept >= CNF + 3) {
+            check(why == NULL, "all files are there", why);
+        } else {
+            check(why != NULL && strstr(why, "cut short") != NULL, "the last file's end is missing", why);
+        }
+    }
     file = fopen(path, "wb");
     if (file != NULL) {
         fputs("not a disc", file);
