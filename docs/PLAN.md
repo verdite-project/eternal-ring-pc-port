@@ -53,3 +53,4 @@ Kept current by each pull request.
 | --- | --- |
 | Foundation | build, CI, patch tooling, platform layer, SDK stand-ins in place; the game's code comes next |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
+| Software reference renderer | complete; checked against paraLLEl-GS on another game's recordings, not yet on Eternal Ring's; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |
