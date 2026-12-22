@@ -1713,7 +1713,8 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
             fit(cmd, from, scaled.format, scaled.width, scaled.height, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
     } else if (picture_.width != uint32_t(width) || picture_.height != uint32_t(height)) {
         scaled = gpu.make_image(VK_FORMAT_R8G8B8A8_UNORM, uint32_t(width), uint32_t(height),
-                                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT); // (every image gets a view, which needs it)
         from = scaled.image;
         gpu.barrier(from, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
                     TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
