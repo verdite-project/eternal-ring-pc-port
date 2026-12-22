@@ -103,7 +103,11 @@ void main() {
         float f = STRICT != 0                  ? floor(v_fog)
                   : inst.fogged == FOG_VERTEX ? v_fog
                                               : clamp(inst.fog.x + inst.fog.y * gl_FragCoord.w, 0.0, 255.0);
+#if STRICT
+        c.rgb = inst.fog_colour.rgb + floor((c.rgb - inst.fog_colour.rgb) * f / 256.0); // (the GS's: never all of c)
+#else
         c.rgb = mix(inst.fog_colour.rgb, c.rgb, f / 255.0);
+#endif
     }
     c.rgb /= 255.0;
     float a = c.a / 128.0;
@@ -133,4 +137,15 @@ void main() {
         o_colour = vec4(c.rgb, 1.0);
         break;
     }
+#if STRICT
+    // The GS cuts what a blend adds down to a whole number; the picture's format would round it.
+    vec3 whole = o_colour.rgb * 255.0;
+    if (inst.blend == BLEND_ADD || inst.blend == BLEND_ADD_FIX) {
+        o_colour.rgb = floor(whole + 1.0 / 512.0) / 255.0;
+    } else if (inst.blend == BLEND_SUBTRACT) {
+        o_colour.rgb = ceil(whole - 1.0 / 512.0) / 255.0;
+    } else if (inst.blend != BLEND_OPAQUE) {
+        o_colour.rgb = max(whole - 0.49, 0.0) / 255.0;
+    }
+#endif
 }

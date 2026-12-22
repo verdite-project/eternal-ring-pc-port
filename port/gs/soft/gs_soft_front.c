@@ -201,6 +201,12 @@ static void write_tex0(GsSoft *gs, Context *c, uint64_t value) {
         return; /* the bases too are kept (PCSX2: a game breaks when they are not) */
     }
     switch (bits(value, 61, 3)) {
+    case 0:
+        if (gs->all_palettes) {
+            load = 1;
+            s->cbp0 = UINT32_MAX; /* (what is there now is no longer the kept address's) */
+        }
+        break;
     case 1: load = 1; break;
     case 2: load = 1; s->cbp0 = cbp; break;
     case 3: load = 1; s->cbp1 = cbp; break;
@@ -361,6 +367,10 @@ static void upload(GsSoft *gs, const uint8_t *data, size_t bytes) {
     if (t->pixel >= t->pixels) {
         t->direction = 3;
     }
+}
+
+void gs_soft_all_palettes(GsSoft *gs, int on) {
+    gs->all_palettes = on;
 }
 
 void gs_soft_no_mipmaps(GsSoft *gs, int off) {

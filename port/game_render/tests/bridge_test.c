@@ -357,10 +357,15 @@ static void test_strips(void) {
     static const float norms[1][4] = {{0, 0, -1, 0}};
     static const float yellow[4] = {200, 200, 0, 128};
     static const float from_the_eye[4][4] = {{0}, {0}, {-1, 0, 0, 0}}, red_light[4][4] = {{1, 0, 0, 0}};
+    static const float bent[2][4] = {{-0.6f, 0, -0.8f, 0}, {0.6f, 0, -0.8f, 0}};
+    static const uint8_t shines = 1, first_shines[2] = {1, 0};
+    float nearer[4][4];
+    NativePart pair[2];
+    static uint32_t halves[64];
     static const float two_norms[2][4] = {{0, 0, -1, 0}, {0, 0, -1, 0}};
     static const float one_place[4][4] = {{-200, -100, 0, 1}, {-200, -100, 0, 1}, {-200, 100, 0, 1}, {-200, 100, 0, 1}};
     float linked[4][4];
-    const float *bones[1] = {&unit[0][0]};
+    const float *bones[2] = {&unit[0][0], &unit[0][0]};
     Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4), flat = strip_of(PRIM_STRIP, 0, 4);
     NativePart part = {&strip, 1, verts, 4, norms, 1, 0, 0, NULL};
     NativeModel m = model_of("strips", verts, 1, bones);
@@ -444,10 +449,43 @@ static void test_strips(void) {
     part.link_verts = 0;
     strip.at[2].normal = 0;
     begin();
-    native_strips_lit(&m, &part, 0);
-    native_strips_environment(&m, &part, tex0_of(0x2330, 0, 1, 0));
+    native_strips_environment(&m, &part, 0, tex0_of(0x2330, 0, 1, 0), &shines);
     take();
     PIXEL(170, 112, 253, 1, 1);
+
+    /* each corner reflects its own way, also where the triangle's light is its last corner's: left the texture's left */
+    for (int i = 0; i < 64; i++) {
+        halves[i] = i % 8 < 4 ? 0x800000FF : 0x80FF0000;
+    }
+    native_upload(0x2330, 1, 0, 0, 0, 8, 8, halves);
+    flat.at[0].normal = flat.at[1].normal = 0;
+    flat.at[2].normal = flat.at[3].normal = 1;
+    part.strips = &flat;
+    part.norms = bent;
+    part.norm_count = 2;
+    part.link_verts = 0;
+    begin();
+    native_strips_environment(&m, &part, 0, tex0_of(0x2330, 0, 1, 0), &shines);
+    take();
+    PIXEL(125, 80, 253, 1, 1);
+    PIXEL(212, 65, 1, 1, 253);
+
+    /* the shine lies 125 before its part: a part drawn after it and 1,000 nearer hides it (Z is 32,512 here and grows by
+       64 a unit) */
+    for (int i = 0; i < 4; i++) {
+        memcpy(nearer[i], verts[i], sizeof nearer[i]);
+        nearer[i][2] = -16;
+    }
+    pair[0] = pair[1] = part;
+    pair[0].strips = pair[1].strips = &strip;
+    pair[0].norms = pair[1].norms = norms;
+    pair[0].norm_count = pair[1].norm_count = 1;
+    pair[1].verts = nearer;
+    m.part_count = 2;
+    begin();
+    native_strips_environment(&m, pair, 0, tex0_of(0x2330, 0, 1, 0), first_shines);
+    take();
+    PIXEL(150, 80, 128, 128, 128);
 }
 
 static void test_sky(void) {

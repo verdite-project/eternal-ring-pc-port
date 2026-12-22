@@ -171,7 +171,8 @@ typedef enum {
     RENDER_SHADE_LIT,         /* (ambient + lights) * vertex colour, and the point light */
     RENDER_SHADE_VERTEX,      /* the vertex colour */
     RENDER_SHADE_FLAT,        /* the instance's tint */
-    RENDER_SHADE_ENVIRONMENT, /* as _LIT, alpha half the fog's F, uv from the eye's reflection (environment_eye) */
+    RENDER_SHADE_ENVIRONMENT, /* as _LIT, alpha half the fog's F, uv from the eye's reflection (environment_eye) in
+                                 the vertex's own normal, which its uv holds: `normal` is for the light */
     RENDER_SHADE_PROJECTED    /* tint; uv = projection * world place: the shadow blob */
 } RenderShade;
 

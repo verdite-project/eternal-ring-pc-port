@@ -484,6 +484,7 @@ void test_meshes() {
         e[i].position[1] = ((i & 2 ? 100 : 50) - 112) * 1000.0f / 256;
         e[i].position[2] = 1000;
         memcpy(e[i].normal, bent, sizeof bent);
+        memcpy(e[i].uv, bent, sizeof bent);
         memcpy(e[i].colour, GREY, sizeof GREY);
     }
     std::vector<uint32_t> ramp(256 * 256);

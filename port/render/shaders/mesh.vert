@@ -52,7 +52,7 @@ void main() {
         v_colour = vec4(min(lit, vec3(255.0)) * inst.tint.rgb, 128.0 * inst.tint.a);
         if (inst.shade == SHADE_ENVIRONMENT) {
             v_colour.a = fog * 0.5 * inst.tint.a;
-            vec3 r = 2.0 * dot(inst.eye.xyz, normal) * normal - inst.eye.xyz + vec3(0.0, 0.0, 1.0);
+            vec3 r = 2.0 * dot(inst.eye.xyz, uv) * uv - inst.eye.xyz + vec3(0.0, 0.0, 1.0); // (uv: its own normal)
             v_uv = vec3(r.xy * (0.5 / max(length(r), 1e-6)) + 0.5, 1.0);
         }
     } else if (inst.shade == SHADE_VERTEX) {

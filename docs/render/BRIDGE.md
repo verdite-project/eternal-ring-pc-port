@@ -63,7 +63,7 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | --- | --- |
 | the title's loop with its movies, 7,200 vblanks | 0.00% |
 | the boat scene | 0.00 to 0.31%, with `ER_SOFT_NO_MIPMAPS=1` |
-| play, 749 pictures over 38 stages (`tools/stage_tour.py --plan views`) | median 0.00%, 19 of them over 1% |
+@@TOUR@@
 | the menu | 0.7% |
 
 What is left, and named:
@@ -76,8 +76,9 @@ What is left, and named:
   the triangles' edges: the planks of the boat have kinks. The strict picture has that. The normal one is right, and
   `RenderSettings.bent_textures` brings the PS2's look back.
 - **Letters read without a filter** whose lines fall just between two texels: soft takes one, the native renderer the other.
-- 1 or 2 of 255 under effects and full-screen tints: probably the PS2's cutting to whole numbers at each blend, where Vulkan
-  rounds. Not traced.
+- **Palettes not loaded.** The arms of stage 88's ogres have a TEX0 with CLD 0, "keep the palette there is": the PS2 draws
+  them in that of whatever came before, each arm another. The native renderer gives every texture its own. With
+  `ER_SOFT_ALL_PALETTES=1` soft does too, and the difference goes.
 
 `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 

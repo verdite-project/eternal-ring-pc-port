@@ -111,7 +111,7 @@ Source: arrays of positions and normals, strips of indexed vertices (uv, colour)
 | function | draws | shading |
 | --- | --- | --- |
 | `Model_DrawLitTexturedStrips` | two-bone skinned actors (`render_flags` 0x4000); ctx1 | program 1's light on the CPU; each part's first vertices use the linked bone, the rest their own |
-| `Model_DrawEnvironmentMappedStrips` | the same with a second pass; ctx2, 0x3240 as the texture | uv from the reflected normal, Z +2000, alpha fading with fog, blended |
+| `Model_DrawEnvironmentMappedStrips` | the same with a second pass; ctx2, 0x3240 as the texture | uv from the reflected normal, Z +125 (2000 sixteenths), alpha fading with fog, blended |
 | `Model_DrawSkyStrips` | the sky; ctx1 | ambient only, always at the far end, moved with the camera's pitch |
 | `Model_DrawTexturedStrips`, `...Opaque...`, `...Fogged...`, `...OpaqueFogged...`, `Model_DrawProjectedStrips` | particles; ctx2 | vertex colour by the particle's colour |
 
