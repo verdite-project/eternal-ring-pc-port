@@ -32,6 +32,8 @@ int dev_route_go(float x, float z, float near);
 int dev_route_tap(const char *button);
 /* A line of the file whose word route.c does not know: 1 done, 0 not yet, -1 not a word of the story's either */
 int dev_story_word(const char *word, const char *text, long long began, long long now);
+/* Puts a ring that casts something in slot 0 to 4, and changes nothing else; 0 when it casts nothing */
+int dev_wear_ring(int slot, int ring_id);
 /* One of --do's actions, VERB[:...], at once; 0 when it is not understood */
 int dev_do_text(const char *text);
 /* Logs the stage's light, fog and kinds of floor, and the floor under each entrance. */

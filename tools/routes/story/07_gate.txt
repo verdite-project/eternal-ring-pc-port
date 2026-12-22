@@ -1,0 +1,10 @@
+# The gate opens to the Water Key; stage 74 leads on to stage 3
+do near:prop:122
+face 4500 10050
+item 4
+until flag73.14 = 1
+until free = 1
+use prop 122
+stage 74
+save 0
+end

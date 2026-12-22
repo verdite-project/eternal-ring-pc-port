@@ -1,0 +1,11 @@
+do goto:5000,-450,9000,1.57
+walk 5600 9300
+until flag73.8 = 1
+until free = 1
+ring 1 301
+do give:51:4
+boss 7
+until flag73.9 = 1
+until free = 1 within 20000
+save 0
+end

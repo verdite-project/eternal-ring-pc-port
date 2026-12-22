@@ -160,7 +160,7 @@ static void stand_near(ModelInstance *model) {
     place_player(place, 0.0f, Vec_AngleXZ(place, model->pos));
 }
 
-/* puts the ring in a slot, as the ring screen does, with the magic to cast it; 0 for a ring that casts nothing */
+/* puts the ring in a slot, as the ring screen does; 0 for a ring that casts nothing */
 static int wear_ring(s32 slot, s32 ring_id) {
     RingDef *ring;
 
@@ -177,10 +177,18 @@ static int wear_ring(s32 slot, s32 ring_id) {
             Texture_CaptureTableToSlot(stage_asset_buf_a, slot);
         }
     }
+    return 1;
+}
+
+/* and has the magic and the charge to cast it */
+static void ready_ring(void) {
     game_work_state.ring_charge = 100;
     game_work_state.ring_charge_count = game_work_state.ring_charge_frames = 10;
     game_work_state.cur_mp = game_work_state.max_mp = 999;
-    return 1;
+}
+
+int dev_wear_ring(int slot, int ring_id) {
+    return wear_ring(slot, ring_id);
 }
 
 /* and presses the button that casts */
@@ -188,6 +196,7 @@ static void cast_ring(s32 ring_id) {
     if (!wear_ring(0, ring_id)) {
         return;
     }
+    ready_ring();
     game_work_state.ring_slot = 0;
     pad_buttons_held |= PAD_SQUARE;
     pad_buttons_pressed |= PAD_SQUARE;
@@ -257,7 +266,9 @@ static void do_action(const DevAction *action) {
         cast_ring(action->number);
         break;
     case DEV_WEAR:
-        wear_ring(action->number - 1, action->count);
+        if (wear_ring(action->number - 1, action->count)) {
+            ready_ring();
+        }
         break;
     case DEV_USE:
         give(action->number, 1);

@@ -253,6 +253,27 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
         }
         return 0;
     }
+    if (strcmp(word, "item") == 0) { /* item ID: choose one the player has and use it with the button, on what is before them */
+        number = atoi(rest);
+        if (!value_of("free", &yes)) {
+            return 0;
+        }
+        if (number <= 0 || number >= 128 || item_icon_flags[number] <= 0) {
+            PORT_FATAL("--route: %s: the player has none", text);
+        }
+        game_work_state.active_item = (s16)number;
+        dev_route_tap("select");
+        return 1;
+    }
+    if (strcmp(word, "ring") == 0) { /* ring SLOT ID: wear one the player has; magic and charge stay the player's own */
+        int ring = 0;
+
+        if (sscanf(rest, "%d %d", &number, &ring) != 2 || number < 1 || number > 5 || ring <= 300 || ring >= 428 ||
+            count_of(ring) <= 0 || !dev_wear_ring(number - 1, ring - 300)) {
+            PORT_FATAL("--route: %s: not a ring the player has that casts something", text);
+        }
+        return 1;
+    }
     if (strcmp(word, "level") == 0) { /* level N: the experience for it, as if from the enemies on the way */
         number = atoi(rest);
         while (game_work_state.level < number && number < 100) {

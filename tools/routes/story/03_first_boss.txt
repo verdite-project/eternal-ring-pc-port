@@ -2,7 +2,7 @@
 level 6
 do give:301
 do give:51:3
-do wear:1:1
+ring 1 301
 do near:prop:0
 use prop 0
 until free = 1

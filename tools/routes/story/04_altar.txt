@@ -1,0 +1,14 @@
+# Stage 1 beyond the first boss: the altar, whose scene gives the Water Key and turns the town to night (flag 1.7)
+do near:prop:3
+use prop 3
+until free = 1
+do near:prop:4
+use prop 4
+until free = 1
+do goto:0,-150,5150,0
+use prop 9
+until flag1.7 = 1 within 20000
+until free = 1
+check have4 = 1
+save 0
+end

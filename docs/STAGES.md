@@ -83,8 +83,10 @@ everything but the pictures.
   loads the save.
 - The 85 entrances that the scripts of the stages use, with `survey`: 80 stand exactly on a floor. Of the others 0:1,
   0:2, 16:1 and 52:1 stand on a part that is not shown when the survey is made; starting there works. Entrance 2 of
-  stage 21 (from 23) is 605 above a floor that kills, and starting there does: probably a scene that starts there and
-  never lets the player go. All this is inferred, not compared with a PS2.
+  stage 21 (from 23) is 605 above a floor that kills, and starting there does, as it is no place to stand: it is the
+  ending. Stage 23 sets world flag 1478 (its own flag 6) before it leads there, and with that flag the stage's script
+  holds the player, moves the camera itself and ends the game. `--do +60:flag:1478:1` before `stage:21:2` shows it. The
+  rest is inferred, not compared with a PS2.
 
 Not run yet: `things` for the other stages, `rings` and `items`; bosses, the ending; the ring menu's own pages.
 
