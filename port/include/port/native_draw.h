@@ -7,6 +7,7 @@
 #ifndef PORT_NATIVE_DRAW_H
 #define PORT_NATIVE_DRAW_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "port/native.h"
@@ -32,6 +33,10 @@ void native_alpha(int context, uint64_t alpha);
 void native_test(int context, uint64_t test);
 void native_fog_colour(int red, int green, int blue);
 
+/* Keeps ALPHA and TEST of both contexts, and gives them back (one deep). */
+void native_state_push(void);
+void native_state_pop(void);
+
 /* ---- Texture memory ---- */
 
 /* sceGsExecLoadImage, sceGsExecStoreImage, GsVram_CopyRect: places in 256-byte blocks, widths in 64 pixels. */
@@ -45,6 +50,9 @@ void native_copy(int src_block, int src_width_64, int src_x, int src_y, int dst_
 /* The world's: world to eye (D_001FF180) and the view-screen matrix (D_001FF100), wherever the game multiplies them
  * into world_view_matrix. */
 void native_camera(NativeMatrix view, NativeMatrix screen);
+/* How many times wider and higher than the PS2's the view is, by the player's settings; 1 when pictures are compared. */
+float native_view_widening(void);
+float native_view_heightening(void);
 /* The next frame does not follow from this one: a stage change, a teleport. */
 void native_camera_cut(void);
 
@@ -70,7 +78,7 @@ typedef struct {
 void native_packet(const NativeModel *model, const void *slots, const void *packet);
 
 /* One part of a TP2 or OP2 model, as ModelPartDef has it. */
-typedef struct {
+typedef struct NativePart {
     const void *strips; /* ModelStripHeader, each followed by its ModelStripVertex records */
     uint32_t strip_count;
     const float (*verts)[4];
@@ -81,6 +89,15 @@ typedef struct {
     uint32_t link_verts, link_norms;
     const float *link; /* its matrix */
 } NativePart;
+
+/* Where the game's side collects a model's parts before it says them. As many as the renderer takes bones; the largest
+ * model of the game has 286. */
+#define NATIVE_MOST_PARTS 512
+extern const float *native_part_bones[NATIVE_MOST_PARTS];
+extern NativePart native_parts[NATIVE_MOST_PARTS];
+extern uint8_t native_shines[NATIVE_MOST_PARTS];
+/* Memory for port/game/wide_view.c, cleared at first and always the same: not the game's, so in no save state. */
+void *native_memory(size_t size);
 
 /* What the strip functions do to a strip's own PRIM bits. */
 #define NATIVE_PRIM_TEXTURE 0x10u

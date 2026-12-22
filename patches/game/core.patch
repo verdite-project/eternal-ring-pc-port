@@ -517,11 +517,132 @@ index 46f48084212558b16e5be8115a6fa18fde3851ea..b988b269fa234e3d7400ae87f0924820
          core_w44_b_draw_menu_overlay();
          sceGsSyncPath(0, 0);
          CdArchive_UpdateRead();
+diff --git a/src/game/core/stage_main.c b/src/game/core/stage_main.c
+index a0cea69111e56cd703783db2a9a46463e804bd18..a862b3252056aa8f0758b7bba75bcf75e2262e3a 100644
+--- a/src/game/core/stage_main.c
++++ b/src/game/core/stage_main.c
+@@ -4,6 +4,7 @@
+ #include "game_work.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/wide_view.h"
+ #include "game/item.h"
+ #include "game/map.h"
+ #include "game/math.h"
+@@ -481,6 +482,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     D_0035B83C = dist * dist;
+     Vector_Copy(&D_001FF330, stage_control->settings.fog_vec);
+     stage_shadow_receiver_count = 0;
++    WideView_BeginStage(); /* PC: what only a wider picture shows (port/game/wide_view.c) */
+     layer = game_work_state.active_stage_layer;
+     sceGsSyncPath(0, 0);
+     model = stage_model_slots;
+@@ -489,7 +491,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+         if (!(flags & 1)) {
+             if (!(flags & 0x20) && !(model->flags2 & 0x40) &&
+                     (model->info->stage_layer & 1) == layer &&
+-                    (cull == 0 || ModelCull_Test(model) == 0)) {
++                    (cull == 0 || WideView_Cull(model, WIDE_TEST | WIDE_RECEIVER) == 0)) {
+                 /* Post-increment changes the order of the two stores. */
+                 stage_shadow_receiver_count++;
+                 stage_shadow_receivers[stage_shadow_receiver_count - 1] = model;
+@@ -518,7 +520,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     for (k = 0; k < prop_count; k++, model++) {
+         if (!(model->flags & 1) && !(model->flags2 & 0x40) &&
+                 (model->info->stage_layer & 1) == layer &&
+-                (cull == 0 || ModelCull_TestWide(model) == 0)) {
++                (cull == 0 || WideView_Cull(model, WIDE_TEST_PROP) == 0)) {
+             ModelXform_BuildWorldMatrixScaled(model, model->pos, model->rot, model->scale);
+             parts = model->part_count;
+             for (i = 0; i < parts; i++) {
+@@ -544,7 +546,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+                 (model->info->stage_layer & 1) == layer &&
+                 (model->info->flags.fields.unk_05 == 0 ||
+                         (game_work_state.accessory_flags & ACCESSORY_TRUE_SIGHT)) &&
+-                (cull == 0 || ModelCull_Test(model) == 0)) {
++                (cull == 0 || WideView_Cull(model, WIDE_TEST) == 0)) {
+             ModelXform_BuildWorldMatrixScaled(model, model->pos, model->rot, model->scale);
+             for (i = 0; i < model->part_count; i++) {
+                 ModelXform_BuildPartMatrix(model, &model->bones[i], model->bones[i].mat);
+@@ -567,7 +569,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     for (k = 0; k < 128; k++, drop++) {
+         if (drop->active != 0) {
+             model = drop->model;
+-            if (cull == 0 || ModelCull_Test(model) == 0) {
++            if (cull == 0 || WideView_Cull(model, WIDE_TEST) == 0) {
+                 ModelXform_BuildWorldMatrixScaled(model, model->pos, model->rot, model->scale);
+                 for (i = 0; i < model->part_count; i++) {
+                     ModelXform_BuildPartMatrix(model, &model->bones[i], model->bones[i].mat);
+@@ -612,7 +614,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     actor_shadow_caster_count = 0;
+     for (k = 0; k < count; k++) {
+         model = actors[k];
+-        if (!(model->render_flags & 0x4000) && ModelCull_TestSmall(model) == 0) {
++        if (!(model->render_flags & 0x4000) && WideView_Cull(model, WIDE_TEST_ACTOR) == 0) {
+             /* Post-increment changes the order of the two stores. */
+             actor_shadow_caster_count++;
+             actor_shadow_casters[actor_shadow_caster_count - 1] = model->ctrl;
+@@ -648,7 +650,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+ 
+     for (k = 0; k < count; k++) {
+         model = actors[k];
+-        if ((model->render_flags & 0x4000) && ModelCull_TestSmall(model) == 0) {
++        if ((model->render_flags & 0x4000) && WideView_Cull(model, WIDE_TEST_ACTOR) == 0) {
+             /* Post-increment changes the order of the two stores. */
+             actor_shadow_caster_count++;
+             actor_shadow_casters[actor_shadow_caster_count - 1] = model->ctrl;
+diff --git a/src/game/core/stage_scene.c b/src/game/core/stage_scene.c
+index 9a0a2d721235283cadba58beb4bc2d37c40b65fd..7ff74a31dc8515d3a5c0d6f0f3efbfe41dd7ad9d 100644
+--- a/src/game/core/stage_scene.c
++++ b/src/game/core/stage_scene.c
+@@ -6,6 +6,7 @@
+ #include "game/core.h"
+ #include "game/math.h"
+ #include "game/gfx.h"
++#include "port/wide_view.h"
+ #include "game/libdev.h"
+ #include "game/map.h"
+ #include "game/ui.h"
+@@ -61,7 +62,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+     for (k = 0; k < slot_count; k++, model++) {
+         if (!(model->flags & 1)) {
+             if (!(model->flags & 0x20) && (model->info->stage_layer & 1) == layer &&
+-                    (model->flags2 & 0x40) && (cull == 0 || ModelCull_Test(model) == 0)) {
++                    (model->flags2 & 0x40) && (cull == 0 || WideView_Cull(model, WIDE_TEST | WIDE_RECEIVER | WIDE_TRANSLUCENT) == 0)) {
+                 /* Post-increment changes the order of the two stores. */
+                 stage_shadow_receiver_count++;
+                 stage_shadow_receivers[stage_shadow_receiver_count - 1] = model;
+@@ -88,7 +89,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+     model = stage_prop_model_slots;
+     for (k = 0; k < prop_count; k++, model++) {
+         if (!(model->flags & 1) && (model->info->stage_layer & 1) == layer &&
+-                (model->flags2 & 0x40) && (cull == 0 || ModelCull_TestWide(model) == 0)) {
++                (model->flags2 & 0x40) && (cull == 0 || WideView_Cull(model, WIDE_TEST_PROP | WIDE_TRANSLUCENT) == 0)) {
+             ModelXform_BuildInstanceMatrix(model);
+             for (i = 0; i < model->part_count; i++) {
+                 ModelXform_BuildPartMatrix(model, &model->bones[i], model->bones[i].mat);
+@@ -134,7 +135,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+             continue;
+         }
+ 
+-        if (ModelCull_TestSmall(model) != 0) {
++        if (WideView_Cull(model, WIDE_TEST_ACTOR | WIDE_TRANSLUCENT) != 0) {
+             continue;
+         }
+ 
 diff --git a/src/game/core/stage_shadows.c b/src/game/core/stage_shadows.c
-index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a5c8cd5bc 100644
+index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..5919812b99c1dd3436cdf296725261445e4dd17b 100644
 --- a/src/game/core/stage_shadows.c
 +++ b/src/game/core/stage_shadows.c
-@@ -70,8 +70,10 @@ void Stage_DrawActorShadows(void) {
+@@ -4,6 +4,7 @@
+ #include "game/core.h"
+ #include "game/collision.h"
+ #include "game/gfx.h"
++#include "port/wide_view.h"
+ #include "sdk/libgraph.h"
+ 
+ void game_loop_c_noop_a(void) {}
+@@ -70,8 +71,10 @@ void Stage_DrawActorShadows(void) {
                      if (shadow_scale < 0.1f) {
                          skipped++;
                          hidden[j] = 1;
@@ -533,7 +654,7 @@ index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a
                                          shadow_scale * 60.0f + radius)) != 0) {
                          skipped++;
                      } else {
-@@ -93,7 +95,7 @@ void Stage_DrawActorShadows(void) {
+@@ -93,7 +96,7 @@ void Stage_DrawActorShadows(void) {
                          ctrl = actor_shadow_casters[j];
                          caster = ctrl->actor;
                          CALL_UNPROTOTYPED(s32, ModelShadow_ProjectOntoSurface,
@@ -542,6 +663,13 @@ index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a
                      }
                  } while (--j != -1);
              }
+@@ -101,4 +104,6 @@ void Stage_DrawActorShadows(void) {
+ 
+         sceGsSyncPath(0, 0);
+     }
++
++    WideView_DrawShadows(); /* PC */
+ }
 diff --git a/src/game/core/system_init.c b/src/game/core/system_init.c
 index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b93085a6c8b89 100644
 --- a/src/game/core/system_init.c

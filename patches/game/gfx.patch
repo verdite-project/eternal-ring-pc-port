@@ -1853,7 +1853,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..4929545d4d0fa649a1d8cae6e78fcb97
                  if (--strip_count == 0) {
 diff --git a/src/game/gfx/native_models.c b/src/game/gfx/native_models.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf967f8646e9
+index 0000000000000000000000000000000000000000..767a1a31b13df37cdced90881da5cd7304cba900
 --- /dev/null
 +++ b/src/game/gfx/native_models.c
 @@ -0,0 +1,280 @@
@@ -1871,11 +1871,12 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +#include "sdk/libvu0.h"
 +#include "sdk/string.h"
 +
-+/* as many parts as the renderer takes bones; the largest model of the game has 286 */
-+enum { MOST_PARTS = 512 };
-+
-+static const f32 *part_bones[MOST_PARTS];
-+static NativePart parts[MOST_PARTS];
++/* The parts are collected in the bridge's memory, not here: what is here is in the game's save states, and how much is
++   drawn goes by the shape of the picture. */
++#define MOST_PARTS NATIVE_MOST_PARTS
++#define part_bones native_part_bones
++#define parts native_parts
++#define shines native_shines
 +
 +static const void *draw_owner;
 +static u32 draw_life;
@@ -2041,7 +2042,6 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +void NativeModel_DrawEnvironmentStrips(ModelInstance *model, u32 prim_set, u64 environment_tex0) {
 +    sceVu0FMATRIX light_mat;
 +    sceVu0FMATRIX color_mat;
-+    static u8 shines[MOST_PARTS];
 +    NativeModel draw;
 +    s32 i;
 +
