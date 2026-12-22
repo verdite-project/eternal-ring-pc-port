@@ -22,6 +22,11 @@ The game leaves the last bytes of the data zero. The port writes a checksum ther
 save whose checksum is wrong is refused: "Load Data failed". A save without one, made on a PS2 or in an emulator, loads
 if its stage exists.
 
+The other way, a save of ours on a PS2 or in an emulator: nothing in the retail game looks at the checksum. Its load
+(`SaveData_UnpackBuffer`) tests one byte, `valid` at 0xE7FF, and copies fields that all end at or before 0xD470; the
+buffer the file was read into is scratch memory that the next user writes anew. This is read from the decomp, not tried
+on a PS2 or an emulator.
+
 These are changes to the game's code, always on, as retail hangs or reads outside its tables there:
 
 - a title (`icon.sys`) cut short or changed shows "Data Damaged." in the list; its data can still be loaded
