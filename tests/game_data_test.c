@@ -62,11 +62,22 @@ static const PortRecord thing_record = {"Thing", THING_PS2_SIZE, sizeof(Thing), 
 /* (the loader names it: port_script_variable's tables that are not the game's own data are arrays of these) */
 const PortRecord port_record_ModelInstance = {"ModelInstance", THING_PS2_SIZE, sizeof(Thing), thing_fields, 7};
 
+/* a record that starts with a pointer, kept behind the PS2 layout here (docs/MEMORY_LAYOUT.md) */
+typedef struct {
+    uint32_t pc_00;
+    int32_t number;
+    void *link;
+} Led;
+#define LED_PS2_SIZE 8u
+static const PortField led_fields[] = {{0x00, offsetof(Led, link), 4, 1}, {0x04, offsetof(Led, number), 4, 0}};
+static const PortRecord led_record = {"Led", LED_PS2_SIZE, sizeof(Led), led_fields, 2};
+
 static unsigned char image[IMAGE_BYTES] __attribute__((aligned(16)));
 static unsigned char moved[0x10] __attribute__((aligned(16)));
 static void *pointer_table[8];
 static Thing things[3];
 static Thing late_things[2];
+static Led led[2];
 
 static void function_a(void) {
     ee_scratchpad[0]++;
@@ -79,12 +90,13 @@ static const PortRegion regions[] = {
     {0x001FF148, 0x10, PORT_REGION_BYTES, moved, NULL, "moved"},
     {0x001FF180, 0x20, PORT_REGION_POINTERS, pointer_table, NULL, "pointer_table"},
     {0x001FF200, 3 * THING_PS2_SIZE, PORT_REGION_RECORDS, things, &thing_record, "things"},
+    {0x001FF280, 2 * LED_PS2_SIZE, PORT_REGION_RECORDS, led, &led_record, "led"},
     {0x001FF340, 2 * THING_PS2_SIZE, PORT_REGION_RECORDS, late_things, &thing_record, "late_things"},
 };
 static const PortFunction functions[] = {{0x001FF010, function_a}, {0x001FF020, function_b}};
 static const PortOwned owned[] = {{0x001FF2C0, 8, "owned"}};
 const PortDataTables port_game_data_tables = {
-    image, IMAGE_START, IMAGE_BYTES, regions, 4, functions, 2, owned, 1,
+    image, IMAGE_START, IMAGE_BYTES, regions, 5, functions, 2, owned, 1,
 };
 
 /* ---- The program file ---- */
@@ -129,6 +141,9 @@ static void make_program(void) {
     put_memory(0x001FF190, 0x001FF194); /* the next pointer of this table */
     put_memory(0x001FF194, 0x001FF238); /* things[1].vector */
     put_memory(0x001FF198, 0x70002000); /* the scratchpad */
+    put_memory(0x001FF19C, 0x001FF288); /* led[1], whose first field is elsewhere */
+    put_memory(0x001FF280, 0x001FF288); /* led[0].link */
+    put_memory(0x001FF288, 0);
     for (i = 0; i < 3; i++) {
         uint32_t at = 0x001FF200 + i * THING_PS2_SIZE;
 
@@ -165,7 +180,8 @@ static void check_load(void) {
     CHECK(pointer_table[4] == &pointer_table[5]);
     CHECK(pointer_table[5] == &things[1].vector);
     CHECK(pointer_table[6] == ee_scratchpad + 0x2000);
-    CHECK(pointer_table[7] == NULL);
+    CHECK(pointer_table[7] == &led[1]); /* the record, not its first field */
+    CHECK(led[0].link == &led[1] && led[1].link == NULL);
 
     for (i = 0; i < 3; i++) {
         const unsigned char *from = in_file(0x001FF200 + (uint32_t)i * THING_PS2_SIZE);
@@ -188,8 +204,8 @@ static void check_load(void) {
 #endif
 
     count = port_data_pointers();
-    CHECK(count.functions == 4 && count.data == 5 && count.scratchpad == 1);
-    CHECK(count.null == 1 + 3 * 3 - 3 + 2 * 3);
+    CHECK(count.functions == 4 && count.data == 7 && count.scratchpad == 1);
+    CHECK(count.null == 3 * 3 - 3 + 2 * 3 + 1);
 }
 
 static void check_reload(void) {
@@ -257,6 +273,8 @@ static void check_places(void) {
     GOOD(port_script_variable(things, 3 * THING_PS2_SIZE + 8, 4), image + 0x168);
     GOOD(port_script_variable(moved, 4, 4), moved + 4);
     GOOD(port_script_variable(elsewhere, 0x34, 2), &elsewhere[1].letters);
+    GOOD(port_script_variable(led, LED_PS2_SIZE + 4, 4), &led[1].number);
+    BAD(port_script_variable(led, LED_PS2_SIZE, 4)); /* its pointer */
     BAD(port_script_variable(things, 0x24, 4));
     BAD(port_script_variable(NULL, 0, 4));
 }
