@@ -171,28 +171,17 @@ int sd_set_effect_attr(int core, const spu2_sd_effect_attr *attr) {
     return result;
 }
 
-/* The tables' product, two octaves below the result, shifted down with rounding to the octave */
+/* The tables' product, two octaves below the result, shifted down with rounding to the octave. (A fine of -128 or less
+   makes the module read outside its tables; the synthesizer never asks for one.) */
 uint16_t sd_note2pitch(uint16_t centre_note, uint16_t centre_fine, uint16_t note, int16_t fine) {
     int32_t f = fine + centre_fine;
-    int32_t fq = (f < 0 ? f + 127 : f) >> 7;
-    int32_t n = (int16_t)(note + fq - centre_note);
-    int32_t fr = f - (fq << 7);
-    int32_t q = n / 12;
-    int32_t octave = q - 2;
-    int32_t index = n - q * 12;
-    int32_t r;
+    int32_t semitones = f >= 0 ? f / 128 : -((127 - f) / 128);
+    int32_t n = (int16_t)(note + semitones - centre_note);
+    int32_t octave = (n >= 0 ? n / 12 : -((11 - n) / 12)) - 2;
+    int32_t r = (int32_t)((uint32_t)semitone_ratio[n - (octave + 2) * 12] * fine_ratio[f - semitones * 128] >> 16);
 
-    if ((int16_t)index < 0 || (index == 0 && fr < 0)) {
-        index += 12;
-        octave = q - 3;
-    }
-    if (fr < 0) {
-        index = index - 1 + fq;
-        fr += (fq + 1) << 7;
-    }
-    r = ((int32_t)semitone_ratio[(int16_t)index] * fine_ratio[fr]) >> 16;
-    if ((int16_t)octave < 0) {
-        int shift = -(int16_t)octave;
+    if (octave < 0) {
+        int shift = octave < -31 ? 31 : -octave;
 
         r = (int32_t)(((uint32_t)r + (1u << (shift - 1))) >> shift);
     } else {

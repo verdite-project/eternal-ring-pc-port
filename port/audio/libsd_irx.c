@@ -136,7 +136,6 @@ int libsd_tables_load(void) {
     uint32_t size;
     uint8_t *image = NULL;
     const char *why = NULL;
-    unsigned differ = 0;
     int m;
 
     if (!sound_disc_find(LIBSD_IRX_PATH, &lsn, &size)) {
@@ -156,16 +155,8 @@ int libsd_tables_load(void) {
         return 0;
     }
     for (m = 0; m < SPU2_REVERB_MODES; m++) {
-        const spu2_reverb_preset *built_in = spu2_reverb_get_preset(m);
-
-        if (built_in->size != values.presets[m].size ||
-            memcmp(built_in->regs, values.presets[m].regs, sizeof(built_in->regs)) != 0) {
-            differ |= 1u << m;
-        }
         spu2_reverb_set_preset(m, &values.presets[m]);
     }
     spu2_sd_set_idle_block(values.idle);
-    sound_log("libsd: reverb presets, work area sizes and idle block from the disc's LIBSD.IRX "
-               "(modes that differ from psx-spx's: 0x%03X)", differ);
     return 1;
 }
