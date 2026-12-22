@@ -86,8 +86,21 @@ precise everywhere, finer than the PS2's far away.
   (below) rounds Z in the shader to show that nothing else differs.
 - Biases (weapon, shadows, environment pass) are given per draw in the PS2's units.
 
-Holyland's lessons that apply: no list of "layers", no depth bias for decals, let the depth format do the rounding. Its
-D16 answer does not apply: this game's Z is 24 bits deep and its tie rule is the other way round.
+- **Two models in one plane** (a door's frame let into a wall) are equal only in theory: rounding decides at each pixel, and
+  the pattern crawls as the camera moves. The PS2 has that too, though mostly the first drawn is seen. Here it always is:
+  `port/render/layers` finds, on the CPU, triangles that overlap in one plane (within 0.05 units), in a mesh when it is made
+  and between models that stand still when they first meet. Each later one is a layer further down and is drawn with a depth
+  bias of 1/16 pixel of its slope and 32 steps of a float for each layer. The slope part is what counts: corners snap to
+  1/256 pixel, which is much depth on a surface seen from the side. Nothing else is moved, and `strict` has no bias.
+- Not covered: parts of one moving model that come into one plane as it moves (a moth's wings).
+
+Measured by drawing one frame of the game ten times with the camera moved by a hair, and counting pixels that go from one
+draw to another and back: of 38 stages' views at 1920x1440, one place in stage 12 flickered (4,700 pixels a step; 0 with the
+rule), stage 4's moths do, the rest came to under 40 pixels. Rejected: a bias by the order of drawing (388 draws deep to
+settle a handful of pairs, and it would sink decals), a constant bias alone (stage 12 kept 7,000).
+
+Holyland's lessons that apply: no bias for decals. Its D16 answer does not apply: this game's Z is 24 bits deep and its tie
+rule is the other way round.
 
 ## Clipping, fog, interpolation
 

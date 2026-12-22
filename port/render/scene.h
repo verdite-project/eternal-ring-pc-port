@@ -15,7 +15,8 @@ struct Matrix {
     float m[4][4]; // four columns
 };
 
-struct Mesh; // renderer.cpp: vertices and triangles on the GPU
+struct Mesh;  // renderer.cpp: vertices and triangles on the GPU
+struct Solid; // layers.h: the same on the CPU
 
 struct SceneCamera {
     RenderCamera camera;
@@ -32,6 +33,8 @@ struct SceneInstance {
     std::vector<RenderTexture> textures; // each part's as it was when drawn
     uint32_t first_bone, lights;
     uint8_t fog_colour[3];
+    std::shared_ptr<const Solid> solid;
+    uint8_t layer = 0; // over how many it lies in one plane (layers.h)
 };
 
 struct SceneFlat {

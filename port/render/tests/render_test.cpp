@@ -2,6 +2,7 @@
 // of its own: er_render_test GROUP [--dump DIR]. Vulkan's validation is on wherever it is installed, and any message
 // of it is a failure. Exit 77: no Vulkan 1.3 here, which is
 // a failure when ER_RENDER_NEEDS_GPU is set (CI, where a software Vulkan is installed).
+#include "layers.h"
 #include "render.h"
 #include "ui.h"
 #include "scene.h"
@@ -262,6 +263,102 @@ render::Frame frame_with(std::vector<std::pair<uint64_t, float>> things, float c
         f.instances.push_back(i);
     }
     return f;
+}
+
+// A wall through the place 0,0,1000, turned away from the eye: 2 * half wide and high, in cells of its own size, `by`
+// nearer than the plane, each corner a little off it by `noise`.
+RenderMesh wall(float half, int cells, const float colour[4], float by = 0, float noise = 0) {
+    std::vector<RenderVertex> v;
+    std::vector<uint32_t> index;
+    const float turn = 1.2f;
+    for (int y = 0; y <= cells; y++)
+        for (int x = 0; x <= cells; x++) {
+            RenderVertex c{};
+            float along = (float(x) / float(cells) * 2 - 1) * half, up = (float(y) / float(cells) * 2 - 1) * half;
+            float off = by + noise * float((x * 7 + y * 3) % 5 - 2) / 2;
+            c.position[0] = along * std::cos(turn) + off * std::sin(turn);
+            c.position[1] = up;
+            c.position[2] = 1000 + along * std::sin(turn) - off * std::cos(turn);
+            memcpy(c.colour, colour, sizeof c.colour);
+            v.push_back(c);
+            if (x < cells && y < cells) {
+                uint32_t at = uint32_t(y * (cells + 1) + x), below = at + uint32_t(cells) + 1;
+                index.insert(index.end(), {at, at + 1, below, below, at + 1, below + 1});
+            }
+        }
+    RenderMeshPart part{0, uint32_t(index.size()), 0, true, false};
+    return render_mesh_create(v.data(), uint32_t(v.size()), index.data(), uint32_t(index.size()), &part, 1);
+}
+
+// Models in one plane: the first drawn is seen, wherever the camera stands; and nothing else changes.
+void test_layers() {
+    // Within a mesh: a square, the same with its other diagonal, one beside it, one a decal's height over it.
+    std::vector<RenderVertex> v;
+    std::vector<uint32_t> index;
+    auto square = [&](float x, float y, float z, uint16_t bone, bool other) {
+        uint32_t at = uint32_t(v.size());
+        for (int i = 0; i < 4; i++) {
+            RenderVertex c{};
+            c.position[0] = x + float(i & 1) * 10;
+            c.position[1] = y + float(i >> 1) * 10;
+            c.position[2] = z;
+            c.bone = bone;
+            v.push_back(c);
+        }
+        for (uint32_t i : other ? std::vector<uint32_t>{0, 1, 3, 0, 3, 2} : std::vector<uint32_t>{0, 1, 2, 2, 1, 3})
+            index.push_back(at + i);
+    };
+    square(0, 0, 5, 0, false);
+    square(0, 0, 5.01f, 0, true);
+    square(10, 0, 5, 0, false);
+    square(0, 0, 5.1f, 0, false);
+    square(0, 0, 5, 1, false);
+    square(5, 5, 5, 0, false);
+    auto solid = render::make_solid(v.data(), uint32_t(v.size()), index.data(), uint32_t(index.size()));
+    std::vector<uint8_t> got = render::layers_within(*solid), want = {0, 0, 1, 1, 0, 0, 0, 0, 0, 0};
+    for (size_t i = 0; i < want.size(); i++)
+        CHECK(got[i] == want[i], "triangle %d in layer %d, not %d", int(i), got[i], want[i]);
+    CHECK(got[10] == 2 || got[11] == 2, "no third layer: %d %d", got[10], got[11]);
+
+    // On the screen, with the camera going by in small steps. `first` and `second` are drawn in this order.
+    auto film = [](RenderMesh first, RenderMesh second, const char *name, int frames, auto &&wrong) {
+        int bad = 0;
+        for (int k = 0; k < frames; k++) {
+            RenderCamera cam = game_camera();
+            cam.view[3][0] = float(k) * 0.37f;
+            cam.view[3][1] = float(k) * 0.21f;
+            cam.view[3][2] = float(k) * -0.53f;
+            begin();
+            RenderCameraId c = render_add_camera(&cam, 1);
+            for (RenderMesh m : {first, second}) {
+                RenderInstance in = instance_of(m, c);
+                render_draw(&in);
+            }
+            render_frame_end();
+            Picture p = read(name);
+            if (k < 2) // (what has just come is not looked at yet)
+                continue;
+            for (int y = p.h / 2 - 40; y < p.h / 2 + 40; y++)
+                for (int x = p.w / 2 - 15; x < p.w / 2 + 15; x++)
+                    bad += wrong(p, x, y);
+        }
+        return bad;
+    };
+    auto red = [](const Picture &p, int x, int y) { return p.r(x, y) > 100; };
+    auto green = [](const Picture &p, int x, int y) { return p.g(x, y) > 100; };
+    settings(false, [](RenderSettings &s) { s.width = 1280, s.height = 960; });
+    RenderMesh one = wall(400, 1, RED), other = wall(300, 7, GREEN, 0, 0.01f), over = wall(300, 7, GREEN, 0.3f),
+               behind = wall(300, 7, GREEN, -0.3f);
+    int bad = film(one, other, "layers_one_plane", 12, green);
+    CHECK(bad == 0, "the second of two in one plane is seen in %d pixels", bad);
+    bad = film(other, one, "layers_other_order", 12, red);
+    CHECK(bad == 0, "in the other order, in %d pixels", bad);
+    bad = film(one, over, "layers_over", 5, red);
+    CHECK(bad == 0, "what lies over the wall is hidden in %d pixels", bad);
+    bad = film(behind, one, "layers_behind", 5, green);
+    CHECK(bad == 0, "what lies behind the wall is seen in %d pixels", bad);
+    for (RenderMesh m : {one, other, over, behind})
+        render_mesh_destroy(m);
 }
 
 void test_between() {
@@ -1042,7 +1139,7 @@ void test_window() {
 int main(int argc, char **argv) {
     std::map<std::string, void (*)()> groups = {
         {"memory", test_memory}, {"between", test_between}, {"meshes", test_meshes}, {"blends", test_blends},
-        {"flat", test_flat},     {"frames", test_frames},   {"movie", test_movie},
+        {"flat", test_flat},     {"frames", test_frames},   {"movie", test_movie}, {"layers", test_layers},
         {"menu", test_menu},     {"window", test_window}, {"speed", time_speed}};
     std::string group = argc > 1 ? argv[1] : "";
     RenderConfig config{};
@@ -1054,7 +1151,7 @@ int main(int argc, char **argv) {
     }
     if (!groups.count(group)) {
         printf(
-            "usage: er_render_test memory|between|meshes|blends|flat|frames|movie|menu|window|speed [--dump DIR] [--gpu NAME]\n");
+            "usage: er_render_test memory|between|meshes|blends|flat|frames|layers|movie|menu|window|speed [--dump DIR] [--gpu NAME]\n");
         return 2;
     }
     bool gpu = group != "memory" && group != "between";
