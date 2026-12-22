@@ -17,6 +17,7 @@
 #include "game/ring.h"
 #include "game/script.h"
 #include "game/ui.h"
+#include "port/cheats.h"
 #include "port/dev_game.h"
 #include "port/dev_options.h"
 #include "port/game_data.h"
@@ -504,6 +505,9 @@ void port_dev_frame(void) {
 }
 
 void port_dev_player_health(void) {
+    if (port_cheat_invincible) {
+        game_work_state.cur_hp = game_work_state.max_hp;
+    }
     if (dev_options.invincible) {
         game_work_state.cur_hp = game_work_state.max_hp;
         game_work_state.cur_mp = game_work_state.max_mp;

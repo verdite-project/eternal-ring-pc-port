@@ -13,6 +13,7 @@
 #include "game/save.h"
 #include "game/script.h"
 #include "game/ui.h"
+#include "port/cheats.h"
 #include "port/game_speed.h"
 #include "port/platform.h"
 #include "port/quick_game.h"
@@ -215,6 +216,7 @@ void port_quick_play_frame(void) {
         port_quick_placed(&info);
     }
     port_game_speed_play(in_control());
+    port_cheats_frame(in_control());
     switch (port_quick_wanted()) {
     case PORT_QUICK_SAVE:
         try_save();

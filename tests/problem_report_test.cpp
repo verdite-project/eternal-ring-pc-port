@@ -111,6 +111,9 @@ void bundles(const std::filesystem::path &folder) {
     check("a missing log says so", !bundle.add_log("logs/none.txt", folder / "none.txt", 10, 100));
     bundle.add_card("saves/mc0/", card);
     bundle.add_card("saves/mc1/", folder / "mc1"); // (none)
+#ifdef _WIN32
+    std::ofstream(quick / L"\xD800.erquick") << "a name that is no text"; // (left out; it ended the game)
+#endif
     bundle.add_quick_saves("saves/quicksaves/", quick);
     const auto zip = bundle.write(folder / "out", "r");
     check("the bundle is written", zip.has_value() && fs::exists(*zip) && !fs::exists(folder / "out" / "r.zip.tmp"));

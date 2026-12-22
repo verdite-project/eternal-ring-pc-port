@@ -17,6 +17,7 @@
 #include "key_glyphs.hpp"
 
 extern "C" {
+#include "port/cheats.h"
 #include "port/controls.h"
 #include "port/hud.h"
 #include "port/native.h"
@@ -1019,7 +1020,8 @@ void make_report() {
 const SettingRow report_rows[] = {
     {"Make a Report",
      "Closes this menu, saves a report as one file and opens a form for it in your browser. Nothing is sent by the game: "
-     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read it.\n"
+     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read what is posted. The "
+     "browser opens it with your PC's facts filled in, which GitHub gets with the page's address.\n"
      "In the file: the log, your PC's system, processor, memory, graphics card, screens and controllers, these settings, "
      "the game's last picture, your saves, and a quick save of this moment.\n"
      "Your name, your home folder's, your computer's and e-mail addresses are taken out of the texts.",
@@ -1060,11 +1062,88 @@ void know_gpus() {
 }
 
 // A section's id is also its ring's name (ring_pictures.cpp)
+// ---- Cheats: hidden until the title's ring is clicked five times (player_menu.cpp), as in Holyland --------------------
+template <int Things> void give() { port_cheat_give(Things); }
+
+const PortCheatStage *cheat_stages = nullptr;
+int cheat_stage, cheat_entrance; // (the stage's place in the list)
+
+int cheat_stage_count() {
+    static int count = port_cheat_stages != nullptr ? port_cheat_stages(&cheat_stages) : 0;
+    return count;
+}
+bool stages_found() { return cheat_stage_count() > 0; }
+const PortCheatStage &chosen_stage() { return cheat_stages[cheat_stage]; }
+void set_cheat_stage(int stage) {
+    cheat_stage = stage;
+    cheat_entrance = 0;
+}
+// (some places are of several parts with one name: "Water Shrine (2)")
+void describe_stage(int stage, char *out, size_t size) {
+    const char *name = cheat_stages[stage].name;
+    int part = 1, parts = 0;
+    for (int i = 0; i < cheat_stage_count(); i++) {
+        if (std::strcmp(cheat_stages[i].name, name) == 0) {
+            parts++;
+            part += i < stage ? 1 : 0;
+        }
+    }
+    if (parts > 1) {
+        std::snprintf(out, size, "%s (%d)", name, part);
+    } else {
+        std::snprintf(out, size, "%s", name);
+    }
+}
+void describe_entrance(int entrance, char *out, size_t size) {
+    std::snprintf(out, size, "%d of %d", entrance + 1, chosen_stage().entrances);
+}
+const char *entrance_note() {
+    static char text[64];
+    if (!stages_found()) {
+        return nullptr;
+    }
+    std::snprintf(text, sizeof(text), "This one: from %s.", chosen_stage().from[cheat_entrance]);
+    return text;
+}
+
+constexpr char give_help[] = "Done once you are in play. A save made after keeps it.";
+
+const SettingRow cheats_rows[] = {
+    {"Invincible", "No HP lost. Off again at the next start.", RowKind::toggle, off_on, {},
+     [] { return port_cheat_invincible; }, [](int on) { port_cheat_invincible = on; }},
+    {"Teleport", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, stages_found},
+    {.label = "Place", .help = "Any place on the disc that a way leads to.", .kind = RowKind::number, .range = {0, 0, 1},
+     .get = [] { return cheat_stage; }, .set = set_cheat_stage, .describe = describe_stage, .shown = stages_found,
+     .range_max = [] { return cheat_stage_count() - 1; }},
+    {.label = "Way In", .help = "Where in that place you arrive, by the place one comes from.", .kind = RowKind::number,
+     .range = {0, 0, 1}, .get = [] { return cheat_entrance; }, .set = [](int entrance) { cheat_entrance = entrance; },
+     .describe = describe_entrance, .shown = stages_found, .note = entrance_note,
+     .range_max = [] { return chosen_stage().entrances - 1; }},
+    {.label = "Go There",
+     .help = "Takes you there when the menu closes, with all you have. The story does not know that you skipped a part: a "
+             "place you could not reach yet may not behave as in a real playthrough.",
+     .kind = RowKind::action, .act = [] { port_cheat_go(chosen_stage().stage, cheat_entrance); }, .shown = stages_found,
+     .note = port_cheat_message},
+    {"Give", "", RowKind::heading},
+    {.label = "All Weapons", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_WEAPONS>,
+     .note = port_cheat_message},
+    {.label = "All Rings", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_RINGS>,
+     .note = port_cheat_message},
+    {.label = "All Items (99 Each)", .help = "Not the keys and the other things of the story.\nDone once you are in play. "
+     "A save made after keeps it.", .kind = RowKind::action, .act = give<PORT_CHEAT_ITEMS>, .note = port_cheat_message},
+    {.label = "All Gems (99 Each)", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_GEMS>,
+     .note = port_cheat_message},
+    {.label = "Everything", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_ALL>,
+     .note = port_cheat_message},
+};
+
+bool cheats_shown() { return port_setting(SETTING_SHOW_CHEATS) != 0; }
+
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},     {"report", "Report", report_rows},
-    {"quit", "Quit", quit_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"cheats", "Cheats", cheats_rows, cheats_shown},
+    {"report", "Report", report_rows},           {"quit", "Quit", quit_rows},
 };
 
 } // namespace
