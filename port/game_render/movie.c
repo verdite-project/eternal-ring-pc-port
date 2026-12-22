@@ -4,7 +4,7 @@
 #include "render.h"
 
 void port_native_movie_picture(const uint32_t *rgba, int width, int height) {
-    static const RenderFrameInfo black = {{0, 0, 0}, {0, 0, 0}, 0};
+    static const RenderFrameInfo black = {{0, 0, 0}, {0, 0, 0}, 0, false};
     RenderStyle2d style = {0};
     RenderPoint2d corners[2] = {{0, 0, 0, 0, 1, {128, 128, 128, 128}},
                                 {RENDER_SCREEN_W, RENDER_SCREEN_H, 1, 1, 1, {128, 128, 128, 128}}};
