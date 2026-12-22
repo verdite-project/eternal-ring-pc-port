@@ -322,6 +322,12 @@ bool render_window_queues(void);
 /* Starts again on the same window after RENDER_LOST, with nothing else in render_* running. Texture memory is as it was;
  * meshes, textures and frames are gone. False: this machine's graphics do not come back. */
 bool render_restart(void);
+/* Whether this machine draws at all, and does not only say that it can: a picture as play draws them (the settings' size
+ * and samples, the 2D and the 3D), looked at and forgotten; and every pipeline is made. Before the first frame of the
+ * game's, or after render_restart. False: render_restart or render_shutdown. */
+bool render_draws(void);
+/* The GPU in use and its driver's version. */
+void render_gpu(char *out, size_t size);
 /* Developers: what the last render_show drew. */
 typedef struct {
     uint64_t frame; /* counted from 1 */

@@ -34,6 +34,7 @@ typedef enum {
     SETTING_FRAME_RATE,
     SETTING_VSYNC,
     SETTING_BENT_TEXTURES,
+    SETTING_NATIVE_FAILED, /* the graphics card and driver that the native renderer did not work on; "" */
     SETTING_VOLUME_MASTER,
     SETTING_MUTE,
     SETTING_VOLUME_MUSIC,

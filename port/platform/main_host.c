@@ -530,7 +530,7 @@ int main(int argc, char **argv) {
             PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
         }
         /* (the setting stays: a driver's update may be all it needs) */
-        port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
+        port_notice("%s", port_native_refused());
         port_window_close();
         port_options.renderer = "soft";
         port_settings_renderer_is("soft");
