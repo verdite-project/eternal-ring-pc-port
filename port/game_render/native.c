@@ -158,6 +158,7 @@ static void start_again(void) {
         return;
     }
     bridge_models_lost();
+    bridge_state_lost();
     port_ui_textures_lost();
     show_window();
     start_pictures(on_window);
