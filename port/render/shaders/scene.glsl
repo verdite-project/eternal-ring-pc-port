@@ -62,10 +62,13 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Sc
 layout(push_constant) uniform Push {
     Scene scene;
     Vertices vertices;
+    Vertices before; // FLAG_MORPH: the same vertices in the frame before
     uint instance;
     uint texture_index; // 0xFFFFFFFF: none
     uint sampler_index;
     uint flags;
+    float scroll_s, scroll_t; // how far the texture has still to go to where the frame has it
+    float part;               // FLAG_MORPH: how much of the way from the frame before
 };
 
 const uint FLAG_ONLY_HOLES = 1u;   // the second draw of RENDER_HOLES_KEEP_DEPTH
@@ -83,6 +86,8 @@ const uint ALPHA_ALL = 0u, ALPHA_UP_TO_ONE = 1u, ALPHA_ABOVE_ONE = 2u, ALPHA_THE
 
 // From bit 9: how many samples a pixel of a cut-out is worked out for, each on its own; 0: the whole pixel at once
 const uint FLAG_SAMPLES = 512u;
+
+const uint FLAG_MORPH = 8192u;     // the vertices themselves move from frame to frame (water)
 
 const uint FOG_NONE = 0u, FOG_DISTANCE = 1u, FOG_VERTEX = 2u;
 

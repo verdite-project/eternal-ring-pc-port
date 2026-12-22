@@ -20,6 +20,8 @@ typedef const float (*NativeMatrix)[4]; /* four columns of x y z w: a sceVu0FMAT
  * (sceGsSetHalfOffset), which only compared pictures follow.
  * Anything drawn between the end and the begin is lost, as on the PS2. */
 void native_frame_end(void);
+/* All of the frame is drawn, and the game waits for the vblank that will show it: a picture may have it already. */
+void native_frame_done(void);
 void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line);
 /* Vram_BackupFrame: the frame so far is kept; a texture at block 0x1180 is it from now on. */
 void native_frame_backup(void);
@@ -40,12 +42,16 @@ void native_download(int block, int width_64, int format, int x, int y, int widt
 void native_copy(int src_block, int src_width_64, int src_x, int src_y, int dst_block, int dst_width_64, int dst_x,
                  int dst_y, int format, int width, int height);
 
+/* GsVram_ShiftDown and the like: what the texture at a block shows has moved round by so much of its size, right and
+ * down, since the last frame. After the uploads that moved it. */
+void native_scrolled(int block, float right, float down);
+
 /* ---- Cameras ---- */
 
 /* The world's: world to eye (D_001FF180) and the view-screen matrix (D_001FF100), wherever the game multiplies them
  * into world_view_matrix. */
 void native_camera(NativeMatrix view, NativeMatrix screen);
-/* The next frame does not follow from this one: a stage change, a teleport. */
+/* The next frame of the world does not follow from the ones before: a stage begins. */
 void native_camera_cut(void);
 
 /* ---- Models ---- */

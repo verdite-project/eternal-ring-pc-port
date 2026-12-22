@@ -9,7 +9,8 @@
  *
  * Nothing here is a type of the game's, so that the game's code and the renderer can change apart from each other.
  *
- * One thread builds frames and calls everything here. */
+ * One thread builds frames and calls everything here, but for render_show, which any one other thread may call beside it
+ * (docs/render/DESIGN.md, "Pictures between game frames"). */
 #ifndef PORT_RENDER_H
 #define PORT_RENDER_H
 
@@ -33,9 +34,11 @@ typedef uint32_t RenderCameraId;
 
 typedef struct {
     void *sdl_window;  /* an SDL_Window made with SDL_WINDOW_VULKAN, or NULL to draw headless */
+    bool window_nowhere; /* tests: with no sdl_window, one that no screen shows, 640x480, where the driver can */
     bool validation;   /* turn on Vulkan's validation layer if it is there */
     const char *gpu;   /* part of a GPU's name to choose it by, or NULL */
-    void (*log)(const char *line); /* NULL: stderr */
+    void (*log)(const char *line); /* NULL: stderr; from any thread */
+    double (*now)(void);           /* the host's clock in seconds, for render_show; NULL if it is not called */
 } RenderConfig;
 
 typedef struct {
@@ -57,6 +60,9 @@ void render_set_settings(const RenderSettings *settings);
 float render_view_widening(void);
 /* The same for its top and bottom edges: 1 but for a changed field of view. */
 float render_view_heightening(void);
+
+/* The window's size in pixels, from the thread that owns it, when it may have changed; 0 when it is minimised. */
+void render_window_size(int width, int height);
 
 /* ---- Textures ---- */
 
@@ -87,6 +93,10 @@ RenderTexture render_texture_tex0(uint64_t tex0);
 RenderTexture render_capture(void);
 /* The capture made last, in this frame or an earlier one: what the ring menu draws its background from. */
 RenderTexture render_last_capture(void);
+
+/* The game moved the picture at `block` in texture memory by that share of its size, right and down, round its edges (the
+ * way it makes water run): pictures between two frames show it part of the way. Textures asked for in this frame. */
+void render_texmem_scrolled(int block, float right, float down);
 
 /* ---- Save states (docs/SAVE_STATES.md) ---- */
 
@@ -129,10 +139,16 @@ typedef struct {
     uint8_t fog_colour[3];
     float step_seconds; /* the game time from the frame before to this one; 0: 1/60 */
     bool half_line;     /* strict only: a field that sceGsSetHalfOffset moves up by half a line */
+    double at;          /* when its step was due, on RenderConfig.now's clock */
 } RenderFrameInfo;
 
 void render_frame_begin(const RenderFrameInfo *info);
 void render_frame_end(void);
+/* How far the mouse had turned the view right and up when the game made this frame, in radians since the start: what it
+ * has taken of RenderShow.hand. follows: the view is the player's, and a hand that has moved on since turns it. */
+void render_frame_hand(const double hand[2], bool follows);
+/* The frame being built does not go on from the one before it: another place, another time. */
+void render_frame_cut(void);
 /* The fog's colour from here on (the game changes it inside a frame). */
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue);
 
@@ -195,8 +211,18 @@ typedef struct {
     uint32_t part, pass; /* which of its draws */
 } RenderId;
 
+/* What a thing goes along with, in pictures between two frames and when the hand turns the view. */
+typedef enum {
+    RENDER_IN_WORLD,     /* nothing: it stands or moves in the world */
+    RENDER_WITH_VIEW,    /* the world's camera (id RENDER_WORLD_CAMERA): the weapon in the player's hand */
+    RENDER_ROUND_THE_EYE /* its bones are in the eye's space, but it only comes with the eye and does not turn with it: the
+                            sky */
+} RenderFollows;
+#define RENDER_WORLD_CAMERA 1
+
 typedef struct {
     RenderId id;
+    RenderFollows follows;
     RenderMesh mesh;
     RenderCameraId camera;
     const float (*bones)[4][4]; /* bone to world */
@@ -266,6 +292,38 @@ void render_triangles(const RenderStyle2d *style, const RenderPoint2d *points, u
 bool render_present(float t);
 /* The same into memory: RGBA, rows from the top, alpha 255. Waits for the GPU. */
 bool render_read_picture(float t, uint32_t *pixels, int width, int height);
+/* A picture for a moment of the host's clock, to the window (or, without one, only drawn): the game as it was a little more
+ * than a step before `when`, between the two frames on either side of that. Before the first frame's time or after the
+ * newest's it stands still. */
+typedef struct {
+    double when;    /* when it will be seen; 0: the newest frame as it is */
+    bool has_hand;
+    double hand[2]; /* render_frame_hand's as it is by then */
+} RenderShow;
+typedef enum {
+    RENDER_SHOWN,
+    RENDER_NOTHING_SHOWN, /* no frame yet, or no window to draw to now */
+    RENDER_LOST           /* the graphics device is gone: render_restart */
+} RenderShown;
+/* May wait for the screen and the GPU, a tenth of a second at the most. */
+RenderShown render_show(const RenderShow *show);
+/* Whether the window shows every picture it is given, one a refresh, rather than the newest. */
+bool render_window_queues(void);
+/* Starts again on the same window after RENDER_LOST, with nothing else in render_* running. Texture memory is as it was;
+ * meshes, textures and frames are gone. False: this machine's graphics do not come back. */
+bool render_restart(void);
+/* Developers: what the last render_show drew. */
+typedef struct {
+    uint64_t frame; /* counted from 1 */
+    float t;
+    double at;      /* the game's time it shows */
+    double behind;  /* `when` less that */
+    float eye[3], ahead[3]; /* the world's camera: its place and the way it looked */
+    float turn[2];          /* of that, the hand's turn added to the frames' own */
+    double cpu_seconds;    /* to draw it, without the waits */
+} RenderShowing;
+void render_showing(RenderShowing *showing);
+
 /* The picture's size as the settings have it. */
 void render_picture_size(int *width, int *height);
 
