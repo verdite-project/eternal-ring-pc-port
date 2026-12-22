@@ -1,5 +1,5 @@
 /* A notice's look (notice.rml), in the menu's colours. Near the head of the picture: the game's own messages are at its
-   foot. */
+   foot. While the menu is open port/ui/ui.cpp places it clear of the menu's title and keys. */
 div {
 	display: block;
 }
@@ -19,12 +19,6 @@ body {
 	left: 0;
 	right: 0;
 	text-align: center;
-}
-
-/* over the menu: in its empty foot, not on its title */
-body.over-menu #box {
-	top: auto;
-	bottom: 88dp;
 }
 
 /* (its lines do not wrap: RmlUi would shrink it to its narrowest word) */
