@@ -58,8 +58,6 @@ void render_shutdown(void);
 void render_set_settings(const RenderSettings *settings);
 /* How much further out than the PS2's the picture's left and right edges are: what the game's culling widens by. */
 float render_view_widening(void);
-/* The picture's shape alone, over 4:3. */
-float render_picture_shape(void);
 /* The same for its top and bottom edges: 1 but for a changed field of view. */
 float render_view_heightening(void);
 
@@ -156,6 +154,9 @@ void render_frame_cut(void);
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue);
 /* The frame being built is seen with the game's field of view, whatever the settings'. */
 void render_use_game_fov(void);
+/* Black over the sides of a picture wider than `aspect`: `in` is how much of that, 0 to 1. Its place is found when the
+ * picture is drawn, whose shape may be another than when the frame was built. */
+void render_side_bars(float aspect, float in);
 
 /* x = centre[0] + focal[0] X / W, y likewise, Z = z_scale / W + z_offset, with (X, Y, W) = view * point. */
 typedef struct {
@@ -261,6 +262,7 @@ typedef enum {
     RENDER_ANCHOR_LEFT,    /* moved with the picture's left edge */
     RENDER_ANCHOR_RIGHT,
     RENDER_ANCHOR_WORLD,   /* at a place of the world as the game's field of view shows it: moved as the settings' does */
+    RENDER_ANCHOR_SIDES,   /* render_side_bars' own */
     RENDER_ANCHOR_STRETCH  /* over the picture's whole width; quads that reach from 0 to 640 do so themselves */
 } RenderAnchor;
 

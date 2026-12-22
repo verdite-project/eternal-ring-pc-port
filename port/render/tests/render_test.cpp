@@ -1114,6 +1114,21 @@ void test_flat() {
         CHECK((p.r(910, 160) > 100) == (own != 0), "the world's thing is in the wrong place");
     }
 
+    // Bars at the sides of what is wider than 16:9: one frame, drawn in three shapes, and half way in.
+    for (float in_by : {1.0f, 0.5f}) {
+        begin(200, 0, 0);
+        render_side_bars(16 / 9.0f, in_by);
+        render_frame_end();
+        for (int width : {960, 1280, 2560}) {
+            settings(false, [&](RenderSettings &x) { x.aspect = width / 720.0f, x.width = width, x.height = 720; });
+            p = read("flat_side_bars");
+            const int bar = int((width > 1280 ? (width - 1280) / 2 : 0) * in_by);
+            CHECK(p.r(bar + 2, 360) == 200 && p.r(width - bar - 3, 360) == 200, "bars too wide at %d", width);
+            CHECK(!bar || (p.r(bar - 3, 0) == 0 && p.r(0, 719) == 0 && p.r(width - bar + 2, 360) == 0),
+                  "bars too narrow at %d", width);
+        }
+    }
+
     // The frame read back into itself, twice: each capture is the frame at its own place in the order.
     for (int samples : {1, 4}) {
         settings(false, [&](RenderSettings &x) { x.samples = samples; });
