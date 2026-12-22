@@ -1,0 +1,12 @@
+# Walks from where the scene left the player; the dragon wakes when they come near (flag 73.8)
+now report
+walk 6700 9500
+until flag73.8 = 1
+until free = 1
+ring 1 301
+do give:51:4
+boss 7
+until flag73.9 = 1
+until free = 1 within 20000
+save 0
+end

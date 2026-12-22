@@ -71,6 +71,8 @@ int dev_option_start_stage(const char *text);
 int dev_option_give(const char *text); /* all, or ID[:COUNT] */
 int dev_option_do(const char *text);   /* one action, or @FILE: a file with one a line (# starts a comment) */
 
+int dev_option_action(const char *text, DevAction *action); /* WHEN:VERB[:...], read only */
+
 /* Prints the stages of the disc and the entrances into them (after port_data_init). Returns the exit code. */
 int port_dev_list_stages(void);
 /* Lets the calling thread's float operations trap that the EE answers otherwise; again each frame. */
