@@ -53,8 +53,18 @@ static void every_third(void) {
     }
 }
 
+static void adaptive(void) {
+    CHECK(adaptive_sync_most(60.0) == 59);
+    CHECK(adaptive_sync_most(59.94) == 59);
+    CHECK(adaptive_sync_most(143.98) == 138);
+    CHECK(adaptive_sync_most(170.0) == 161);
+    CHECK(adaptive_sync_most(240.0) == 224);
+    CHECK(adaptive_sync_most(0.0) == 1);
+}
+
 int main(void) {
     limits();
+    adaptive();
     every_third();
     if (failures == 0) {
         printf("refresh_clock: ok\n");

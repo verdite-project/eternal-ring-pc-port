@@ -66,6 +66,11 @@ double refresh_clock_next_of_s(const RefreshClock *clock, double at_s, int every
    such a limit keeps in step with the screen. 0: it is none, or the limit is about the screen's rate or above it. */
 int refresh_clock_every(double screen_hz, double limit_hz);
 
+/* The most pictures a second that leave a screen with adaptive sync (FreeSync, G-Sync) waiting for them, with room for
+   their unevenness: the screen's rate less its square over 3600, rounded down (59 at 60, 138 at 144, 224 at 240). At its
+   full rate the pictures would wait for the screen, as with plain VSync. */
+double adaptive_sync_most(double screen_hz);
+
 #ifdef __cplusplus
 }
 #endif

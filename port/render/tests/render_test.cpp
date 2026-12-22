@@ -5,6 +5,7 @@
 #include "frame_clock.h"
 #include "layers.h"
 #include "render.h"
+#include "screen.h"
 #include "ui.h"
 #include "scene.h"
 #include "texmem.h"
@@ -1477,6 +1478,25 @@ void time_speed() {
     double all = now() - start;
     RenderStats s;
     render_stats(&s);
+    // What putting it on a window of 2560x1440 costs, most of it reading that back: the differences count
+    std::vector<uint32_t> pixels(2560 * 1440);
+    for (int k = 0; k <= render::ScreenDrawer::SHARPEN; k++) {
+        settings(false, [&](RenderSettings &x) {
+            x.width = 1920, x.height = 1440, x.samples = 4;
+            x.sharpening = k == render::ScreenDrawer::SHARPEN ? 1.0f : 0.0f;
+            x.screen.shader = k == render::ScreenDrawer::SHARPEN ? PORT_SCREEN_OFF : k;
+            x.screen.mask = PORT_CRT_MASK_SLOT;
+            x.screen.retro = {1, 7, 2, 1, 0, 0, 1, 1, 1, 0.2f, 1, 0.1f, 1, 3, 1, 1, 1, 1, 1};
+        });
+        render_read_window(1, pixels.data(), 2560, 1440);
+        double best = 1e9;
+        for (int i = 0; i < 40; i++) {
+            const double a = now();
+            render_read_window(1, pixels.data(), 2560, 1440);
+            best = std::min(best, now() - a);
+        }
+        printf("screen shader %d: %.2f ms\n", k, best);
+    }
     printf("%u draws, %u triangles, 1920x1440, 4 samples: %.2f ms to build, %.2f to record (or wait), %.2f a picture\n",
            s.draw_calls, s.triangles, built / frames, drawn / frames, all / frames);
 }
@@ -1546,6 +1566,90 @@ void test_menu() {
     for (int i = 0; i < 320 * 240; i++)
         uneven += std::abs(int(pixels[size_t(i)] & 255) - 64) > 1;
     CHECK(!uneven, "%d pixels of a large picture fitted to a small window are not the middle of its own", uneven);
+}
+
+// A left half dark and a right half light, shown in a window with black at its sides
+void test_screen() {
+    using render::screen_grid;
+    CHECK(screen_grid(4.0f / 3, 1343).beams == 224 && screen_grid(4.0f / 3, 1343).lines_a_beam == 2, "beams of two lines");
+    CHECK(screen_grid(4.0f / 3, 1344).beams == 448 && screen_grid(4.0f / 3, 1344).columns == 640, "beams of one line");
+    CHECK(screen_grid(16.0f / 9, 1080).columns == 853, "%.0f columns at 16:9", screen_grid(16.0f / 9, 1080).columns);
+
+    const int w = 2000, h = 1344, left = 104, middle = 1000;
+    std::vector<uint32_t> pixels(size_t(w) * h), plain;
+    auto at = [&](int x, int y) { return pixels[size_t(y) * w + size_t(x)] & 0xFFFFFF; };
+    auto green = [&](int x, int y) { return int(at(x, y) >> 8 & 255); };
+    auto frame = [&] {
+        begin(60, 60, 60);
+        sprite(style_of(RENDER_OPAQUE), 320, 0, 640, 224, 180, 180, 180, 128);
+        render_frame_end();
+    };
+    ui::Frame menu = menu_frame(w, h);
+    menu.draws.pop_back();
+    render_ui(&menu);
+    PortScreenLook look{};
+    look.mask = PORT_CRT_MASK_APERTURE;
+    look.scanlines = 0.72f;
+    look.brightness = 1;
+    look.retro = {1, 5, PORT_RETRO_DITHER_BAYER4, 1, 0, 0, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0};
+    float sharpening = 0;
+    int lines = 1344;
+    bool strict = false;
+    auto show = [&] {
+        settings(strict, [&](RenderSettings &s) {
+            s.height = strict ? 0 : lines, s.width = s.height * 4 / 3;
+            s.screen = look;
+            s.sharpening = sharpening;
+        });
+        frame();
+        return render_read_window(1, pixels.data(), w, h);
+    };
+    CHECK(show() && at(middle - 300, 600) == 0x3C3C3C && at(middle + 300, 600) == 0xB4B4B4, "the plain picture");
+    plain = pixels;
+
+    // Sharpening: nothing where the picture is even, more at an edge; the same picture's size or not
+    for (int of : {1344, 896}) {
+        lines = of;
+        sharpening = 0;
+        show();
+        const int before = std::abs(green(middle, 600) - green(middle - 1, 600));
+        sharpening = 1;
+        CHECK(show() && at(middle - 300, 600) == 0x3C3C3C && at(middle + 300, 600) == 0xB4B4B4,
+              "sharpening changed what is even: %06X %06X", at(middle - 300, 600), at(middle + 300, 600));
+        const int after = std::abs(green(middle, 600) - green(middle - 1, 600));
+        CHECK(after > before, "an edge of %d is one of %d sharpened, from %d lines", before, after, of);
+        CHECK(at(left - 4, 600) == 0, "the side is not black");
+    }
+    lines = 1344;
+    sharpening = 0;
+
+    for (int s = PORT_SCREEN_SCANLINES; s < PORT_SCREEN_COUNT; s++) {
+        look.shader = s;
+        CHECK(show(), "no picture by screen shader %d", s);
+        CHECK(at(left - 4, 600) == 0 && at(w - left + 4, 600) == 0, "shader %d draws at the sides", s);
+        double dark = 0, light = 0;
+        for (int y = 600; y < 660; y++)
+            for (int x = 0; x < 60; x++)
+                dark += green(middle - 360 + x, y), light += green(middle + 300 + x, y);
+        dark /= 3600, light /= 3600;
+        CHECK(dark > 20 && dark < 80 && light > 100 && light < 215, "shader %d: %.0f and %.0f of 60 and 180", s, dark, light);
+        CHECK(at(102, 110) != 0 && at(102, 110) == (plain[size_t(110) * w + 102] & 0xFFFFFF),
+              "the menu is not over shader %d", s);
+        if (s != PORT_SCREEN_RETRO) // each of the game's lines three high, its middle the brightest
+            CHECK(green(middle + 300, 601) > green(middle + 300, 600) && green(middle + 300, 601) > green(middle + 300, 602),
+                  "shader %d has no lines: %d %d %d", s, green(middle + 300, 600), green(middle + 300, 601),
+                  green(middle + 300, 602));
+    }
+    look.retro.bits = 1;
+    look.retro.dither = PORT_RETRO_DITHER_NONE;
+    CHECK(show() && at(middle - 300, 600) == 0 && at(middle + 300, 600) == 0xFFFFFF, "1 bit: %06X %06X",
+          at(middle - 300, 600), at(middle + 300, 600));
+    std::vector<uint32_t> own(1792 * 1344);
+    CHECK(render_read_picture(1, own.data(), 1792, 1344) && (own[size_t(600) * 1792 + 1200] & 0xFFFFFF) == 0xB4B4B4,
+          "the shader is in the game's own picture");
+    strict = true;
+    CHECK(show() && at(middle + 300, 600) == 0xB4B4B4, "a strict picture by a shader: %06X", at(middle + 300, 600));
+    render_ui(nullptr);
 }
 
 void test_window() {
@@ -1703,7 +1807,7 @@ int main(int argc, char **argv) {
     std::map<std::string, void (*)()> groups = {
         {"memory", test_memory}, {"between", test_between}, {"view", test_view}, {"clock", test_clock}, {"meshes", test_meshes}, {"blends", test_blends},
         {"cut_outs", test_cut_outs}, {"flat", test_flat},     {"frames", test_frames},   {"layers", test_layers}, {"movie", test_movie},
-        {"menu", test_menu},     {"threads", test_threads},     {"window", test_window}, {"speed", time_speed}};
+        {"menu", test_menu}, {"screen", test_screen},     {"threads", test_threads},     {"window", test_window}, {"speed", time_speed}};
     std::string group = argc > 1 ? argv[1] : "";
     RenderConfig config{};
     for (int i = 2; i + 1 < argc; i++) {
@@ -1714,7 +1818,7 @@ int main(int argc, char **argv) {
     }
     if (!groups.count(group)) {
         printf(
-            "usage: er_render_test memory|between|view|clock|threads|meshes|blends|cut_outs|flat|frames|layers|movie|menu|window|speed [--dump DIR] [--gpu NAME]\n");
+            "usage: er_render_test memory|between|view|clock|threads|meshes|blends|cut_outs|flat|frames|layers|movie|menu|screen|window|speed [--dump DIR] [--gpu NAME]\n");
         return 2;
     }
     bool gpu = group != "memory" && group != "between" && group != "view" && group != "clock";

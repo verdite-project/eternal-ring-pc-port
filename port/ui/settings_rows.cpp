@@ -23,6 +23,7 @@ extern "C" {
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
+#include "port/screen_look.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/ui.h"
@@ -257,6 +258,124 @@ void describe_window_size(int, char *out, size_t size) {
 }
 bool windowed() { return port_window_is_open() != 0 && port_window_fullscreen() == 0; }
 
+// vsync and adaptive_sync as one choice
+enum Sync { SYNC_OFF, SYNC_ON, SYNC_ADAPTIVE };
+constexpr Choice syncs[] = {{"Off", SYNC_OFF}, {"On", SYNC_ON}, {"Adaptive", SYNC_ADAPTIVE}};
+int get_sync() {
+    return get<SETTING_ADAPTIVE_SYNC>() ? SYNC_ADAPTIVE : get<SETTING_VSYNC>() ? SYNC_ON : SYNC_OFF;
+}
+void set_sync(int sync) {
+    set<SETTING_ADAPTIVE_SYNC>(sync == SYNC_ADAPTIVE);
+    if (sync != SYNC_ADAPTIVE) {
+        set<SETTING_VSYNC>(sync == SYNC_ON);
+    }
+}
+
+// The screen shaders (port/screen_look.h), with rows of their own for two of them
+constexpr Choice screen_shaders[] = {{"Off", PORT_SCREEN_OFF},
+                                     {"Scanlines", PORT_SCREEN_SCANLINES},
+                                     {"CRT", PORT_SCREEN_CRT},
+                                     {"Curved CRT", PORT_SCREEN_CRT_CURVED},
+                                     {"Hyllian CRT", PORT_SCREEN_CRT_HYLLIAN},
+                                     {"Retro", PORT_SCREEN_RETRO}};
+template <int Shader> bool screen_is() {
+    return native_takes<SETTING_SCREEN_SHADER>() && get<SETTING_SCREEN_SHADER>() == Shader;
+}
+constexpr auto hyllian = screen_is<PORT_SCREEN_CRT_HYLLIAN>;
+constexpr auto retro = screen_is<PORT_SCREEN_RETRO>;
+bool no_screen_shader() { return get<SETTING_SCREEN_SHADER>() == PORT_SCREEN_OFF; }
+void describe_sharpening(int percent, char *out, size_t size) {
+    if (percent == 0) {
+        std::snprintf(out, size, "Off");
+    } else {
+        describe_percent(percent, out, size);
+    }
+}
+constexpr Choice crt_masks[] = {{"None", PORT_CRT_MASK_NONE},
+                                {"Aperture Grille", PORT_CRT_MASK_APERTURE},
+                                {"Aperture Grille 4K", PORT_CRT_MASK_APERTURE_4K},
+                                {"Slot Mask", PORT_CRT_MASK_SLOT},
+                                {"Slot Mask 4K", PORT_CRT_MASK_SLOT_4K},
+                                {"Dot Mask", PORT_CRT_MASK_DOT},
+                                {"Dot Mask 4K", PORT_CRT_MASK_DOT_4K},
+                                {"TV Shadow Mask", PORT_CRT_MASK_TV}};
+constexpr Choice retro_dithers[] = {{"Off", PORT_RETRO_DITHER_NONE},
+                                    {"Bayer 2 x 2", PORT_RETRO_DITHER_BAYER2},
+                                    {"Bayer 4 x 4", PORT_RETRO_DITHER_BAYER4},
+                                    {"Bayer 8 x 8", PORT_RETRO_DITHER_BAYER8},
+                                    {"Noise", PORT_RETRO_DITHER_NOISE}};
+constexpr Choice retro_tints[] = {{"None", PORT_RETRO_TINT_NONE},     {"Sepia", PORT_RETRO_TINT_SEPIA},
+                                  {"Green", PORT_RETRO_TINT_GREEN},   {"Amber", PORT_RETRO_TINT_AMBER},
+                                  {"Cold", PORT_RETRO_TINT_COLD},     {"Purple", PORT_RETRO_TINT_PURPLE},
+                                  {"Blue", PORT_RETRO_TINT_BLUE},     {"Red", PORT_RETRO_TINT_RED},
+                                  {"Pink", PORT_RETRO_TINT_PINK}};
+constexpr Choice retro_depths[] = {{"1 bit (2)", 1},  {"2 bit (4)", 2},  {"3 bit (8)", 3},   {"4 bit (16)", 4},
+                                   {"5 bit (32)", 5}, {"6 bit (64)", 6}, {"7 bit (128)", 7}, {"8 bit (256)", 8}};
+
+// Retro's presets, each a value for every one of its settings, so that nothing of the look before stays
+constexpr PortSetting retro_settings[] = {
+    SETTING_RETRO_PIXELS,     SETTING_RETRO_BITS,       SETTING_RETRO_DITHER,     SETTING_RETRO_DITHER_AMOUNT,
+    SETTING_RETRO_GRAY,       SETTING_RETRO_TINT,       SETTING_RETRO_GAMMA,      SETTING_RETRO_CONTRAST,
+    SETTING_RETRO_SATURATION, SETTING_RETRO_SCANLINES,  SETTING_RETRO_CURVATURE,  SETTING_RETRO_VIGNETTE,
+    SETTING_RETRO_BRIGHTNESS, SETTING_RETRO_VHS_CHROMA, SETTING_RETRO_VHS_WOBBLE, SETTING_RETRO_VHS_NOISE,
+    SETTING_RETRO_VHS_CUT,    SETTING_RETRO_VHS_SLIP,   SETTING_RETRO_VHS_BARS};
+struct RetroPreset {
+    const char *name;
+    int values[std::size(retro_settings)];
+};
+constexpr RetroPreset retro_presets[] = {
+    {"Queen's Domain", {1, 4, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 100, 108, 100, 0, 0, 0, 100}},
+    {"CRT", {1, 6, PORT_RETRO_DITHER_BAYER4, 100, 0, PORT_RETRO_TINT_NONE, 110, 105, 105, 65, 1, 25, 112}},
+    {"VHS",
+     {1, 7, PORT_RETRO_DITHER_BAYER4, 35, 0, PORT_RETRO_TINT_NONE, 105, 102, 105, 20, 0, 10, 100, 3, 60, 45, 60, 30, 40}},
+    {"PS1", {1, 5, PORT_RETRO_DITHER_BAYER4, 55, 0, PORT_RETRO_TINT_NONE, 100, 100, 100, 0, 0, 0, 100}},
+    {"Game Boy", {1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_GREEN, 140, 105, 100, 0, 0, 0, 110}},
+    {"Amber Terminal", {1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_AMBER, 140, 110, 100, 0, 0, 10, 110}},
+    {"1-Bit", {1, 1, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_NONE, 110, 115, 100, 0, 0, 0, 100}},
+};
+constexpr int retro_custom = -1; // none of them: chosen by itself, it changes nothing
+int get_retro_preset() {
+    for (int i = 0; i < int(std::size(retro_presets)); i++) {
+        bool same = true;
+        for (size_t k = 0; k < std::size(retro_settings); k++) {
+            same = same && port_setting_next(retro_settings[k]) == retro_presets[i].values[k];
+        }
+        if (same) {
+            return i;
+        }
+    }
+    return retro_custom;
+}
+void set_retro_preset(int preset) {
+    for (size_t k = 0; preset != retro_custom && k < std::size(retro_settings); k++) {
+        port_setting_choose(retro_settings[k], retro_presets[preset].values[k]);
+    }
+}
+constexpr auto retro_preset_choices = [] {
+    std::array<Choice, std::size(retro_presets) + 1> choices{};
+    choices[0] = {"Custom", retro_custom};
+    for (size_t i = 0; i < std::size(retro_presets); i++) {
+        choices[i + 1] = {retro_presets[i].name, int(i)};
+    }
+    return choices;
+}();
+
+// A setting's row with nothing special about it: its range or choices, and when it is shown
+template <PortSetting Setting>
+constexpr SettingRow percent_row(const char *label, const char *help, NumberRange range, bool (*shown)()) {
+    return {label, help, RowKind::number, {}, range, get<Setting>, set<Setting>, nullptr, describe_percent, shown};
+}
+template <PortSetting Setting>
+constexpr SettingRow choice_row(const char *label, const char *help, std::span<const Choice> choices, bool (*shown)()) {
+    return {label, help, RowKind::choice, choices, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown};
+}
+template <PortSetting Setting> constexpr SettingRow toggle_row(const char *label, const char *help, bool (*shown)()) {
+    return {label, help, RowKind::toggle, off_on, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown};
+}
+constexpr SettingRow heading_row(const char *label, bool (*shown)()) {
+    return {label, "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, shown};
+}
+
 SettingRow graphics_rows[] = {
     {"Fullscreen",
      "The game over the whole screen.\nF11 does the same.",
@@ -343,6 +462,17 @@ SettingRow graphics_rows[] = {
      nullptr,
      nullptr,
      native_takes<SETTING_ANISOTROPY>},
+    {"Sharpening",
+     "Makes the finished picture crisper, most where it is soft.",
+     RowKind::number,
+     {},
+     {0, 100, 5},
+     get<SETTING_SHARPENING>,
+     set<SETTING_SHARPENING>,
+     nullptr,
+     describe_sharpening,
+     native_takes<SETTING_SHARPENING>,
+     no_screen_shader},
     {"Frame Rate",
      "Pictures a second. The game's own steps stay 60 and its speed the same: the pictures between them show things part "
      "of the way.\nBelow 60 is for a graphics card that does not keep up, or to spare a battery. 40 is even on a 120 Hz "
@@ -356,12 +486,13 @@ SettingRow graphics_rows[] = {
      describe_frame_rate,
      native_takes<SETTING_FRAME_RATE>},
     {"VSync",
-     "Each picture waits for the screen, so none is torn. Off: pictures are shown a little sooner.",
-     RowKind::toggle,
-     off_on,
+     "On: each picture waits for the screen, so none is torn.\nOff: pictures are shown a little sooner.\nAdaptive: the "
+     "screen waits for the pictures (FreeSync or G-Sync, which must be on in your system's display settings too).",
+     RowKind::choice,
+     syncs,
      {},
-     get<SETTING_VSYNC>,
-     set<SETTING_VSYNC>,
+     get_sync,
+     set_sync,
      nullptr,
      nullptr,
      native_takes<SETTING_VSYNC>},
@@ -408,6 +539,61 @@ SettingRow graphics_rows[] = {
      several_gpus,
      nullptr,
      gpu_note},
+    heading_row("Screen Shader", native_takes<SETTING_SCREEN_SHADER>),
+    choice_row<SETTING_SCREEN_SHADER>(
+        "Screen Shader",
+        "The picture as an old television shows it.\nScanlines: dark gaps between the lines.\nCRT: scanlines and a phosphor "
+        "grille.\nCurved CRT: the same on a curved screen.\nHyllian CRT: the most detailed, with its own settings "
+        "below.\nRetro: fewer pixels and colours, with every part its own setting below.",
+        screen_shaders, native_takes<SETTING_SCREEN_SHADER>),
+    choice_row<SETTING_CRT_MASK>(
+        "Phosphor Mask",
+        "The pattern of red, green and blue dots on the screen. The 4K masks are larger, for 4K screens.", crt_masks,
+        hyllian),
+    toggle_row<SETTING_CRT_CURVATURE>("Curvature", "A rounded screen with dark corners.", hyllian),
+    percent_row<SETTING_CRT_SCANLINES>("Scanline Strength", "How dark the gaps between lines are.", {0, 100, 4}, hyllian),
+    percent_row<SETTING_CRT_BRIGHTNESS>("Brightness", "Light added back for what the mask and scanlines take away.",
+                                        {100, 200, 5}, hyllian),
+    {"Preset", "A whole look at once. Change any row below after.", RowKind::choice, retro_preset_choices, {},
+     get_retro_preset, set_retro_preset, nullptr, nullptr, retro},
+    {"Pixel Size",
+     "How many of the PlayStation 2's pixels a block is wide and high.\n1: its own pixels. 2 and up: coarser.",
+     RowKind::number, {}, {1, 8, 1}, get<SETTING_RETRO_PIXELS>, set<SETTING_RETRO_PIXELS>, nullptr, nullptr, retro},
+    choice_row<SETTING_RETRO_BITS>(
+        "Colour Depth", "The levels each colour channel has, from 2 (1 bit) to 256 (8 bits, the picture's own).",
+        retro_depths, retro),
+    choice_row<SETTING_RETRO_DITHER>("Dithering",
+                                     "How the shades between two levels are split between them.\nBayer: a grid of "
+                                     "dots, the classic look.\nNoise: a grain instead, with no grid.",
+                                     retro_dithers, retro),
+    percent_row<SETTING_RETRO_DITHER_AMOUNT>(
+        "Dither Strength", "How much of the dither pattern; less is a cleaner, more banded picture.", {0, 100, 5}, retro),
+    toggle_row<SETTING_RETRO_GRAY>("Grayscale", "Black and white, before the tint.", retro),
+    choice_row<SETTING_RETRO_TINT>("Tint",
+                                   "A colour laid over the picture: a sepia photograph, a green or amber monitor, a cold "
+                                   "night, or a purple, blue, red or pink one.",
+                                   retro_tints, retro),
+    percent_row<SETTING_RETRO_CONTRAST>("Contrast", "More pushes the shades apart; less draws them together.",
+                                        {50, 200, 5}, retro),
+    percent_row<SETTING_RETRO_GAMMA>("Gamma", "Above 100% brightens the middle shades; below darkens them.",
+                                     {50, 200, 5}, retro),
+    percent_row<SETTING_RETRO_SATURATION>("Colour", "How much colour the picture keeps: 0% grey, 200% twice its own.",
+                                          {0, 200, 5}, retro),
+    percent_row<SETTING_RETRO_SCANLINES>("Scanlines", "The dark gaps between the game's lines.", {0, 100, 4}, retro),
+    toggle_row<SETTING_RETRO_CURVATURE>("Curvature", "A rounded screen.", retro),
+    percent_row<SETTING_RETRO_VIGNETTE>("Vignette", "Dark corners.", {0, 100, 4}, retro),
+    percent_row<SETTING_RETRO_BRIGHTNESS>("Brightness", "Light added back for what the dither and scanlines take away.",
+                                          {100, 200, 5}, retro),
+    heading_row("Video Tape", retro),
+    {"Chroma Shift", "How far a worn tape's colour comes apart from the picture, in the game's pixels.", RowKind::number,
+     {}, {0, 8, 1}, get<SETTING_RETRO_VHS_CHROMA>, set<SETTING_RETRO_VHS_CHROMA>, nullptr, nullptr, retro},
+    percent_row<SETTING_RETRO_VHS_WOBBLE>("Wobble", "Every line sways a little to the sides.", {0, 100, 5}, retro),
+    percent_row<SETTING_RETRO_VHS_NOISE>("Tape Noise", "Grain, and white specks where the tape is worn.", {0, 100, 5},
+                                         retro),
+    percent_row<SETTING_RETRO_VHS_CUT>("Tracking", "A band of noise that drifts up the picture, its lines pulled sideways.",
+                                       {0, 100, 5}, retro),
+    percent_row<SETTING_RETRO_VHS_SLIP>("Slip", "How far the picture jumps up now and then.", {0, 100, 5}, retro),
+    percent_row<SETTING_RETRO_VHS_BARS>("Head Switch", "The ragged strip along the bottom.", {0, 100, 5}, retro),
 };
 
 // ---- Sound ----------------------------------------------------------------------------------------------------------
