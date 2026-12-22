@@ -15,6 +15,7 @@ typedef struct {
 
 typedef enum {
     DEV_STAGE,  /* stage:N[:PLACE]   go to a stage */
+    DEV_HOME,   /* home              back to the stage --start-stage said, when the game has gone to another */
     DEV_CAST,   /* cast:RING         put the ring on and cast it */
     DEV_USE,    /* use:ITEM          use one of the item */
     DEV_GIVE,   /* give:ID[:COUNT]   as the script's: items below 200, weapons to 299, rings to 499, gems above */

@@ -28,6 +28,12 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   `save:PLACE` (opens the save screen, as a save point), `flag:N[:VALUE]` (one of the world's flags; -1 only logs it),
   `look:DEGREES`, `survey` (the stage's light, fog and floors, and the floor under each entrance), `report`;
   KIND is `prop`, `actor`, `item` or `model`.
+- `--route FILE` walks by itself: it looks at the game's floors, walls and people for a way, and presses the pad's
+  buttons to go it, nothing else. One a line: `stage N` (wait until that stage is being played), `walk X Z [NEAR]`,
+  `face X Z`, `use prop|actor|item N` (goes there and presses cross), `talk` (cross until the player is free again),
+  `fight on|off` (what comes near is fought), `press B[+B][@LATER] ...`, `wait N`; `#` starts a comment. It stops the
+  program when there is no way on or the player dies. Each press is in the log; `tools/route_presses.py` makes a file
+  of them for `--press @FILE`, which plays them again without any of these options.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and
   what is in their unused lanes counts too.
@@ -38,9 +44,8 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 ## The tour
 
 `tools/stage_tour.py --exe EXE --disc DISC --out DIR` plays the stages, at most three at a time, and says which crashed,
-did not end, logged an error or drew black. Its plans: `walk` (walks, fights, casts, opens the menu), `views` (stands before things all over the
-stage), `actors` (goes to
-each enemy, fights and kills it), `things` (uses each prop and item, talks), `rings`, `items`. `--stages`, `--part K/N`,
+did not end, logged an error or drew black. Its plans: `walk` (walks, fights, casts, opens the menu), `views`
+(stands before things all over the stage), `actors` (goes to each enemy, fights and kills it), `things` (uses each prop and item, talks), `rings`, `items`. `--stages`, `--part K/N`,
 `--entrances` choose. The pictures and logs are the game's and stay on your machine. `--renderer none` is quicker, for
 everything but the pictures.
 
@@ -58,14 +63,35 @@ everything but the pictures.
   way: world flag 69 says which pieces of the stage are shown (1 the corridor, 2 the hall). With `flag:69:2` the hall
   is whole.
 
-Not run yet: the other entrances, and the plans `actors`, `things`, `rings` and `items` for the rest; bosses, the game
-over and the ending; the ring menu's own pages.
+2026-12-22:
+
+- The plan `actors` (goes to each enemy, fights it, kills it) for all 55 stages, AddressSanitizer and `--float-check`:
+  clean, after the repair of animations below.
+- The first hour as it is played, `tools/routes/first_play.txt` from New Game on: the prologue, the boat, the landing,
+  the save at the altar, the fights in the cave with the first new level, the town and its people, and the first doors
+  of stage 2. Its presses were then played again alone, by the pad and with no developers' option: the same end to the
+  digit, and clean under AddressSanitizer with `--float-check`. Pictures of all of it were looked at.
+  `--route tools/routes/first_play.txt --press 1000:start --press 1250:up --press 1310:cross` with an empty data
+  folder, about 40,100 vblanks (a minute with `--fast --renderer none`).
+- Game over: the picture goes black and the title comes back; the game has no picture of its own for it. Continue then
+  loads the save.
+- The 85 entrances that the scripts of the stages use, with `survey`: 80 stand exactly on a floor. Of the others 0:1,
+  0:2, 16:1 and 52:1 stand on a part that is not shown when the survey is made; starting there works. Entrance 2 of
+  stage 21 (from 23) is 605 above a floor that kills, and starting there does: probably a scene that starts there and
+  never lets the player go. All this is inferred, not compared with a PS2.
+
+Not run yet: the plans `things`, `rings` and `items` for the rest; bosses, the ending; the ring menu's own pages.
 
 ## Found on the way
 
 - What the PS2 answered from memory it should not have read is given a value: the marker of a part that has none (the
   sentries of stage 20 shot from wherever the stack said; now from the part), the floor of a stage without one, a voice
   or sequence of the sound driver that did not load.
+- Two enemies have a fault in an animation on the disc, which is repaired when the animation is bound
+  (`ModelAnim_RepairKeyframes`). Enemy 30, a crawling beast (stages 4 and 52): the last key of one bone in its death has
+  a rotation of 7.4e33; the bone now keeps the key before. Enemy 41, a beast-man (stages 14, 50 and 81): a key that
+  lasts no time, so the game divides 0 by 0; it now lasts until the next key. By the EE's rules, not seen on one, the
+  PS2 showed 41 in a senseless pose for a moment, and ended 30's death with that bone at a senseless angle.
 - A script of stage 73 plays a sound at a height that is a whole number where a float belongs. On the PS2 that place is
   too far away to be heard, and here too.
 - The decomp declares 64 actor controllers; there is room for 256, and stages 0 and 2 need more than 64.

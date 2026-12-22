@@ -81,6 +81,7 @@ static void usage(FILE *out) {
         "  --quick-load [V:]SLOT,...  quick load, the same way; or a quick save's file (docs/QUICK_SAVES.md)\n"
         "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
+        "  --press @FILE      the same from a file, one a line\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --skip-movies      (developers) every movie ends at once\n"
         "  --card-fault WHAT  (developers) a memory card that is not there (none), says it has little room (free:KB),\n"
