@@ -90,8 +90,8 @@ def main():
     parser.add_argument('--steps', help='A or A-B, by the number the file names start with')
     parser.add_argument('--again', action='store_true', help='from the saves of an earlier run, side by side')
     parser.add_argument('--jobs', type=int, default=4)
-    parser.add_argument('--frames', type=int, default=60000, help='vblanks a step may take')
-    parser.add_argument('--timeout', type=int, default=900, help='seconds a step may take')
+    parser.add_argument('--frames', type=int, default=30000, help='vblanks a step may take')
+    parser.add_argument('--timeout', type=int, default=100, help='seconds a step may take')
     args = parser.parse_args(argv)
     args.options = options
     args.out = args.out.resolve()

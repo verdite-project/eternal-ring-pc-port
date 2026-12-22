@@ -1,5 +1,6 @@
-do goto:5000,-450,9000,1.57
-walk 5600 9300
+# Walks from where the scene left the player; the dragon wakes when they come near (flag 73.8)
+now report
+walk 6700 9500
 until flag73.8 = 1
 until free = 1
 ring 1 301

@@ -299,7 +299,16 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
         if (sscanf(rest, "%d %15s", &number, mode) < 1 || number < 0 || number >= stage_control->active_slots) {
             PORT_FATAL("--route: not understood: %s", text);
         }
+        if (now - began > (within != NULL ? atoi(within + 7) : 4 * PATIENCE)) {
+            PORT_FATAL("--route: %s: no end after %lld vblanks; paused %d, scene %d, menu %d, message %d", text, now - began,
+                       game_work_state.clock_pause_b, game_work_state.cam_anchor_flag_b, game_work_state.menu_request,
+                       message_window.state);
+        }
         if (active_actor_slots[number].health > 0 && !value_of("free", &yes)) {
+            if (game_work_state.menu_request == 0 && now - last_cross >= 40) {
+                last_cross = now; /* (a message: something was touched on the way) */
+                dev_route_tap("cross");
+            }
             return 0;
         }
         return fight_to_end(number, strcmp(mode, "spells") == 0, now, within != NULL ? atoi(within + 7) : 4 * PATIENCE);
