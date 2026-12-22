@@ -1405,6 +1405,8 @@ void test_movie() {
     render_stats(&after);
     CHECK(after.gpu_memory <= before.gpu_memory + 4 * 1024 * 1024, "%llu bytes on the GPU, then %llu",
           (unsigned long long)before.gpu_memory, (unsigned long long)after.gpu_memory);
+    CHECK(after.gpu_pictures == before.gpu_pictures || (after.gpu_seconds > 0 && after.gpu_seconds < 10),
+          "%g seconds on the GPU", after.gpu_seconds);
     // Another size, and frames without one until the images are given back
     picture.resize(64 * 64);
     for (int i = 0; i < 700; i++) {
@@ -1580,6 +1582,38 @@ void test_window() {
     }
     Picture p = read("window");
     CHECK(p.w <= 400 && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
+
+    // A window that gets no pictures (the driver is not asked: gpu.cpp's faults)
+    auto fault = [](const char *kind) {
+#ifdef _WIN32
+        _putenv_s("ER_RENDER_FAULT", kind);
+#else
+        setenv("ER_RENDER_FAULT", kind, 1);
+#endif
+    };
+    CHECK(render_draws(), "the window's pictures cannot be made");
+    fault("swapchain");
+    resize(420, 500);
+    RenderShow newest{};
+    RenderShown r = RENDER_NOTHING_SHOWN;
+    const auto from = std::chrono::steady_clock::now();
+    auto since = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count(); };
+    begin(1, 2, 3);
+    render_frame_end();
+    while (r == RENDER_NOTHING_SHOWN && since() < 10) {
+        r = render_show(&newest);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(r == RENDER_LOST && since() > 4 && since() < 8, "%d after %.1f seconds without a swapchain", int(r), since());
+    CHECK(!strcmp(render_lost_to(), "could not show its pictures in the window"), "%s", render_lost_to());
+    CHECK(render_restart(nullptr), "it does not start again");
+    CHECK(!render_draws(), "a window without a swapchain is taken to work");
+    fault("");
+    CHECK(render_restart(nullptr) && render_draws(), "it does not start again with a swapchain");
+    resize(400, 500);
+    begin(1, 2, 3);
+    render_frame_end();
+    CHECK(render_show(&newest) == RENDER_SHOWN, "nothing is shown after it");
 }
 
 } // namespace
@@ -1646,7 +1680,7 @@ void test_threads() {
     CHECK(shown > 50 && !lost, "%d pictures shown, lost %d times", shown.load(), lost.load());
 
     // The graphics device goes and comes back: what is in texture memory is still there.
-    CHECK(render_restart(), "it does not start again");
+    CHECK(render_restart(nullptr), "it does not start again");
     begin(0, 0, 50);
     std::vector<uint32_t> none;
     RenderTexture tex = render_texture_tex0(0x3000ull | 1ull << 14 | 4ull << 26 | 4ull << 30 | 1ull << 34);

@@ -179,6 +179,8 @@ void UiDrawer::upload(VkCommandBuffer cmd) {
             continue;
         }
         Span bytes = gpu_->span(u.rgba.size());
+        if (!bytes.buffer) // (lost: nothing of this is submitted, and all begins anew)
+            return;
         memcpy(bytes.data, u.rgba.data(), u.rgba.size());
         gpu_->barrier(t.image.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                       VK_PIPELINE_STAGE_2_NONE, 0, COPY, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -217,6 +219,8 @@ void UiDrawer::draw(VkCommandBuffer cmd, VkImage image, VkFormat format, uint32_
     Span vertices = gpu_->span(frame_.vertices.size() * sizeof(ui::Vertex));
     memcpy(vertices.data, frame_.vertices.data(), frame_.vertices.size() * sizeof(ui::Vertex));
     Span indices = gpu_->span(frame_.indices.size() * 4);
+    if (!vertices.buffer || !indices.buffer)
+        return;
     auto *index = reinterpret_cast<uint32_t *>(indices.data);
     for (const ui::Draw &d : frame_.draws)
         for (uint32_t i = 0; i < d.index_count; i++)

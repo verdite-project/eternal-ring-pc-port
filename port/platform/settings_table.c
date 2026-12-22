@@ -24,6 +24,8 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_DISC] = {"disc", SETTING_IS_TEXT, 0, 0, 0, 0, SETTING_AT_NEXT_START, NULL},
 
     [SETTING_RENDERER] = CHOICE("graphics.renderer", PORT_RENDERER_NATIVE, SETTING_AT_NEXT_START, renderers),
+    /* the graphics card, by its name or a part of it; none: the renderer's own choice */
+    [SETTING_GPU] = {"graphics.gpu", SETTING_IS_TEXT, 0, 0, 0, 0, SETTING_AT_NEXT_START, NULL},
     /* the picture drawn: a multiple of the PS2's 448 lines, or the window's own */
     [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_AT_ONCE,
                             resolutions},

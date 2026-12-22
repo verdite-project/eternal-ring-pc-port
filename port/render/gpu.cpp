@@ -110,6 +110,7 @@ bool Gpu::pick_device() {
     std::vector<VkPhysicalDevice> all(n);
     vkEnumeratePhysicalDevices(instance, &n, all.data());
     int best = -1;
+    usable.clear();
     for (VkPhysicalDevice d : all) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(d, &p);
@@ -149,11 +150,13 @@ bool Gpu::pick_device() {
             log(std::string("render: not using ") + p.deviceName + ": " + why);
             continue;
         }
+        if (std::find(usable.begin(), usable.end(), p.deviceName) == usable.end())
+            usable.push_back(p.deviceName);
         int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU     ? 3
                     : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
                                                                              : 1;
-        if (config_.gpu && strstr(p.deviceName, config_.gpu))
-            score += 10;
+        if (config_.gpu && *config_.gpu && strstr(p.deviceName, config_.gpu))
+            score += strcmp(p.deviceName, config_.gpu) ? 10 : 20;
         if (score > best) {
             best = score;
             physical = d;
@@ -167,6 +170,9 @@ bool Gpu::pick_device() {
     }
     vkGetPhysicalDeviceMemoryProperties(physical, &memory_);
     log(std::string("render: ") + properties.deviceName);
+    for (const std::string &other : usable)
+        if (other != properties.deviceName)
+            log("render: also here: " + other);
     return true;
 }
 
@@ -225,6 +231,17 @@ bool Gpu::make_device() {
     sem.pNext = &type;
     if (!ok(vkCreateSemaphore(device, &sem, nullptr, &timeline_), "vkCreateSemaphore"))
         return false;
+    uint32_t families = family + 1;
+    std::vector<VkQueueFamilyProperties> of(families);
+    vkGetPhysicalDeviceQueueFamilyProperties(physical, &families, of.data());
+    const uint32_t bits = of[family].timestampValidBits;
+    time_mask_ = bits >= 64 ? ~0ull : (1ull << bits) - 1;
+    VkQueryPoolCreateInfo times{};
+    times.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    times.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    times.queryCount = SLOTS * 2;
+    if (bits && !ok(vkCreateQueryPool(device, &times, nullptr, &times_), "vkCreateQueryPool"))
+        times_ = VK_NULL_HANDLE; // (goes without)
     for (Slot &s : slots_) {
         VkCommandPoolCreateInfo pool{};
         pool.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -256,6 +273,8 @@ void Gpu::shutdown() {
                 vkDestroyCommandPool(device, s.pool, nullptr);
         if (timeline_)
             vkDestroySemaphore(device, timeline_, nullptr);
+        if (times_)
+            vkDestroyQueryPool(device, times_, nullptr);
         for (Pool &p : pools_)
             for (Block &b : p.blocks)
                 if (b.memory)
@@ -476,8 +495,11 @@ VkCommandBuffer Gpu::begin() {
     wait.semaphoreCount = 1;
     wait.pSemaphores = &timeline_;
     wait.pValues = &s.serial;
-    if (!lost)
+    if (lost)
+        vkDeviceWaitIdle(device); // (one that ran out of memory may still be at work)
+    else
         ok(vkWaitSemaphores(device, &wait, UINT64_MAX), "waiting for the GPU");
+    s.spare.clear();
     uint64_t done = 0;
     vkGetSemaphoreCounterValue(device, timeline_, &done);
     collect(done);
@@ -488,12 +510,43 @@ VkCommandBuffer Gpu::begin() {
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     ok(vkBeginCommandBuffer(s.cmd, &info), "vkBeginCommandBuffer");
+    if (times_) {
+        uint64_t at[2];
+        if (s.timed && !lost &&
+            vkGetQueryPoolResults(device, times_, slot_ * 2, 2, sizeof at, at, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            picture_seconds = double((at[1] - at[0]) & time_mask_) * double(properties.limits.timestampPeriod) * 1e-9;
+            pictures_timed++;
+        }
+        s.timed = false;
+        vkCmdResetQueryPool(s.cmd, times_, slot_ * 2, 2);
+        // (all commands: not before the picture under way is done)
+        vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * 2);
+    }
     return s.cmd;
+}
+
+void Gpu::picture_drawn() {
+    Slot &s = slots_[slot_];
+    if (!times_ || s.timed)
+        return;
+    vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * 2 + 1);
+    s.timed = true;
+}
+
+const char *fault(const char *kind) {
+    const char *asked = getenv("ER_RENDER_FAULT");
+    const size_t n = strlen(kind);
+    return !asked || strncmp(asked, kind, n) ? nullptr : asked[n] == ':' ? asked + n + 1 : asked[n] ? nullptr : asked + n;
 }
 
 Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {
     Slot &s = slots_[slot_];
-    for (;;) {
+    static int until_fault = fault("memory") ? atoi(fault("memory")) : -1;
+    if (until_fault >= 0 && until_fault-- == 0) {
+        log("render: a memory fault as asked for");
+        lose(Lost::MEMORY);
+    }
+    while (!lost) {
         if (s.chunk < s.chunks.size()) {
             Buffer &c = s.chunks[s.chunk];
             VkDeviceSize at = up(s.used, align);
@@ -511,9 +564,13 @@ Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {
                                        true));
         if (!s.chunks.back().buffer) {
             log("render: no memory for a frame's data");
-            abort();
+            s.chunks.pop_back();
+            lose(Lost::MEMORY);
         }
     }
+    s.spare.emplace_back(size_t(size) + 16);
+    uint8_t *data = s.spare.back().data();
+    return {VK_NULL_HANDLE, 0, 0, data + (16 - (reinterpret_cast<uintptr_t>(data) & 15))};
 }
 
 void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
@@ -544,8 +601,8 @@ void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
     info.pCommandBufferInfos = &cb;
     info.signalSemaphoreInfoCount = signal ? 2 : 1;
     info.pSignalSemaphoreInfos = done;
-    if (!ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2"))
-        lost = true; // (whatever the reason: its serial never comes, and the next to wait for it would wait for ever)
+    if (!lost && !ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2"))
+        lose(Lost::DEVICE); // (whatever the reason: its serial never comes, and the next to wait for it would wait for ever)
     slot_ = (slot_ + 1) % SLOTS;
 }
 

@@ -20,6 +20,7 @@ extern "C" {
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -89,10 +90,13 @@ public:
         const char *path = getenv("ER_PICTURES_LOG"); // (developers: what each picture showed, and when)
         if (path && (log_ = std::fopen(path, "w")))
             std::fputs("when,begun,ended,shown,frame,t,at,eye_x,eye_y,eye_z,ahead_x,ahead_y,ahead_z,turn_right,turn_up,"
-                       "cpu_ms,locked\n",
+                       "cpu_ms,locked,gpu_ms\n",
                        log_);
         const char *lose = getenv("ER_LOSE_PICTURE"); // (developers: as if the graphics device went at that picture)
         lose_at_ = lose ? atoi(lose) : 0;
+        const char *on = getenv("ER_LOSE_ON"); // (with it: only on the graphics card of that name)
+        if (on && !std::strstr(render_gpu_name(), on))
+            lose_at_ = 0;
     }
     ~Pictures() {
         if (log_)
@@ -218,10 +222,11 @@ private:
     void note(const RenderShow &what, double begun, double ended, RenderShown shown) {
         RenderShowing s;
         render_showing(&s);
-        std::fprintf(log_, "%.6f,%.6f,%.6f,%d,%llu,%.5f,%.6f,%.4f,%.4f,%.4f,%.7f,%.7f,%.7f,%.6f,%.6f,%.3f,%d\n", what.when,
+        std::fprintf(log_, "%.6f,%.6f,%.6f,%d,%llu,%.5f,%.6f,%.4f,%.4f,%.4f,%.7f,%.7f,%.7f,%.6f,%.6f,%.3f,%d,%.3f\n", what.when,
                      begun, ended, shown == RENDER_SHOWN, static_cast<unsigned long long>(s.frame), double(s.t), s.at,
                      double(s.eye[0]), double(s.eye[1]), double(s.eye[2]), double(s.ahead[0]), double(s.ahead[1]),
-                     double(s.ahead[2]), double(s.turn[0]), double(s.turn[1]), s.cpu_seconds * 1000, int(locked_));
+                     double(s.ahead[2]), double(s.turn[0]), double(s.turn[1]), s.cpu_seconds * 1000, int(locked_),
+                     s.gpu_seconds * 1000);
     }
 
     const bool on_window_;

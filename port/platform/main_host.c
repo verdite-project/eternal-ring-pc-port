@@ -75,6 +75,7 @@ static void usage(FILE *out) {
         "  --no-audio         no sound device\n"
         "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
         "                     or none; the default is the setting's, native, or soft where Vulkan 1.3 does not start\n"
+        "  --gpu NAME         the graphics card that native draws with, by a part of its name\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
@@ -212,6 +213,7 @@ static void parse_options(int argc, char **argv) {
         const char **text;
     } texts[] = {
         {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
+        {"--gpu", &port_options.gpu},
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},

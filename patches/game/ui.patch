@@ -308,6 +308,28 @@ index d55881d1a16d02d1938ca64a3f9ee3da01847540..07b914069582a1ab9038d591d2a9432f
  
  void LoadMenu_PickCard(void) {
      /* retail reserves this frame space and never uses it */
+diff --git a/src/game/ui/menu_panel.c b/src/game/ui/menu_panel.c
+index 0cd2e65fcb32f9ecab8eb4f22be699e4b30b36e1..bab3781c9f56d531dfe0a958220c54811bfa74ae 100644
+--- a/src/game/ui/menu_panel.c
++++ b/src/game/ui/menu_panel.c
+@@ -3,6 +3,7 @@
+ #include "game/gfx.h"
+ #include "game/item.h"
+ #include "game/ui.h"
++#include "port/native_draw.h"
+ 
+ void UiPanel_DrawBackground(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alpha) {
+     s32 pos[2][4];
+@@ -31,7 +32,9 @@ void UiPanel_DrawBackground(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alp
+     pos[1][2] = 0;
+     pos[0][3] = 0;
+     pos[0][2] = 0;
++    native_whole_width(pos_x == 0 && width == 640); /* PC: behind the forge and a ring's details, all of the picture */
+     Hud_DrawTexturedSprite(rgba, pos, 0x400788055530A640ULL, tex_uv, 0x302B4000, 1);
++    native_whole_width(0);
+     GS_WAIT_TRANSFER_IDLE();
+ }
+ 
 diff --git a/src/game/ui/menu_particle_draw.c b/src/game/ui/menu_particle_draw.c
 index ea7d9b9a28a410592f892b9d991d8a2700545d18..6d10e9012c736496dc34e9ab3b88da6a8c0cd8a9 100644
 --- a/src/game/ui/menu_particle_draw.c
