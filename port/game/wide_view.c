@@ -23,6 +23,7 @@ typedef struct {
     u32 packet[NATIVE_MOST_PARTS];
     u8 scratchpad[sizeof(ee_scratchpad)];
     EeVu0 vu0;
+    u32 float_flags; /* the processor's MXCSR: what has happened in sums stays set in it */
 } Saved;
 
 enum { MOST_EXTRA = 1024 };
@@ -75,6 +76,7 @@ static int save(Saved *to, const ModelInstance *model) {
 
     memcpy(to->scratchpad, ee_scratchpad, sizeof(to->scratchpad));
     to->vu0 = ee_vu0;
+    to->float_flags = __builtin_ia32_stmxcsr();
 
     return 1;
 }
@@ -96,6 +98,7 @@ static void restore(const Saved *from, ModelInstance *model) {
 
     memcpy(ee_scratchpad, from->scratchpad, sizeof(from->scratchpad));
     ee_vu0 = from->vu0;
+    __builtin_ia32_ldmxcsr(from->float_flags);
 }
 
 /* A piece of the stage beside the eye reaches into the view though its origin is far outside it, which the game's rules
