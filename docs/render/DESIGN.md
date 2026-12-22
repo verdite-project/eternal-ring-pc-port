@@ -60,9 +60,11 @@ multiplied and, in alpha, how much of the frame to remove:
 | mix f | `(Cs*(1-f), 1-f)` | same |
 | subtract | `(Cs*As, 0)` | reverse subtract, ONE, ONE |
 
-`As` above 1.0 is exact for add and subtract. For "over" it would need a negative factor; it is held to 1, and the
-renderer **names each draw tag that asked for it** (once in the log, all in `render_over_above_one`). The first runs through
-the stages settle whether anything more is built.
+`As` above 1.0 is exact for add and subtract. "Over" then takes `As - 1` of the frame away from the source, and the source
+may be past 1 itself, where a blend's numbers end. A draw whose texture and vertices can reach that is drawn three times:
+its pixels up to 1.0; those above, `min(Cs*As, 1) - (As - 1) Cd` by the GPU's subtract; then what was past 1, added. The
+menu's arrow and sun dial need it (alpha 255), and a little of the status display (132 of 128). Rejected: two sources
+for the blend (not on every GPU, and the sum still ends at 1), a capture for the shader to read (a copy for each draw).
 
 ## Textures
 
@@ -211,7 +213,6 @@ step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limit
 
 ## Risks
 
-- An "over" draw with alpha above 1.0 (named in the log).
 - Hashing a model at each draw costs the game's thread time in the heaviest views; if it shows, models no patch edits
   can be hashed once a stage.
 - Culling widened too little shows as pop-in at the sides; each stage is toured at 21:9.

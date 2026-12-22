@@ -82,10 +82,8 @@ What is left, and named:
 - **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
   is seen, and in the strict picture ours falls the other way. The normal picture has a rule (DESIGN.md, "Depth") and shows
   the wall, as the PS2 does for the most part.
-- **Alpha above 1.0** in the menu: its arrow and sun dial blend with an alpha of 255, twice the source less the frame, and
-  look harder on the PS2. Held to 1.0 here so far.
 - **Parts with no texture.** Some of the disc's triangles have a TEX0 of all but nothing, which the PS2 takes for one
-  pixel in the middle of the frame buffer (stage 51's enemy has such a scrap). Here they have their material's own colour.
+  pixel in the middle of the frame buffer (stage 51's enemy has such a scrap, stage 88 whole pieces of floor: up to 7%). Here they have their material's own colour.
 
 (All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 

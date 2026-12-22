@@ -76,8 +76,13 @@ const uint FLAG_DECAL = 16u;       // the texture's colour in place of texture t
 const uint FLAG_SMOOTH = 32u;      // Catmull-Rom, not bilinear: RenderStyle2d.smooth; point: the part of the texture shown
 const uint FLAG_HOLES_SHOW = 64u;  // with it: alpha 255 is a colour like any other
 
-// Bits 8 to 11: how many samples a pixel of a cut-out is worked out for, each on its own; 0: the whole pixel at once
-const uint FLAG_SAMPLES = 256u;
+// Bits 7 and 8: "over" whose alpha may pass 1.0, in three draws: the pixels up to 1.0; those above, taking A - 1 of the
+// frame away; what of their colour was past 1. 0: any other draw
+const uint FLAG_ALPHA_PASS = 128u;
+const uint ALPHA_ALL = 0u, ALPHA_UP_TO_ONE = 1u, ALPHA_ABOVE_ONE = 2u, ALPHA_THE_REST = 3u;
+
+// From bit 9: how many samples a pixel of a cut-out is worked out for, each on its own; 0: the whole pixel at once
+const uint FLAG_SAMPLES = 512u;
 
 const uint FOG_NONE = 0u, FOG_DISTANCE = 1u, FOG_VERTEX = 2u;
 

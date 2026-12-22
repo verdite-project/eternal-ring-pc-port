@@ -288,10 +288,6 @@ typedef struct {
  * fills in at most `room`. */
 uint32_t render_tags(RenderTag *tags, uint32_t room);
 
-/* The tags of the "over" draws whose alpha may have passed 1.0 since the start, which the renderer cannot draw exactly
- * (DESIGN.md, Materials). Each is also logged once. Returns how many there are; fills in at most `room`. */
-uint32_t render_over_above_one(const char **tags, uint32_t room);
-
 #ifdef __cplusplus
 }
 #endif

@@ -190,9 +190,18 @@ void main() {
         o_colour = vec4(vec3(tag & 255u, (tag >> 8) & 255u, tag >> 16) / 255.0 * (0.4 + 0.6 * light) * seen, seen);
         return;
     }
+    uint alpha_pass = flags / FLAG_ALPHA_PASS & 3u;
     switch (inst.blend) {
     case BLEND_OVER:
         o_colour = vec4(c.rgb * a, min(a, 1.0));
+        if (alpha_pass != ALPHA_ALL && (a > 1.0) != (alpha_pass != ALPHA_UP_TO_ONE)) {
+            discard;
+        }
+        if (alpha_pass == ALPHA_ABOVE_ONE) {
+            o_colour.a = a - 1.0;
+        } else if (alpha_pass == ALPHA_THE_REST) {
+            o_colour = vec4(max(o_colour.rgb - 1.0, 0.0), 0.0);
+        }
         break;
     case BLEND_ADD:
     case BLEND_SUBTRACT:
