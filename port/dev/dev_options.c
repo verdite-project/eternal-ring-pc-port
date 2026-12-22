@@ -111,7 +111,7 @@ int dev_option_give(const char *text) {
            add_action(&action);
 }
 
-static int read_action(const char *text, DevAction *action) {
+int dev_option_action(const char *text, DevAction *action) {
     static const char *const verbs[DEV_VERBS] = {
         "stage", "home", "cast", "wear", "use", "give", "weapon", "script", "touch", "goto", "near", "kill", "hurt",
         "gain", "press", "flag", "look", "survey", "save", "report",
@@ -195,7 +195,7 @@ int dev_option_do(const char *text) {
     FILE *file;
 
     if (*text != '@') {
-        return read_action(text, &action) && add_action(&action);
+        return dev_option_action(text, &action) && add_action(&action);
     }
     file = fopen(text + 1, "r");
     if (file == NULL) {
@@ -206,7 +206,7 @@ int dev_option_do(const char *text) {
         for (size_t n = strlen(line); n > 0 && line[n - 1] == ' '; n--) {
             line[n - 1] = 0;
         }
-        if (line[0] != 0 && !(read_action(line, &action) && add_action(&action))) {
+        if (line[0] != 0 && !(dev_option_action(line, &action) && add_action(&action))) {
             fprintf(stderr, "%s: not understood: %s\n", text + 1, line);
             fclose(file);
             return 0;

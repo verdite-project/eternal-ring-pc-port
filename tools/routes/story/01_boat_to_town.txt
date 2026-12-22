@@ -1,0 +1,23 @@
+# New Game to the first town and out of it. The first hour as it is played is tools/routes/first_play.txt; this is short.
+stage 72
+do near:prop:9
+use prop 9
+press cross@120 cross@300 cross@480
+until free = 1
+do goto:-700,-950,7000,0
+walk -700 7700
+stage 70
+until free = 1
+save 0
+do near:prop:68
+use prop 68
+until free = 1
+use actor 6
+until free = 1 within 9000
+use actor 6
+until free = 1 within 9000
+use actor 6
+until have2 = 1 within 9000
+until free = 1
+save 0
+end
