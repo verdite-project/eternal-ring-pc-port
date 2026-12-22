@@ -7,12 +7,8 @@ YOU NEED YOUR OWN DISC IMAGE
   No game data is included. You need an image of the US disc (SLUS-20015), as an .iso or a .chd. It is only read.
 
 STARTING
-  Windows  Drop the disc image on play.bat, or run:  eternal-ring.exe --disc "D:\Games\Eternal Ring.iso"
-  Linux    ./eternal-ring --disc "/path/to/Eternal Ring.iso"
-
-  To start it without naming the disc each time, write this in settings.json in the data folder (below), on Windows with
-  / in place of \:
-      { "disc": "D:/Games/Eternal Ring.iso" }
+  Start eternal-ring.exe (Linux: ./eternal-ring). The first time it asks for the disc image, and remembers where it is.
+  Or name the image yourself:  eternal-ring.exe --disc "D:\Games\Eternal Ring.iso"
 
   --help lists the options. Windows 10 or 11, or Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12), 64-bit.
   The picture is drawn by the graphics card, with Vulkan 1.3. Where that does not start, the game says so and the
