@@ -1,0 +1,85 @@
+diff --git a/src/game/save/save_card_b2.c b/src/game/save/save_card_b2.c
+index 86b6953727d1e77cdd4a8bb31ba9e23772de11bb..e8a2428f239a884c6e1ce442cf216d4591b3c36b 100644
+--- a/src/game/save/save_card_b2.c
++++ b/src/game/save/save_card_b2.c
+@@ -14,12 +14,14 @@ void save_card_b_get_entity_bone_pos(ScriptCmd *cmd) {
+ 
+     if (entity != NULL) {
+         Model_FindMarkerPosition(entity, cmd->args[2].value.as_s32, pos, cmd->args[3].value.as_s32);
++        /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
++           found it in its float register.) */
+         /* retail called this without a prototype: the float goes over as a double */
+-        CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++        CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+                 &cmd->args[4], pos[0]);
+-        CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++        CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+                 &cmd->args[5], pos[1]);
+-        CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++        CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+                 &cmd->args[6], pos[2]);
+     }
+ 
+@@ -30,7 +32,7 @@ void save_card_b_eval_sin(ScriptCmd *cmd) {
+     s32 idx = ((s32)((cmd->args[0].value.as_f32 * 4096.0f) / TWO_PI) + 0x1000) % 0x1000;
+ 
+     /* retail called this without a prototype: the float goes over as a double */
+-    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+             &cmd->args[1], sin_cos_table[idx]);
+     cmd->opcode = 0;
+ }
+@@ -39,7 +41,7 @@ void save_card_b_eval_cos(ScriptCmd *cmd) {
+     s32 idx = ((s32)((cmd->args[0].value.as_f32 * 4096.0f) / TWO_PI) + 0x1000) % 0x1000;
+ 
+     /* retail called this without a prototype: the float goes over as a double */
+-    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+             &cmd->args[1], sin_cos_table[idx + 0x400]);
+     cmd->opcode = 0;
+ }
+diff --git a/src/game/save/save_menu7.c b/src/game/save/save_menu7.c
+index 89d0616a386cdbcbba1c58b42a93221d52d8abb9..74ed730ad3c9abf71e3401f161a95fcdf193da8b 100644
+--- a/src/game/save/save_menu7.c
++++ b/src/game/save/save_menu7.c
+@@ -19,7 +19,7 @@ void script_op_spawn_effect(ScriptCmd *cmd) {
+     rot[1] = cmd->args[5].value.as_f32;
+     rot[2] = cmd->args[6].value.as_f32;
+     /* retail calls it without the prototype: the id goes as a whole word */
+-    CALL_UNPROTOTYPED(Spell *, effect_w29_b_spawn_spell, ())(
++    CALL_UNPROTOTYPED(Spell *, effect_w29_b_spawn_spell, (s16, f32 *, f32 *, ActorAttack *, u32))(
+             cmd->args[0].value.as_s32, pos, rot, 0, cmd->args[7].value.as_s32);
+     cmd->opcode = 0;
+ }
+diff --git a/src/game/save/save_ui_a3.c b/src/game/save/save_ui_a3.c
+index 86e4a1697cef5ced3ac56abd3eb2206ae574bb72..cece950498c34525dc00b3dbad60e76df27ccf28 100644
+--- a/src/game/save/save_ui_a3.c
++++ b/src/game/save/save_ui_a3.c
+@@ -13,8 +13,10 @@ f32 save_ui_a_deg_to_rad(f32 deg) {
+ }
+ 
+ void save_ui_a_set_random_unit(ScriptCmd *cmd) {
++    /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
++       found it in its float register.) */
+     /* retail called this without a prototype: the float goes over as a double */
+-    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+             &cmd->args[0], (f32)(rand() & 0xFFFF) / 65535.0f);
+     cmd->opcode = 0;
+ }
+diff --git a/src/game/save/save_w32_i.c b/src/game/save/save_w32_i.c
+index 3400abc2ff3d569c726736ca66d9d32dd2679243..e8db3223184f712660a9ff46eda63b87e2fefc3d 100644
+--- a/src/game/save/save_w32_i.c
++++ b/src/game/save/save_w32_i.c
+@@ -9,8 +9,10 @@ void save_w32_i_clear_active(ScriptCmd *cmd) {
+ }
+ 
+ void save_w32_i_eval_atan2(ScriptCmd *cmd) {
++    /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
++       found it in its float register.) */
+     /* retail called this without a prototype: the float goes over as a double */
+-    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f64))(
++    CALL_UNPROTOTYPED(void, save_w32_j_write_target_f32, (ScriptArg *, f32))(
+             &cmd->args[2], atan2f(cmd->args[0].value.as_f32, cmd->args[1].value.as_f32));
+     cmd->opcode = 0;
+ }

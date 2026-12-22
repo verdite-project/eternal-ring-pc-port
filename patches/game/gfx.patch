@@ -1,0 +1,1728 @@
+diff --git a/src/game/gfx/anim_clip_bind.c b/src/game/gfx/anim_clip_bind.c
+index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8bba2704c 100644
+--- a/src/game/gfx/anim_clip_bind.c
++++ b/src/game/gfx/anim_clip_bind.c
+@@ -31,10 +31,9 @@ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
+         bones = model->bones;
+         bones[i].keyframe_idx = 0;
+         if (relocate != 0) {
+-            keys.ptr = bank->tracks[bank->active_slot][i].keyframes;
+-            if (keys.ptr != NULL) {
+-                keys.offset = (u32)data + keys.offset;
+-                bank->tracks[bank->active_slot][i].keyframes = keys.ptr;
++            keys.offset = bank->tracks[bank->active_slot][i].keyframes;
++            if (keys.offset != 0) {
++                bank->tracks[bank->active_slot][i].keyframes = EE_WORD(data) + keys.offset;
+             }
+         }
+ 
+@@ -54,9 +53,13 @@ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
+             bones[i].sibling = NULL;
+         }
+ 
+-        VEC4_COPY(bones[i].local_pos, bank->tracks[bank->active_slot][i].keyframes->pos);
+-        VEC4_COPY(bones[i].rot, bank->tracks[bank->active_slot][i].keyframes->rot);
+-        VEC4_COPY(bones[i].scale, bank->tracks[bank->active_slot][i].keyframes->scale);
++        /* PC: a track with no keyframes has none to copy (the PS2 read from address 0) */
++        if (bank->tracks[bank->active_slot][i].keyframes != 0) {
++            VEC4_COPY(bones[i].local_pos, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->pos);
++            VEC4_COPY(bones[i].rot, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->rot);
++            VEC4_COPY(bones[i].scale, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->scale);
++        }
++
+         cursor.byte += bank->tracks[bank->active_slot][i].keyframe_count * sizeof(AnimKeyframe);
+         bones[i].unk_7A = model->anim_bank->tracks[bank->active_slot][i].unk_06;
+     }
+@@ -94,7 +97,7 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
+     u16 part;
+ 
+     tail = *arena;
+-    misalign = (u32)tail & 0xF;
++    misalign = (uptr)tail & 0xF;
+     if (misalign != 0) {
+         *arena = tail + (0x10 - misalign);
+     }
+@@ -117,10 +120,9 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
+     for (i = 0; i < model->part_count; i++) {
+         bones = model->bones;
+         bones[i].keyframe_idx = 0;
+-        keys.ptr = bank->tracks[bank->active_slot][i].keyframes;
+-        if (keys.ptr != NULL) {
+-            keys.offset = (u32)data + keys.offset;
+-            bank->tracks[bank->active_slot][i].keyframes = keys.ptr;
++        keys.offset = bank->tracks[bank->active_slot][i].keyframes;
++        if (keys.offset != 0) {
++            bank->tracks[bank->active_slot][i].keyframes = EE_WORD(data) + keys.offset;
+         }
+ 
+         if (bank->tracks[bank->active_slot][i].child_offset != 0) {
+@@ -139,9 +141,13 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
+             bones[i].sibling = NULL;
+         }
+ 
+-        VEC4_COPY(bones[i].local_pos, bank->tracks[bank->active_slot][i].keyframes->pos);
+-        VEC4_COPY(bones[i].rot, bank->tracks[bank->active_slot][i].keyframes->rot);
+-        VEC4_COPY(bones[i].scale, bank->tracks[bank->active_slot][i].keyframes->scale);
++        /* PC: a track with no keyframes has none to copy (the PS2 read from address 0) */
++        if (bank->tracks[bank->active_slot][i].keyframes != 0) {
++            VEC4_COPY(bones[i].local_pos, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->pos);
++            VEC4_COPY(bones[i].rot, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->rot);
++            VEC4_COPY(bones[i].scale, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->scale);
++        }
++
+         cursor.byte += bank->tracks[bank->active_slot][i].keyframe_count * sizeof(AnimKeyframe);
+         bones[i].unk_7A = model->anim_bank->tracks[bank->active_slot][i].unk_06;
+     }
+diff --git a/src/game/gfx/anim_pack_bind.c b/src/game/gfx/anim_pack_bind.c
+index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bfc2edc050 100644
+--- a/src/game/gfx/anim_pack_bind.c
++++ b/src/game/gfx/anim_pack_bind.c
+@@ -68,16 +68,15 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
+     for (i = 0; i < model->part_count; i++) {
+         bone = &static_clip_bones[i];
+         bone->keyframe_idx = 0;
+-        keys.ptr = model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes;
+-        if (keys.ptr != NULL) {
+-            keys.offset = (uptr)data + keys.offset;
+-            model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes = keys.ptr;
++        keys.offset = model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes;
++        if (keys.offset != 0) {
++            model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes = EE_WORD(data) + keys.offset;
+             VEC4_COPY(bone->local_pos,
+-                    model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes->pos);
++                    EE_PTR(AnimKeyframe *, model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes)->pos);
+             VEC4_COPY(bone->rot,
+-                    model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes->rot);
++                    EE_PTR(AnimKeyframe *, model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes)->rot);
+             VEC4_COPY(bone->scale,
+-                    model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes->scale);
++                    EE_PTR(AnimKeyframe *, model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes)->scale);
+         }
+ 
+         if (model->anim_bank->tracks[model->anim_bank->active_slot][i].child_offset != 0) {
+@@ -87,7 +86,7 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
+                                                sizeof(AnimClip)) /
+                                        sizeof(AnimTrack)];
+             model->anim_bank->tracks[model->anim_bank->active_slot][i].child_offset =
+-                    (uptr)data +
++                    EE_WORD(data) +
+                     model->anim_bank->tracks[model->anim_bank->active_slot][i].child_offset;
+         }
+ 
+@@ -98,7 +97,7 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
+                                                sizeof(AnimClip)) /
+                                        sizeof(AnimTrack)];
+             model->anim_bank->tracks[model->anim_bank->active_slot][i].sibling_offset =
+-                    (uptr)data +
++                    EE_WORD(data) +
+                     model->anim_bank->tracks[model->anim_bank->active_slot][i].sibling_offset;
+         }
+ 
+diff --git a/src/game/gfx/gfx_w28_h.c b/src/game/gfx/gfx_w28_h.c
+index fba64059bb5214a767a93673c84ce71a6de5d757..1e848ef38ea92b0d49960f02384484067ed77c9d 100644
+--- a/src/game/gfx/gfx_w28_h.c
++++ b/src/game/gfx/gfx_w28_h.c
+@@ -18,7 +18,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
+     chain[6] = 0;
+     chain[7] = 0x6C040000;
+     chain[8] = 0x30000004;
+-    chain[9] = (u32)hdr->matrix;
++    chain[9] = EE_WORD(hdr->matrix);
+     chain[10] = 0;
+     chain[11] = 0;
+     chain[12] = 0x10000001;
+@@ -30,7 +30,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
+     chain[18] = 0;
+     chain[19] = 0x6C01000C;
+     chain[20] = 0x30000001;
+-    chain[21] = (u32)part->vec_40;
++    chain[21] = EE_WORD(part->vec_40);
+     chain[22] = 0;
+     chain[23] = 0;
+     chain[24] = 0x20000000;
+@@ -43,6 +43,7 @@ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part) {
+ 
+     *D1_QWC = 0;
+     *D1_MADR = 0;
+-    *D1_TADR = (s32)chain;
++    *D1_TADR = EE_WORD(chain);
+     *D1_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+diff --git a/src/game/gfx/gfx_w28_h.h b/src/game/gfx/gfx_w28_h.h
+index db474d5abb90f7997dfb85582bafd7a6e0d0b591..f566a906ab4420e024c1e608b25e3fe4e8e83f11 100644
+--- a/src/game/gfx/gfx_w28_h.h
++++ b/src/game/gfx/gfx_w28_h.h
+@@ -13,9 +13,13 @@ typedef struct {
+ 
+ typedef struct {
+     u32 pad_00; /* 0x00 */
+-    GfxW28HPartHeader *hdr; /* 0x04 */
++    u32 pc_04; /* 0x04 */
+     u8 pad_08[0x38]; /* 0x08 */
+     f32 vec_40[4]; /* 0x40 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_04[0x48];
++    GfxW28HPartHeader *hdr;
+ } GfxW28HPartDraw;
+ 
+ void gfx_w28_h_send_vif1_part(GfxW28HPartDraw *part);
+diff --git a/src/game/gfx/gfx_w32_g.c b/src/game/gfx/gfx_w32_g.c
+index 78068dc52a8b5cbcd72138e8e08a007e07548417..2bce0490ba787511305bb65f94adeb062a87cd82 100644
+--- a/src/game/gfx/gfx_w32_g.c
++++ b/src/game/gfx/gfx_w32_g.c
+@@ -92,9 +92,10 @@ void gfx_w32_g_copy_vram_1_to_0(void) {
+     packet.data[72] = 0;
+     FlushCache(0);
+     *D2_QWC = (s32)packet.tag.nloop + 1;
+-    *D2_MADR = (u32)&packet & EE_PHYSICAL_ADDRESS_MASK;
++    *D2_MADR = EE_WORD(&packet);
+     FlushCache(0);
+     *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
++    port_dmac_wake(); /* PC: the transfer runs now */
+     while (*D2_CHCR & D_CHCR_STR) {
+     }
+ }
+@@ -185,9 +186,10 @@ void gfx_w32_g_copy_vram_0_to_1(void) {
+     packet.data[72] = 0;
+     FlushCache(0);
+     *D2_QWC = (s32)packet.tag.nloop + 1;
+-    *D2_MADR = (u32)&packet & EE_PHYSICAL_ADDRESS_MASK;
++    *D2_MADR = EE_WORD(&packet);
+     FlushCache(0);
+     *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
++    port_dmac_wake(); /* PC: the transfer runs now */
+     while (*D2_CHCR & D_CHCR_STR) {
+     }
+ }
+diff --git a/src/game/gfx/gif_prim.c b/src/game/gfx/gif_prim.c
+index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6bbc6bbc7b 100644
+--- a/src/game/gfx/gif_prim.c
++++ b/src/game/gfx/gif_prim.c
+@@ -31,9 +31,9 @@ static inline void GifPrim_SendTexturedPairInline(
+         out->rgbaq[3] = color[3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+-        GifDma_SendSprChain((u32)gif_packet_bufs[gif_packet_index], qwc);
++        GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+@@ -146,9 +146,9 @@ static inline void GifPrim_SendVertexPairInline(
+         out->rgbaq.words[3] = color[3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+-        GifDma_SendSprChain((u32)gif_packet_bufs[gif_packet_index], qwc);
++        GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+@@ -228,9 +228,9 @@ void GifPrim_DrawTexturedQuad(
+         cursor->tex_vert = end.tex_vert;
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+-        GifDma_SendSprChain((u32)gif_packet_bufs[gif_packet_index], qwc);
++        GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+@@ -300,9 +300,9 @@ void GifPrim_DrawShadedTriangle(
+         out->rgbaq[3] = colors[i][3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+-        GifDma_SendSprChain((u32)gif_packet_bufs[gif_packet_index], qwc);
++        GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+@@ -360,9 +360,9 @@ void GifPrim_DrawWorldLine(f32 *pos0, f32 *pos1, s32 *color0, s32 *color1, s32 d
+         cursor->qw += 2;
+     }
+ 
+-    qwc = cursor->qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(cursor->qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+-        GifDma_SendSprChain((u32)gif_packet_bufs[gif_packet_index], qwc);
++        GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+diff --git a/src/game/gfx/gs_state.c b/src/game/gfx/gs_state.c
+index 217d8ead324f5b3396c2ddde556c39b4f66001de..3360558b84d6843c06adf7a593ae968523f7534e 100644
+--- a/src/game/gfx/gs_state.c
++++ b/src/game/gfx/gs_state.c
+@@ -39,7 +39,7 @@ void GsState_SetStageDefaults(void) {
+     pairs[2].data = (s64)red | ((s64)green << 8) | ((s64)blue << 16);
+     pairs[2].reg = GS_REG_FOGCOL;
+     p.pair = pairs + 3;
+-    GifDma_SendChainWithTag((uptr)gs_stage_state_packet, (p.word - gs_stage_state_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_stage_state_packet), (u32)((p.word - gs_stage_state_packet) / 4));
+ }
+ 
+ void GsState_SetBlackFogDefaults(void) {
+@@ -71,7 +71,7 @@ void GsState_SetBlackFogDefaults(void) {
+     pairs[2].reg = GS_REG_FOGCOL;
+     p.pair = pairs + 3;
+     GifDma_SendChainWithTag(
+-            (uptr)gs_black_fog_state_packet, (p.word - gs_black_fog_state_packet) / 4);
++            EE_WORD(gs_black_fog_state_packet), (u32)((p.word - gs_black_fog_state_packet) / 4));
+ }
+ 
+ void GsState_SetAlpha(s32 a, s32 b, s32 c, s32 d, s32 fix, s32 context) {
+@@ -92,7 +92,7 @@ void GsState_SetAlpha(s32 a, s32 b, s32 c, s32 d, s32 fix, s32 context) {
+     }
+ 
+     p.pair += 2;
+-    GifDma_SendChainWithTag((u32)gs_alpha_packet, (p.word - gs_alpha_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_alpha_packet), (u32)((p.word - gs_alpha_packet) / 4));
+ }
+ 
+ void GsState_SetTest(s32 alpha_test, s32 alpha_method, s32 alpha_ref, s32 alpha_fail,
+@@ -115,7 +115,7 @@ void GsState_SetTest(s32 alpha_test, s32 alpha_method, s32 alpha_ref, s32 alpha_
+     }
+ 
+     p.pair++;
+-    GifDma_SendChainWithTag((u32)gs_test_packet, (p.word - gs_test_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_test_packet), (u32)((p.word - gs_test_packet) / 4));
+ }
+ 
+ void GsState_SetZbuf(s32 zbp, s32 psm, s32 zmsk, s32 context) {
+@@ -134,7 +134,7 @@ void GsState_SetZbuf(s32 zbp, s32 psm, s32 zmsk, s32 context) {
+     }
+ 
+     p.pair++;
+-    GifDma_SendChainWithTag((u32)gs_zbuf_packet, (p.word - gs_zbuf_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_zbuf_packet), (u32)((p.word - gs_zbuf_packet) / 4));
+ }
+ 
+ void GsState_SetTexA(s32 ta0, s32 aem, s32 ta1) {
+@@ -151,7 +151,7 @@ void GsState_SetTexA(s32 ta0, s32 aem, s32 ta1) {
+     pairs[0].reg = GS_REG_TEXA;
+     pairs++;
+     p.pair = pairs;
+-    GifDma_SendChainWithTag((u32)gs_texa_packet, (p.word - gs_texa_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_texa_packet), (u32)((p.word - gs_texa_packet) / 4));
+ }
+ 
+ void GsState_SetFogColor(s32 red, s32 green, s32 blue) {
+@@ -168,7 +168,7 @@ void GsState_SetFogColor(s32 red, s32 green, s32 blue) {
+     pairs[0].reg = GS_REG_FOGCOL;
+     pairs++;
+     p.pair = pairs;
+-    GifDma_SendChainWithTag((u32)gs_fogcol_packet, (p.word - gs_fogcol_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_fogcol_packet), (u32)((p.word - gs_fogcol_packet) / 4));
+ }
+ 
+ void GsState_SetTex1(s32 lcm, s32 mxl, s32 mmag, s32 mmin, s32 mtba, s32 l, s32 k, s32 context) {
+@@ -188,7 +188,7 @@ void GsState_SetTex1(s32 lcm, s32 mxl, s32 mmag, s32 mmin, s32 mtba, s32 l, s32
+     }
+ 
+     p.pair++;
+-    GifDma_SendChainWithTag((u32)gs_tex1_packet, (p.word - gs_tex1_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_tex1_packet), (u32)((p.word - gs_tex1_packet) / 4));
+ }
+ 
+ void GsState_SetTex2(s32 psm, s32 cbp, s32 cpsm, s32 csm, s32 csa, s32 cld, s32 context) {
+@@ -208,5 +208,5 @@ void GsState_SetTex2(s32 psm, s32 cbp, s32 cpsm, s32 csm, s32 csa, s32 cld, s32
+     }
+ 
+     p.pair++;
+-    GifDma_SendChainWithTag((u32)gs_tex2_packet, (p.word - gs_tex2_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_tex2_packet), (u32)((p.word - gs_tex2_packet) / 4));
+ }
+diff --git a/src/game/gfx/model_anim.c b/src/game/gfx/model_anim.c
+index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7c4dd8e6e 100644
+--- a/src/game/gfx/model_anim.c
++++ b/src/game/gfx/model_anim.c
+@@ -58,7 +58,7 @@ void ModelAnim_StepActiveClip(ModelInstance *model) {
+             continue;
+         }
+ 
+-        keyframe = &track->keyframes[bone->keyframe_idx];
++        keyframe = &EE_PTR(AnimKeyframe *, track->keyframes)[bone->keyframe_idx];
+         n = track->keyframe_count;
+         key = bone->keyframe_idx;
+         for (; key < n; key++, keyframe++) {
+@@ -110,7 +110,7 @@ s32 ModelAnim_BlendToClip(ModelInstance *model, u8 slot, f32 amount) {
+         do {
+             if (bone->skip_anim != 0) {
+                 settled++;
+-            } else if ((keyframe = track->keyframes) == NULL) {
++            } else if ((keyframe = EE_PTR(AnimKeyframe *, track->keyframes)) == NULL) {
+                 settled++;
+             } else {
+                 bone->rot[0] += (keyframe->rot[0] - bone->rot[0]) * amount;
+@@ -175,7 +175,7 @@ next_bone:
+         /* A single pass with an early break preserves the rotation and position temporaries. */
+         do {
+             bone = &model->bones[i];
+-            if (bone->skip_anim != 0 || (keyframe = track->keyframes) == NULL) {
++            if (bone->skip_anim != 0 || (keyframe = EE_PTR(AnimKeyframe *, track->keyframes)) == NULL) {
+                 settled++;
+                 break;
+             }
+@@ -250,9 +250,9 @@ u8 *ModelAnim_CopyPartVerts(u8 *arena, ModelInstance *model) {
+     s32 i;
+     s32 j;
+ 
+-    arena += 0x10 - ((u32)arena & 0xF);
++    arena += 0x10 - ((uptr)arena & 0xF);
+     for (i = 0; i < model->part_count; i++) {
+-        src = model->part_defs[i].verts;
++        src = EE_PTR(sceVu0FVECTOR *, model->part_defs[i].verts);
+         model->bones[i].verts = arena;
+         for (j = 0; j < model->part_defs[i].vert_count; j++) {
+             VEC4_COPY(arena, &src[j]);
+@@ -297,7 +297,7 @@ u8 *Model_CopyDrawPacket(u8 *arena, ModelInstance *model) {
+     }
+ 
+     packet.byte += sizeof(Uint128);
+-    size = packet.byte - start;
++    size = (s32)(packet.byte - start);
+     Memory_CopyWords(model->alt_packet_end, start, size / (s32)sizeof(u32));
+ 
+     return arena + size;
+@@ -308,7 +308,7 @@ void func_00113AC8(ModelInstance *model, s32 part) {
+     sceVu0FVECTOR *dst;
+     s32 i;
+ 
+-    dst = model->part_defs[part].verts;
++    dst = EE_PTR(sceVu0FVECTOR *, model->part_defs[part].verts);
+     src = model->bones[part].verts;
+     for (i = 0; i < model->part_defs[part].vert_count; i++) {
+         if (i == 5 || i == 7 || i == 0 || i == 1) {
+@@ -350,9 +350,9 @@ void Model_FindFirstMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_p
+         goto walk_packet;
+     }
+ 
+-    verts = model->part_defs[part].verts;
++    verts = EE_PTR(sceVu0FVECTOR *, model->part_defs[part].verts);
+     raw_strips = model->part_defs[part].strip_count;
+-    strip.head = model->part_defs[part].strips;
++    strip.head = EE_PTR(ModelStripHeader *, model->part_defs[part].strips);
+     do {
+         raw_verts = strip.head->tri_count;
+         strip.head++;
+@@ -458,9 +458,9 @@ void Model_FindMarkerPosition(ModelInstance *model, s32 part_id, f32 *out_pos, s
+         goto walk_packet;
+     }
+ 
+-    verts = model->part_defs[part].verts;
++    verts = EE_PTR(sceVu0FVECTOR *, model->part_defs[part].verts);
+     raw_strips = model->part_defs[part].strip_count;
+-    strip.head = model->part_defs[part].strips;
++    strip.head = EE_PTR(ModelStripHeader *, model->part_defs[part].strips);
+     do {
+         raw_verts = strip.head->tri_count;
+         strip.head++;
+@@ -587,7 +587,7 @@ s32 Model_CountMarkerStrips(ModelInstance *model, s32 part_id) {
+     }
+ 
+     if (model->render_flags & 0x4000) {
+-        strip.head = model->part_defs[part].strips;
++        strip.head = EE_PTR(ModelStripHeader *, model->part_defs[part].strips);
+         raw_strips = model->part_defs[part].strip_count;
+         do {
+             raw_strips--;
+diff --git a/src/game/gfx/model_gif_draw.c b/src/game/gfx/model_gif_draw.c
+index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577f445e325 100644
+--- a/src/game/gfx/model_gif_draw.c
++++ b/src/game/gfx/model_gif_draw.c
+@@ -17,11 +17,11 @@ static inline void LitPacket_PutTagInline(SprGifArea *area) {
+     GifQword *dst;
+     GifCursor cursor;
+ 
+-    cursor.point_vert = area->strip_cursor;
++    cursor.point_vert = EE_PTR(GifPointVertex *, area->strip_cursor);
+     dst = cursor.qw;
+     *dst = area->prim_tag;
+     cursor.qw = dst + 1;
+-    area->strip_cursor = cursor.point_vert;
++    area->strip_cursor = EE_WORD(cursor.point_vert);
+ }
+ 
+ static inline GifPointVertex *LitPacket_GetBufferInline(void) {
+@@ -61,11 +61,11 @@ static inline void LitPacket_FlushInline(SprGifArea *area) {
+     s32 qwc;
+ 
+     start = gif_packet_bufs[gif_packet_index];
+-    qwc = LitPacket_GetEndInline(area->strip_cursor) - start;
++    qwc = (s32)(LitPacket_GetEndInline(EE_PTR(GifPointVertex *, area->strip_cursor)) - start);
+     if (qwc != 0) {
+-        GifDma_SendSprChain((uptr)start, qwc);
++        GifDma_SendSprChain(EE_WORD(start), qwc);
+         gif_packet_index = gif_packet_index == 0;
+-        area->strip_cursor = LitPacket_GetBufferInline();
++        area->strip_cursor = EE_WORD(LitPacket_GetBufferInline());
+     }
+ }
+ 
+@@ -118,7 +118,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+             part_index = i;
+         }
+ 
+-        area->current_part = &model->part_defs[part_index];
++        area->current_part = EE_WORD(&model->part_defs[part_index]);
+         Matrix_Multiply(area->matrix, world_view_matrix, model->bones[i].mat);
+         bone = &model->bones[i];
+         Matrix_Multiply(area->light, D_001F5880.m, bone->mat);
+@@ -126,9 +126,9 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+         Vu0_LoadLightDirections(area->light);
+         Vu0_LoadLightColors(entity_color_matrix.m);
+         work.screen = gfx_work_buffer;
+-        area->vert_count = area->current_part->vert_count;
+-        area->norm_count = area->current_part->norm_count;
+-        source.vec = area->current_part->verts;
++        area->vert_count = EE_PTR(ModelPartDef *, area->current_part)->vert_count;
++        area->norm_count = EE_PTR(ModelPartDef *, area->current_part)->norm_count;
++        source.vec = EE_PTR(sceVu0FVECTOR *, EE_PTR(ModelPartDef *, area->current_part)->verts);
+         for (n = area->vert_count / 3 - 1; n != -1; n--) {
+             Vu0_ProjectToScreen3(&work.screen[0], &work.screen[1], &work.screen[2], source.vec[0],
+                     source.vec[1], source.vec[2]);
+@@ -169,7 +169,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+         }
+ 
+         work.color = model_lit_colors;
+-        source.quad = area->current_part->norms;
++        source.quad = EE_PTR(Uint128 *, EE_PTR(ModelPartDef *, area->current_part)->norms);
+         for (n = area->norm_count / 3 - 1; n != -1; n--) {
+             Vu0_LightColor3(&work.color[0], &work.color[1], &work.color[2], source.vec[0],
+                     source.vec[1], source.vec[2], color.vec, color.vec, color.vec);
+@@ -183,32 +183,32 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+             source.vec++;
+         }
+ 
+-        strips = area->current_part->strip_count;
+-        area->strip_head = area->current_part->strips;
++        strips = EE_PTR(ModelPartDef *, area->current_part)->strip_count;
++        area->strip_head = EE_WORD(EE_PTR(ModelStripHeader *, EE_PTR(ModelPartDef *, area->current_part)->strips));
+         for (strips--; strips != -1; strips--) {
+-            vertices = area->strip_head->tri_count;
++            vertices = EE_PTR(ModelStripHeader *, area->strip_head)->tri_count;
+             area->prim_tag.words[0] = vertices | 0x8000;
+-            area->strip_cursor = LitPacket_GetBufferInline();
+-            area->strip_vert = ModelStrip_VerticesInline(area->strip_head);
++            area->strip_cursor = EE_WORD(LitPacket_GetBufferInline());
++            area->strip_vert = EE_WORD(ModelStrip_VerticesInline(EE_PTR(ModelStripHeader *, area->strip_head)));
+             area->prim_tag.words[1] =
+-                    (((area->strip_head->prim & 0x7FF) << 15) | 0x20004000) & 0xFFE7FFFF;
++                    (((EE_PTR(ModelStripHeader *, area->strip_head)->prim & 0x7FF) << 15) | 0x20004000) & 0xFFE7FFFF;
+             LitPacket_PutTagInline(area);
+             clip_bits = 0;
+             for (vertices--; vertices != -1; vertices--) {
+-                work.screen = &gfx_work_buffer[area->strip_vert->vert_index];
++                work.screen = &gfx_work_buffer[EE_PTR(ModelStripVertex *, area->strip_vert)->vert_index];
+                 clip_bits = ((clip_bits << 1) & 7) | ((work.screen->pad & 0x8000) >> 15);
+-                area->strip_cursor->xyz = *work.screen;
++                EE_PTR(GifPointVertex *, area->strip_cursor)->xyz = *work.screen;
+                 if (clip_bits != 0) {
+-                    area->strip_cursor->xyz.pad |= 0x8000;
++                    EE_PTR(GifPointVertex *, area->strip_cursor)->xyz.pad |= 0x8000;
+                 }
+ 
+-                area->strip_cursor->rgbaq = model_lit_colors[area->strip_vert->norm_index];
+-                area->strip_cursor->rgbaq.words[3] = 0x80;
+-                area->strip_cursor = area->strip_cursor + 1;
+-                area->strip_vert = area->strip_vert + 1;
++                EE_PTR(GifPointVertex *, area->strip_cursor)->rgbaq = model_lit_colors[EE_PTR(ModelStripVertex *, area->strip_vert)->norm_index];
++                EE_PTR(GifPointVertex *, area->strip_cursor)->rgbaq.words[3] = 0x80;
++                area->strip_cursor = EE_WORD(EE_PTR(GifPointVertex *, area->strip_cursor) + 1);
++                area->strip_vert = EE_WORD(EE_PTR(ModelStripVertex *, area->strip_vert) + 1);
+             }
+ 
+-            area->strip_head = ModelStrip_NextHeaderInline(area->strip_vert);
++            area->strip_head = EE_WORD(ModelStrip_NextHeaderInline(EE_PTR(ModelStripVertex *, area->strip_vert)));
+             if (first_strip) {
+                 first_strip = 0;
+                 sceGsSyncPath(0, 0);
+@@ -314,7 +314,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+         link = &model->op2_extra[part_index];
+         vert_count = part->vert_count;
+         norm_count = part->norm_count;
+-        source.vec = part->verts;
++        source.vec = EE_PTR(sceVu0FVECTOR *, part->verts);
+         if (vert_count + norm_count >= 0x200) {
+             screen = gfx_work_buffer;
+             clipped = 0;
+@@ -354,7 +354,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+                 continue;
+             }
+ 
+-            source.quad = part->norms;
++            source.quad = EE_PTR(Uint128 *, part->norms);
+             colors = model_lit_colors;
+             Vu0_LoadLightColors(light_colors);
+             if (link->vert_count != 0) {
+@@ -381,7 +381,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+ 
+             n = norm_count % 3 - 1;
+             strips_left = part->strip_count;
+-            strips = part->strips;
++            strips = EE_PTR(ModelStripHeader *, part->strips);
+             for (; n != -1; n--) {
+                 VU0_LIGHT_COLOR_N(colors, source.vec, color);
+                 colors++;
+@@ -431,8 +431,8 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+                     sceGsSyncPath(0, 0);
+                 }
+ 
+-                GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                        dst.qw - gif_packet_bufs[gif_packet_index]);
++                GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                        (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+                 gif_packet_index = gif_packet_index == 0;
+             } while (--strip_count != 0);
+         } else {
+@@ -474,7 +474,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+                 continue;
+             }
+ 
+-            source.quad = part->norms;
++            source.quad = EE_PTR(Uint128 *, part->norms);
+             Vu0_LoadLightColors(light_colors);
+             lit.screen = screen;
+             if (link->norm_count != 0) {
+@@ -503,7 +503,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+             n = norm_count % 3 - 1;
+             strips_left = part->strip_count;
+             packet_index = gif_packet_index;
+-            strips = part->strips;
++            strips = EE_PTR(ModelStripHeader *, part->strips);
+             for (; n != -1; n--) {
+                 VU0_LIGHT_COLOR_N(screen, source.vec, color);
+                 screen++;
+@@ -577,8 +577,8 @@ next_vertex:
+                     sceGsSyncPath(0, 0);
+                 }
+ 
+-                GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                        dst.qw - gif_packet_bufs[gif_packet_index]);
++                GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                        (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+                 gif_packet_index = gif_packet_index == 0;
+                 dst.qw = gif_packet_bufs[gif_packet_index];
+                 start = dst.qw;
+@@ -659,7 +659,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+         part = &model->part_defs[part_index];
+         link = &model->op2_extra[part_index];
+         vert_count = part->vert_count;
+-        point = part->verts;
++        point = EE_PTR(sceVu0FVECTOR *, part->verts);
+         screen = SPR_SHADOW_VERTS;
+         clipped = 0;
+         if (link->vert_count != 0) {
+@@ -780,7 +780,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+         }
+ 
+         strip_count = part->strip_count;
+-        strip = part->strips;
++        strip = EE_PTR(ModelStripHeader *, part->strips);
+         dst.qw = gif_packet_bufs[gif_packet_index];
+         start = dst.qw;
+         for (;;) {
+@@ -815,7 +815,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+                 sceGsSyncPath(0, 0);
+             }
+ 
+-            GifDma_SendSprChain((uptr)start, dst.qw - start);
++            GifDma_SendSprChain(EE_WORD(start), (s32)(dst.qw - start));
+             gif_packet_index = gif_packet_index == 0;
+             dst.qw = gif_packet_bufs[gif_packet_index];
+             start = dst.qw;
+@@ -913,8 +913,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+         link = &model->op2_extra[part_index];
+         SPR_GIF_AREA->vert_count = part->vert_count;
+         SPR_GIF_AREA->norm_count = part->norm_count;
+-        SPR_GIF_AREA->current_part = part;
+-        source.vec = part->verts;
++        SPR_GIF_AREA->current_part = EE_WORD(part);
++        source.vec = EE_PTR(sceVu0FVECTOR *, part->verts);
+         screen = gfx_work_buffer;
+         if (link->vert_count != 0) {
+             Matrix_Multiply(
+@@ -1007,7 +1007,7 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+         }
+ 
+         colors = model_lit_colors;
+-        source.quad = SPR_GIF_AREA->current_part->norms;
++        source.quad = EE_PTR(Uint128 *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->norms);
+         LightMatrix_Build(model, light, color_mat);
+         Vu0_LoadLightColors(color_mat);
+         if (link->vert_count != 0) {
+@@ -1044,8 +1044,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+             Vector_ApplyMatrix(eye, light, &game_camera);
+             Vu0_ApplyMatrixNoTranslate(eye, D_001FF180, eye);
+             sceVu0Normalize(eye, eye);
+-            SPR_GIF_AREA->norm_count = SPR_GIF_AREA->current_part->norm_count;
+-            source.quad = SPR_GIF_AREA->current_part->norms;
++            SPR_GIF_AREA->norm_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->norm_count;
++            source.quad = EE_PTR(Uint128 *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->norms);
+             for (n = SPR_GIF_AREA->norm_count / 3 - 1; n != -1; n--) {
+                 EE_PREFETCH(0, source.vec + 3);
+                 d0 = eye[0] * source.vec[0][0] + eye[1] * source.vec[0][1] +
+@@ -1105,8 +1105,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+         }
+ 
+         prim = prim_bits | 0x30004000;
+-        strip_count = SPR_GIF_AREA->current_part->strip_count;
+-        strip = SPR_GIF_AREA->current_part->strips;
++        strip_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strip_count;
++        strip = EE_PTR(ModelStripHeader *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strips);
+         do {
+             tri_count = strip->tri_count;
+             dst.qw = gif_packet_bufs[gif_packet_index];
+@@ -1144,14 +1144,14 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+             }
+ 
+             strip = src.head;
+-            GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                    dst.qw - gif_packet_bufs[gif_packet_index]);
++            GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+             gif_packet_index = gif_packet_index == 0;
+         } while (--strip_count != 0);
+ 
+         if (model->bones[i].environment_mapped) {
+-            strip_count = SPR_GIF_AREA->current_part->strip_count;
+-            strip = SPR_GIF_AREA->current_part->strips;
++            strip_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strip_count;
++            strip = EE_PTR(ModelStripHeader *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strips);
+             do {
+                 tri_count = strip->tri_count;
+                 dst.qw = gif_packet_bufs[gif_packet_index];
+@@ -1186,8 +1186,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+                 } while (--tri_count != 0);
+ 
+                 strip = src.head;
+-                GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                        dst.qw - gif_packet_bufs[gif_packet_index]);
++                GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                        (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+                 gif_packet_index = gif_packet_index == 0;
+             } while (--strip_count != 0);
+         }
+diff --git a/src/game/gfx/model_load.c b/src/game/gfx/model_load.c
+index 682ffa584a488d4e3e6fac25aa03dc75bb2cc7ea..fa7a57fc11d416da093c6c4689059cf6713fd261 100644
+--- a/src/game/gfx/model_load.c
++++ b/src/game/gfx/model_load.c
+@@ -41,16 +41,16 @@ u8 *Model_ParseTp2(u8 *data, ModelInstance *model, s32 skip_alloc) {
+             VEC4_COPY(model->bones[i].scale, &part->scale);
+         }
+ 
+-        part->strips = cursor.strip;
++        part->strips = EE_WORD(cursor.strip);
+         for (j = 0; j < model->part_defs[i].strip_count; j++) {
+             strip = cursor.strip;
+             cursor.strip++;
+             cursor.byte += strip->tri_count * sizeof(ModelStripVertex);
+         }
+ 
+-        part->verts = cursor.vec;
++        part->verts = EE_WORD(cursor.vec);
+         cursor.vec += part->vert_count;
+-        part->norms = cursor.quad;
++        part->norms = EE_WORD(cursor.quad);
+         cursor.quad += part->norm_count;
+     }
+ 
+@@ -76,16 +76,16 @@ u8 *Model_ParseTp2ToArena(u8 *data, ModelInstance *model, u8 **arena) {
+         VEC4_COPY(model->bones[i].local_pos, &part->pos);
+         VEC4_COPY(model->bones[i].rot, &part->rot);
+         VEC4_COPY(model->bones[i].scale, &part->scale);
+-        part->strips = cursor.strip;
++        part->strips = EE_WORD(cursor.strip);
+         for (j = 0; j < model->part_defs[i].strip_count; j++) {
+             strip = cursor.strip;
+             cursor.strip++;
+             cursor.byte += strip->tri_count * sizeof(ModelStripVertex);
+         }
+ 
+-        part->verts = cursor.vec;
++        part->verts = EE_WORD(cursor.vec);
+         cursor.vec += part->vert_count;
+-        part->norms = cursor.quad;
++        part->norms = EE_WORD(cursor.quad);
+         cursor.quad += part->norm_count;
+     }
+ 
+@@ -278,16 +278,16 @@ u8 *Model_ParseOp2(u8 *data, ModelInstance *model) {
+     cursor.part += model->part_count;
+     for (i = 0; i < model->part_count; i++) {
+         part = &model->part_defs[i];
+-        part->strips = cursor.strip;
++        part->strips = EE_WORD(cursor.strip);
+         for (j = 0; j < model->part_defs[i].strip_count; j++) {
+             strip = cursor.strip;
+             cursor.strip++;
+             cursor.byte += strip->tri_count * sizeof(ModelStripVertex);
+         }
+ 
+-        part->verts = cursor.vec;
++        part->verts = EE_WORD(cursor.vec);
+         cursor.vec += part->vert_count;
+-        part->norms = cursor.quad;
++        part->norms = EE_WORD(cursor.quad);
+         cursor.quad += part->norm_count;
+     }
+ 
+@@ -346,15 +346,15 @@ u8 *Model_ParseHmd(u8 *data, ModelInstance *model) {
+     hmd = end.header;
+     model->hmd_data = hmd;
+     end.header++;
+-    hmd->groups = end.group;
++    hmd->groups = EE_WORD(end.group);
+     group = end.group;
+     for (i = 0; i < hmd->group_count; i++) {
+         entries.entry = group->entries;
+         end.group++;
+         for (j = 0; j < group->entry_count; j++) {
+-            uptr vertex_index = (uptr)entries.entry->target;
++            uptr vertex_index = entries.entry->target;
+ 
+-            entries.entry->target = COLLISION_VERTS[vertex_index];
++            entries.entry->target = EE_WORD(COLLISION_VERTS[vertex_index]);
+             entries.entry++;
+         }
+ 
+@@ -363,7 +363,7 @@ u8 *Model_ParseHmd(u8 *data, ModelInstance *model) {
+     }
+ 
+     hmd = model->hmd_data;
+-    hmd->verts = end.vert;
++    hmd->verts = EE_WORD(end.vert);
+     end.vert += hmd->vert_count;
+ 
+     return end.bytes;
+@@ -417,9 +417,9 @@ void Model_SyncTextureBank(ModelInstance *model) {
+         }
+ 
+         def = &model->part_defs[part];
+-        area->current_part = def;
++        area->current_part = EE_WORD(def);
+         strips_left = def->strip_count;
+-        cursor.head = def->strips;
++        cursor.head = EE_PTR(ModelStripHeader *, def->strips);
+         do {
+             strip = cursor.head;
+             next.head = cursor.head + 1;
+diff --git a/src/game/gfx/model_matrix.c b/src/game/gfx/model_matrix.c
+index 806e359b53f982994fdf579fd4fee84a92930a07..9cad6dc637712377308ee772d846fe7dc2ce1a4d 100644
+--- a/src/game/gfx/model_matrix.c
++++ b/src/game/gfx/model_matrix.c
+@@ -142,27 +142,29 @@ void Matrix_BuildEulerZyx(sceVu0FMATRIX out_mat, sceVu0FVECTOR rot) {
+ }
+ 
+ void Matrix_Multiply3x3(sceVu0FMATRIX dst, sceVu0FMATRIX lhs, sceVu0FMATRIX rhs) {
+-    __asm__ volatile("lqc2 $vf1, 0x0(%1)\n"
+-                     "lqc2 $vf2, 0x10(%1)\n"
+-                     "lqc2 $vf3, 0x20(%1)\n"
+-                     "lqc2 $vf4, 0x30(%1)\n"
+-                     "lqc2 $vf22, 0x0(%2)\n"
+-                     "lqc2 $vf23, 0x10(%2)\n"
+-                     "lqc2 $vf24, 0x20(%2)\n"
+-                     "lqc2 $vf25, 0x30(%2)\n"
+-                     "vmulax.xyz ACC, $vf1, $vf22x\n"
+-                     "vmadday.xyz ACC, $vf2, $vf22y\n"
+-                     "vmaddz.xyz $vf22, $vf3, $vf22z\n"
+-                     "vmulax.xyz ACC, $vf1, $vf23x\n"
+-                     "vmadday.xyz ACC, $vf2, $vf23y\n"
+-                     "vmaddz.xyz $vf23, $vf3, $vf23z\n"
+-                     "vmulax.xyz ACC, $vf1, $vf24x\n"
+-                     "vmadday.xyz ACC, $vf2, $vf24y\n"
+-                     "vmaddz.xyz $vf24, $vf3, $vf24z\n"
+-                     "sqc2 $vf22, 0x0(%0)\n"
+-                     "sqc2 $vf23, 0x10(%0)\n"
+-                     "sqc2 $vf24, 0x20(%0)\n"
+-            :
+-            : "r"(dst), "r"(lhs), "r"(rhs)
+-            : "memory");
++    {
++        void *vu_p0 = dst;
++        const void *vu_p1 = lhs;
++        const void *vu_p2 = rhs;
++        vu0_lqc2(1, vu_p1, 0);
++        vu0_lqc2(2, vu_p1, 0x10);
++        vu0_lqc2(3, vu_p1, 0x20);
++        vu0_lqc2(4, vu_p1, 0x30);
++        vu0_lqc2(22, vu_p2, 0);
++        vu0_lqc2(23, vu_p2, 0x10);
++        vu0_lqc2(24, vu_p2, 0x20);
++        vu0_lqc2(25, vu_p2, 0x30);
++        vu0_mul_f(VU0_XYZ, VU0_ACC, 1, vu0_lane(22, 0));
++        vu0_madd_f(VU0_XYZ, VU0_ACC, 2, vu0_lane(22, 1));
++        vu0_madd_f(VU0_XYZ, 22, 3, vu0_lane(22, 2));
++        vu0_mul_f(VU0_XYZ, VU0_ACC, 1, vu0_lane(23, 0));
++        vu0_madd_f(VU0_XYZ, VU0_ACC, 2, vu0_lane(23, 1));
++        vu0_madd_f(VU0_XYZ, 23, 3, vu0_lane(23, 2));
++        vu0_mul_f(VU0_XYZ, VU0_ACC, 1, vu0_lane(24, 0));
++        vu0_madd_f(VU0_XYZ, VU0_ACC, 2, vu0_lane(24, 1));
++        vu0_madd_f(VU0_XYZ, 24, 3, vu0_lane(24, 2));
++        vu0_sqc2(22, vu_p0, 0);
++        vu0_sqc2(23, vu_p0, 0x10);
++        vu0_sqc2(24, vu_p0, 0x20);
++    }
+ }
+diff --git a/src/game/gfx/model_packet_bones.c b/src/game/gfx/model_packet_bones.c
+index 2c06516d8356cd27f460b1bba593366d4f86b7ec..1bf2b1a6478b640dd10c70ad5e110b91e3562101 100644
+--- a/src/game/gfx/model_packet_bones.c
++++ b/src/game/gfx/model_packet_bones.c
+@@ -7,10 +7,10 @@ void ModelPacket_BindBoneMatrices(ModelInstance *model) {
+     s32 i;
+     s32 part;
+     s32 count;
+-    u32 base;
++    uptr base;
+ 
+     base = model->mesh_count * 0x60 + 0x10;
+-    base = (u32)model->omd_packet_end - base;
++    base = (uptr)model->omd_packet_end - base;
+     count = model->part_count;
+     if (model->render_flags & 1) {
+         for (i = 0; i < count; i++) {
+@@ -23,12 +23,12 @@ void ModelPacket_BindBoneMatrices(ModelInstance *model) {
+                 ModelPacketMatrixSlot slot;
+ 
+                 slot.addr = model->omd_slots[part].offset + base;
+-                *slot.matrix = zero_matrix;
++                *slot.matrix = EE_WORD(zero_matrix);
+             } else {
+                 ModelPacketMatrixSlot slot;
+ 
+                 slot.addr = model->omd_slots[part].offset + base;
+-                *slot.matrix = model->bones[i].mat;
++                *slot.matrix = EE_WORD(model->bones[i].mat);
+             }
+         }
+     } else {
+@@ -37,12 +37,12 @@ void ModelPacket_BindBoneMatrices(ModelInstance *model) {
+                 ModelPacketMatrixSlot slot;
+ 
+                 slot.addr = model->omd_slots[i].offset + base;
+-                *slot.matrix = zero_matrix;
++                *slot.matrix = EE_WORD(zero_matrix);
+             } else {
+                 ModelPacketMatrixSlot slot;
+ 
+                 slot.addr = model->omd_slots[i].offset + base;
+-                *slot.matrix = model->bones[i].mat;
++                *slot.matrix = EE_WORD(model->bones[i].mat);
+             }
+         }
+     }
+@@ -51,13 +51,13 @@ void ModelPacket_BindBoneMatrices(ModelInstance *model) {
+ void ModelPacket_BindLinkedBoneMatrices(ModelInstance *model) {
+     s32 i;
+     s32 part;
+-    u32 base;
++    uptr base;
+     ModelInstance *linked;
+     ModelPacketMatrixSlot slot;
+ 
+     linked = model->linked_model;
+     base = linked->mesh_count * 0x60 + 0x10;
+-    base = (u32)linked->omd_packet_end - base;
++    base = (uptr)linked->omd_packet_end - base;
+     for (i = 0; i < model->part_count; i++) {
+         if (model->render_flags & 1) {
+             part = model->anim_bank->tracks[model->anim_bank->active_slot][i].part_index;
+@@ -69,17 +69,17 @@ void ModelPacket_BindLinkedBoneMatrices(ModelInstance *model) {
+         }
+ 
+         slot.addr = linked->omd_slots[part].offset + base;
+-        *slot.matrix = model->bones[i].mat;
++        *slot.matrix = EE_WORD(model->bones[i].mat);
+     }
+ }
+ 
+ void ModelPacket_BindSubBoneMatrices(ModelInstance *model) {
+     s32 i;
+     s32 part;
+-    u32 base;
++    uptr base;
+ 
+     base = model->mesh_count * 0x60 + 0x10;
+-    base = (u32)model->sub_packet_end - base;
++    base = (uptr)model->sub_packet_end - base;
+     for (i = 0; i < model->part_count; i++) {
+         if (model->render_flags & 1) {
+             if (model->anim_bank->tracks[model->anim_bank->active_slot][i].part_index == 0xFFFF) {
+@@ -95,12 +95,12 @@ void ModelPacket_BindSubBoneMatrices(ModelInstance *model) {
+             ModelPacketMatrixSlot slot;
+ 
+             slot.addr = model->sub_omd_slots[part].offset + base;
+-            *slot.matrix = zero_matrix;
++            *slot.matrix = EE_WORD(zero_matrix);
+         } else {
+             ModelPacketMatrixSlot slot;
+ 
+             slot.addr = model->sub_omd_slots[part].offset + base;
+-            *slot.matrix = model->bones[i].mat;
++            *slot.matrix = EE_WORD(model->bones[i].mat);
+         }
+     }
+ }
+@@ -109,11 +109,11 @@ void ModelPacket_BindAltBoneMatrices(ModelInstance *model) {
+     s32 i;
+     s32 count;
+     s32 part;
+-    u32 base;
++    uptr base;
+     ModelPacketMatrixSlot slot;
+ 
+     base = model->mesh_count * 0x60 + 0x10;
+-    base = (u32)model->alt_packet_end - base;
++    base = (uptr)model->alt_packet_end - base;
+     count = model->part_count;
+     for (i = 0; i < count; i++) {
+         if (model->render_flags & 1) {
+@@ -126,6 +126,6 @@ void ModelPacket_BindAltBoneMatrices(ModelInstance *model) {
+         }
+ 
+         slot.addr = model->omd_slots[part].offset + base;
+-        *slot.matrix = model->bones[i].mat;
++        *slot.matrix = EE_WORD(model->bones[i].mat);
+     }
+ }
+diff --git a/src/game/gfx/model_packet_edit.c b/src/game/gfx/model_packet_edit.c
+index 0d2ae81a0dbf0328815e68d4723cdc15cf6df33a..347eb99298ffc171313cb32f1fe0533596eb90b7 100644
+--- a/src/game/gfx/model_packet_edit.c
++++ b/src/game/gfx/model_packet_edit.c
+@@ -147,7 +147,7 @@ void func_00115B78(ModelInstance *model) {
+ 
+     hmd = model->hmd_data;
+     groups = hmd->group_count;
+-    p.group = hmd->groups;
++    p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+     groups--;
+     while (groups != -1) {
+         entry = p.group->entries;
+@@ -182,7 +182,7 @@ void func_00115C08(ModelInstance *model) {
+ 
+     hmd = model->hmd_data;
+     groups = hmd->group_count;
+-    p.group = hmd->groups;
++    p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+     groups--;
+     while (groups != -1) {
+         entry = p.group->entries;
+@@ -210,7 +210,7 @@ void func_00115C78(ModelInstance *model) {
+ 
+     hmd = model->hmd_data;
+     groups = hmd->group_count;
+-    p.group = hmd->groups;
++    p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+     groups--;
+     while (groups != -1) {
+         entry = p.group->entries;
+diff --git a/src/game/gfx/model_shadow.c b/src/game/gfx/model_shadow.c
+index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c7a4bcc05 100644
+--- a/src/game/gfx/model_shadow.c
++++ b/src/game/gfx/model_shadow.c
+@@ -14,10 +14,10 @@ static inline void ModelShadow_WriteTagInline(s32 n) {
+     ModelStripCursor strip;
+ 
+     SPR_GIF_AREA->prim_tag.words[0] = n | 0x8000;
+-    strip.head = SPR_GIF_AREA->strip_head + 1;
+-    SPR_GIF_AREA->strip_vert = strip.vert;
++    strip.head = EE_PTR(ModelStripHeader *, SPR_GIF_AREA->strip_head) + 1;
++    SPR_GIF_AREA->strip_vert = EE_WORD(strip.vert);
+     SPR_GIF_AREA->prim_tag.words[1] =
+-            ((SPR_GIF_AREA->strip_head->prim & 0x7FF) << 15 | 0x20004000) & 0xFFE7FFFF;
++            ((EE_PTR(ModelStripHeader *, SPR_GIF_AREA->strip_head)->prim & 0x7FF) << 15 | 0x20004000) & 0xFFE7FFFF;
+     SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+     *SPR_GIF_AREA->cursor.qw++ = SPR_GIF_AREA->prim_tag;
+ }
+@@ -25,12 +25,12 @@ static inline void ModelShadow_WriteTagInline(s32 n) {
+ static inline void ModelShadow_AdvanceStripInline(void) {
+     ModelStripCursor strip;
+ 
+-    strip.vert = SPR_GIF_AREA->strip_vert;
+-    SPR_GIF_AREA->strip_head = strip.head;
++    strip.vert = EE_PTR(ModelStripVertex *, SPR_GIF_AREA->strip_vert);
++    SPR_GIF_AREA->strip_head = EE_WORD(strip.head);
+ }
+ 
+ static inline u16 ModelShadow_VertexIndexInline(void) {
+-    return SPR_GIF_AREA->strip_vert->vert_index;
++    return EE_PTR(ModelStripVertex *, SPR_GIF_AREA->strip_vert)->vert_index;
+ }
+ 
+ static inline void ModelShadow_CopyVertexInline(SpriteVertex *screen, s32 adc) {
+@@ -44,7 +44,7 @@ static inline void ModelShadow_CopyVertexInline(SpriteVertex *screen, s32 adc) {
+ 
+ static inline void ModelShadow_WriteColorInline(GifQword *color) {
+     SPR_GIF_AREA->cursor.qw[0] = *color;
+-    SPR_GIF_AREA->strip_vert++;
++    SPR_GIF_AREA->strip_vert += sizeof(ModelStripVertex);
+     SPR_GIF_AREA->cursor.qw += 2;
+ }
+ 
+@@ -92,11 +92,11 @@ void ModelShadow_Draw(ModelInstance *model) {
+             part = i;
+         }
+ 
+-        SPR_GIF_AREA->current_part = &model->part_defs[part];
++        SPR_GIF_AREA->current_part = EE_WORD(&model->part_defs[part]);
+         Matrix_Multiply(SPR_GIF_AREA->matrix, model->view_mat, model->bones[i].mat);
+         Vu0_LoadMatrix(SPR_GIF_AREA);
+-        verts = SPR_GIF_AREA->current_part->verts;
+-        SPR_GIF_AREA->vert_count = SPR_GIF_AREA->current_part->vert_count;
++        verts = EE_PTR(sceVu0FVECTOR *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->verts);
++        SPR_GIF_AREA->vert_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->vert_count;
+         screen = gfx_work_buffer;
+         for (n = SPR_GIF_AREA->vert_count / 3 - 1; n != -1; n--) {
+             VU0_PROJECT3_LOAD(verts[0], verts[1], verts[2]);
+@@ -115,10 +115,10 @@ void ModelShadow_Draw(ModelInstance *model) {
+             screen++;
+         }
+ 
+-        SPR_GIF_AREA->strip_head = SPR_GIF_AREA->current_part->strips;
+-        strips = SPR_GIF_AREA->current_part->strip_count;
++        SPR_GIF_AREA->strip_head = EE_WORD(EE_PTR(ModelStripHeader *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strips));
++        strips = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strip_count;
+         for (strips--; strips != -1; strips--) {
+-            triangles = SPR_GIF_AREA->strip_head->tri_count;
++            triangles = EE_PTR(ModelStripHeader *, SPR_GIF_AREA->strip_head)->tri_count;
+             ModelShadow_WriteTagInline(triangles);
+             adc = 0;
+             for (triangles--; triangles != -1; triangles--) {
+@@ -129,21 +129,21 @@ void ModelShadow_Draw(ModelInstance *model) {
+             }
+ 
+             ModelShadow_AdvanceStripInline();
+-            qwc = SPR_GIF_AREA->cursor.qw - gif_packet_bufs[gif_packet_index];
++            qwc = (s32)(SPR_GIF_AREA->cursor.qw - gif_packet_bufs[gif_packet_index]);
+             if (qwc != 0) {
+                 /* Retail calls the DMA sender without a prototype in scope. */
+                 CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, s32))(
+-                        (u32)gif_packet_bufs[gif_packet_index], qwc);
++                        EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+                 gif_packet_index = gif_packet_index == 0;
+                 SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+             }
+         }
+ 
+-        qwc = SPR_GIF_AREA->cursor.qw - gif_packet_bufs[gif_packet_index];
++        qwc = (s32)(SPR_GIF_AREA->cursor.qw - gif_packet_bufs[gif_packet_index]);
+         if (qwc != 0) {
+             /* Retail calls the DMA sender without a prototype in scope. */
+             CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, s32))(
+-                    (u32)gif_packet_bufs[gif_packet_index], qwc);
++                    EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+             gif_packet_index = gif_packet_index == 0;
+             SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+         }
+diff --git a/src/game/gfx/model_strip_draw.c b/src/game/gfx/model_strip_draw.c
+index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b63879108ba32f31 100644
+--- a/src/game/gfx/model_strip_draw.c
++++ b/src/game/gfx/model_strip_draw.c
+@@ -45,12 +45,12 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+         }
+ 
+         /* The store uses a fixed address while the later reads share a base. */
+-        *&SPR_GIF_AREA->current_part = &model->part_defs[i];
++        *&SPR_GIF_AREA->current_part = EE_WORD(&model->part_defs[i]);
+         Matrix_Multiply(SPR_GIF_AREA->matrix, model->view_mat, model->bones[i].mat);
+         Vu0_LoadMatrix(SPR_GIF_AREA->matrix);
+-        SPR_GIF_AREA->vert_count = SPR_GIF_AREA->current_part->vert_count;
+-        SPR_GIF_AREA->norm_count = SPR_GIF_AREA->current_part->norm_count;
+-        point = SPR_GIF_AREA->current_part->verts;
++        SPR_GIF_AREA->vert_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->vert_count;
++        SPR_GIF_AREA->norm_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->norm_count;
++        point = EE_PTR(sceVu0FVECTOR *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->verts);
+         screen = gfx_work_buffer;
+         n = SPR_GIF_AREA->vert_count / 3;
+         do {
+@@ -91,8 +91,8 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+             point++;
+         }
+ 
+-        strip_count = SPR_GIF_AREA->current_part->strip_count;
+-        strip.head = SPR_GIF_AREA->current_part->strips;
++        strip_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strip_count;
++        strip.head = EE_PTR(ModelStripHeader *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strips);
+         do {
+             /* A word pointer keeps the texture load separate from the cached value. */
+             texture = &strip.head->tex0.word;
+@@ -132,8 +132,8 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+             } while (--tri_count != 0);
+ 
+             strip.vert = src.vert;
+-            GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                    dst.qw - gif_packet_bufs[gif_packet_index]);
++            GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+             /* Refreshing the table here keeps its send address live across the strips. */
+             buffers = gif_packet_bufs;
+             gif_packet_index = gif_packet_index == 0;
+@@ -174,12 +174,12 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+         }
+ 
+         /* The store uses a fixed address while the later reads share a base. */
+-        *&SPR_GIF_AREA->current_part = &model->part_defs[i];
++        *&SPR_GIF_AREA->current_part = EE_WORD(&model->part_defs[i]);
+         Matrix_Multiply(SPR_GIF_AREA->matrix, model->view_mat, model->bones[i].mat);
+         Vu0_LoadMatrix(SPR_GIF_AREA->matrix);
+-        SPR_GIF_AREA->vert_count = SPR_GIF_AREA->current_part->vert_count;
+-        SPR_GIF_AREA->norm_count = SPR_GIF_AREA->current_part->norm_count;
+-        point = SPR_GIF_AREA->current_part->verts;
++        SPR_GIF_AREA->vert_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->vert_count;
++        SPR_GIF_AREA->norm_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->norm_count;
++        point = EE_PTR(sceVu0FVECTOR *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->verts);
+         screen = gfx_work_buffer;
+         n = SPR_GIF_AREA->vert_count / 3;
+         do {
+@@ -220,8 +220,8 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+             point++;
+         }
+ 
+-        strip_count = SPR_GIF_AREA->current_part->strip_count;
+-        strip.head = SPR_GIF_AREA->current_part->strips;
++        strip_count = EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strip_count;
++        strip.head = EE_PTR(ModelStripHeader *, EE_PTR(ModelPartDef *, SPR_GIF_AREA->current_part)->strips);
+         do {
+             /* A word pointer keeps the texture load separate from the cached value. */
+             texture = &strip.head->tex0.word;
+@@ -261,8 +261,8 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+             } while (--tri_count != 0);
+ 
+             strip.vert = src.vert;
+-            GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                    dst.qw - gif_packet_bufs[gif_packet_index]);
++            GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+             /* Refreshing the table here keeps its send address live across the strips. */
+             buffers = gif_packet_bufs;
+             gif_packet_index = gif_packet_index == 0;
+@@ -315,7 +315,7 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+         part = &model->part_defs[i];
+         VU0_LOAD_MATRIX_PRODUCT(model->view_mat, model->bones[i].mat);
+         vert_count = part->vert_count;
+-        point = part->verts;
++        point = EE_PTR(sceVu0FVECTOR *, part->verts);
+         screen = SPR_SHADOW_VERTS;
+         near = 0;
+         clipped = 2;
+@@ -383,7 +383,7 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+         }
+ 
+         strip_count = part->strip_count;
+-        strip.head = part->strips;
++        strip.head = EE_PTR(ModelStripHeader *, part->strips);
+         bufs = gif_packet_bufs;
+         do {
+             dst.qw = bufs[gif_packet_index];
+@@ -410,8 +410,8 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+             q = 1.0f;
+             MODEL_WRITE_FOG_STRIP(src, dst, remaining, positions, screen, q, clip_history);
+             strip = src;
+-            GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                    dst.qw - gif_packet_bufs[gif_packet_index]);
++            GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+             gif_packet_index = gif_packet_index == 0;
+         } while (--strip_count != 0);
+     }
+@@ -462,7 +462,7 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+         part = &model->part_defs[i];
+         VU0_LOAD_MATRIX_PRODUCT(model->view_mat, model->bones[i].mat);
+         vert_count = part->vert_count;
+-        point = part->verts;
++        point = EE_PTR(sceVu0FVECTOR *, part->verts);
+         screen = SPR_SHADOW_VERTS;
+         near = 0;
+         clipped = 2;
+@@ -530,7 +530,7 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+         }
+ 
+         strip_count = part->strip_count;
+-        strip.head = part->strips;
++        strip.head = EE_PTR(ModelStripHeader *, part->strips);
+         bufs = gif_packet_bufs;
+         do {
+             dst.qw = bufs[gif_packet_index];
+@@ -558,8 +558,8 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+             q = 1.0f;
+             MODEL_WRITE_FOG_STRIP(src, dst, remaining, positions, screen, q, clip_history);
+             strip = src;
+-            GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                    dst.qw - gif_packet_bufs[gif_packet_index]);
++            GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+             gif_packet_index = gif_packet_index == 0;
+         } while (--strip_count != 0);
+     }
+@@ -629,7 +629,7 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+     for (i = 0; i < model->part_count; i++) {
+         part = &model->part_defs[i];
+         point_count = part->vert_count;
+-        point = part->verts;
++        point = EE_PTR(sceVu0FVECTOR *, part->verts);
+         Matrix_Multiply(mat, model->view_mat, model->bones[i].mat);
+         mat[3][2] = 65536.0f;
+         Vu0_LoadMatrix(mat);
+@@ -702,7 +702,7 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+         }
+ 
+         strip_count = part->strip_count;
+-        strip.head = part->strips;
++        strip.head = EE_PTR(ModelStripHeader *, part->strips);
+         prim = fog_bit | 0x30004000;
+         do {
+             clip_history = 0;
+@@ -749,8 +749,8 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+                 sceGsSyncPath(0, 0);
+             }
+ 
+-            GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                    dst.qw - gif_packet_bufs[gif_packet_index]);
++            GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+             gif_packet_index = gif_packet_index == 0;
+             strip_count = remaining;
+         } while (strip_count != 0);
+@@ -827,7 +827,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+             dst.pair[0].reg = GS_REG_TEX1_1;
+             dst.pair[2].data = 5;
+             dst.pair[2].reg = GS_REG_CLAMP_1;
+-            GifDma_SendSprChain((uptr)start, 4);
++            GifDma_SendSprChain(EE_WORD(start), 4);
+             gif_packet_index = gif_packet_index == 0;
+             start = gif_packet_bufs[gif_packet_index];
+             dst.qw = start;
+@@ -845,7 +845,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+         if (vert_count >= 512) {
+             clipped = 2;
+             screen = gfx_work_buffer;
+-            point = part->verts;
++            point = EE_PTR(sceVu0FVECTOR *, part->verts);
+             Vu0_LoadMatrix(bone);
+             uv = ring_menu_storage.projected_uv;
+             for (n = vert_count / 3 - 1; n != -1; n--) {
+@@ -904,7 +904,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+             Matrix_Multiply(shadow_bone, shadow, bones[i].mat);
+             uv = ring_menu_storage.projected_uv;
+             screen = gfx_work_buffer;
+-            point = part->verts;
++            point = EE_PTR(sceVu0FVECTOR *, part->verts);
+             Vu0_LoadMatrix(shadow_bone);
+             for (n = vert_count - 1; n != -1; n--) {
+                 if (screen[0].pad & 0x8000) {
+@@ -934,7 +934,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+ 
+             if (clipped < vert_count) {
+                 strip_count = part->strip_count;
+-                strip.head = part->strips;
++                strip.head = EE_PTR(ModelStripHeader *, part->strips);
+                 dst.qw = gif_packet_bufs[gif_packet_index];
+                 *dst.qw++ = tex_tag;
+                 dst.pair[1].data = 0x8007F40599307840ULL;
+@@ -966,8 +966,8 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+                     } while (--tri_count != 0);
+ 
+                     strip = src;
+-                    GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                            dst.qw - gif_packet_bufs[gif_packet_index]);
++                    GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                            (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+                     gif_packet_index = gif_packet_index == 0;
+                     dst.qw = gif_packet_bufs[gif_packet_index];
+                 } while (--strip_count != 0);
+@@ -975,7 +975,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+         } else {
+             screen = SPR_SHADOW_VERTS;
+             clipped = 2;
+-            point = part->verts;
++            point = EE_PTR(sceVu0FVECTOR *, part->verts);
+             Vu0_LoadMatrix(bone);
+             uv = ring_menu_storage.projected_uv;
+             for (n = vert_count / 3 - 1; n != -1; n--) {
+@@ -1015,7 +1015,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+             }
+ 
+             bones = surface->bones;
+-            verts = part->verts;
++            verts = EE_PTR(sceVu0FVECTOR *, part->verts);
+             for (n = vert_count % 3 - 1; n != -1; n--) {
+                 VU0_PROJECT_Q(screen, point, uv);
+                 if ((u32)screen[0].pos_z > 0xFFFFFF ||
+@@ -1065,7 +1065,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+ 
+             if (clipped < vert_count) {
+                 strip_count = part->strip_count;
+-                strip.head = part->strips;
++                strip.head = EE_PTR(ModelStripHeader *, part->strips);
+                 VU0_LOAD_STRIP_COLOR(color);
+                 for (;;) {
+                     tri_count = strip.head->tri_count;
+@@ -1096,7 +1096,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+                         continue;
+                     }
+ 
+-                    GifDma_SendSprChain((uptr)start, dst.qw - start);
++                    GifDma_SendSprChain(EE_WORD(start), (s32)(dst.qw - start));
+                     gif_packet_index = gif_packet_index == 0;
+                     start = gif_packet_bufs[gif_packet_index];
+                     dst.qw = start;
+@@ -1169,9 +1169,9 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+         part_limit = part->vert_count;
+         if (part_limit >= 512) {
+             screen = gfx_work_buffer;
+-            Model_ProjectVertices(screen, part->verts, part_limit);
++            Model_ProjectVertices(screen, EE_PTR(sceVu0FVECTOR *, part->verts), part_limit);
+             strip_count = part->strip_count;
+-            strip.head = part->strips;
++            strip.head = EE_PTR(ModelStripHeader *, part->strips);
+             VU0_LOAD_STRIP_COLOR(color);
+             dst.qw = gif_packet_bufs[gif_packet_index];
+             do {
+@@ -1190,16 +1190,16 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+                 } while (--strip_vertices != 0);
+ 
+                 strip = src;
+-                GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                        dst.qw - gif_packet_bufs[gif_packet_index]);
++                GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                        (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+                 gif_packet_index = gif_packet_index == 0;
+                 dst.qw = gif_packet_bufs[gif_packet_index];
+                 strip_count = strips_left;
+             } while (strip_count != 0);
+         } else {
+-            Model_ProjectVertices(SPR_SHADOW_VERTS, part->verts, part_limit);
++            Model_ProjectVertices(SPR_SHADOW_VERTS, EE_PTR(sceVu0FVECTOR *, part->verts), part_limit);
+             strip_count = part->strip_count;
+-            strip.head = part->strips;
++            strip.head = EE_PTR(ModelStripHeader *, part->strips);
+             VU0_LOAD_STRIP_COLOR(color);
+             dst.qw = gif_packet_bufs[gif_packet_index];
+             for (;;) {
+@@ -1223,8 +1223,8 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+                     continue;
+                 }
+ 
+-                GifDma_SendSprChain((uptr)gif_packet_bufs[gif_packet_index],
+-                        dst.qw - gif_packet_bufs[gif_packet_index]);
++                GifDma_SendSprChain(EE_WORD(gif_packet_bufs[gif_packet_index]),
++                        (s32)(dst.qw - gif_packet_bufs[gif_packet_index]));
+                 gif_packet_index = gif_packet_index == 0;
+                 dst.qw = gif_packet_bufs[gif_packet_index];
+                 if (--strip_count == 0) {
+diff --git a/src/game/gfx/tex_ops_a.c b/src/game/gfx/tex_ops_a.c
+index 242f2a8aa95065e86f28eab8266ca313cb229233..30c2f2eaf2ba601485bc9123284a9a1d6ab225be 100644
+--- a/src/game/gfx/tex_ops_a.c
++++ b/src/game/gfx/tex_ops_a.c
+@@ -110,7 +110,7 @@ void Texture_CaptureTableToSlot(void *buf, s32 slot) {
+     sceGsExecStoreImage(&store_img, stage_asset_buf_a + VRAM_SAVE_HALF);
+     entry = table->entries;
+     for (i = 0; i < table->entry_count; i++) {
+-        chunk.addr = entry[i].offset + (u32)base;
++        chunk.addr = entry[i].offset + (uptr)base;
+         Texture_UploadChunk(chunk.ptr, 1);
+     }
+ 
+diff --git a/src/game/gfx/tex_ops_a.h b/src/game/gfx/tex_ops_a.h
+index d831c890331451b8f1416e0c66896db1b2070d48..717fab647c159146032011e9caad72f808af6689 100644
+--- a/src/game/gfx/tex_ops_a.h
++++ b/src/game/gfx/tex_ops_a.h
+@@ -7,7 +7,7 @@
+ #include "game/core.h"
+ #include "actor.h"
+ 
+-#define TEX_OPS_A_GIF_MODE ((volatile s32 *)0x10003010)
++#define TEX_OPS_A_GIF_MODE EE_HW(volatile s32 *, 0x10003010)
+ 
+ extern u8 tex_slot_page_bufs[];
+ extern u8 tex_slot_clut_bufs[];
+diff --git a/src/game/gfx/tex_ops_b.c b/src/game/gfx/tex_ops_b.c
+index d01f62c52d6add9f89f9b5eca545652a885551f8..225a3ae7127136e7c7c91d07016d5b0847ac849c 100644
+--- a/src/game/gfx/tex_ops_b.c
++++ b/src/game/gfx/tex_ops_b.c
+@@ -3,19 +3,21 @@
+ #include "gfx/tex_ops_b.h"
+ 
+ u8 *tex_ops_b_select_lod_packet(ModelInstance *inst) {
+-    __asm__ volatile("lqc2 $vf25, 0x30(%2)\n"
+-                     "lqc2 $vf1, 0x0(%1)\n"
+-                     "lqc2 $vf2, 0x10(%1)\n"
+-                     "lqc2 $vf3, 0x20(%1)\n"
+-                     "lqc2 $vf4, 0x30(%1)\n"
+-                     "vmulax.xyzw ACC, $vf1, $vf25x\n"
+-                     "vmadday.xyzw ACC, $vf2, $vf25y\n"
+-                     "vmaddaz.xyzw ACC, $vf3, $vf25z\n"
+-                     "vmaddw.xyzw $vf25, $vf4, $vf25w\n"
+-                     "sqc2 $vf25, 0x30(%0)\n"
+-            :
+-            : "r"(inst->view_mat), "r"(world_view_matrix), "r"(inst->world_mat)
+-            : "memory");
++    {
++        void *vu_p0 = inst->view_mat;
++        const void *vu_p1 = world_view_matrix;
++        const void *vu_p2 = inst->world_mat;
++        vu0_lqc2(25, vu_p2, 0x30);
++        vu0_lqc2(1, vu_p1, 0);
++        vu0_lqc2(2, vu_p1, 0x10);
++        vu0_lqc2(3, vu_p1, 0x20);
++        vu0_lqc2(4, vu_p1, 0x30);
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(25, 0));
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(25, 1));
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(25, 2));
++        vu0_madd_f(VU0_XYZW, 25, 4, vu0_lane(25, 3));
++        vu0_sqc2(25, vu_p0, 0x30);
++    }
+     if (inst->view_mat[3][3] < 1024.0f) {
+         ModelPacket_BindBoneMatrices(inst);
+ 
+@@ -32,19 +34,21 @@ s32 tex_ops_b_check_depth_cull(ModelInstance *inst) {
+         return 1;
+     }
+ 
+-    __asm__ volatile("lqc2 $vf25, 0x30(%2)\n"
+-                     "lqc2 $vf1, 0x0(%1)\n"
+-                     "lqc2 $vf2, 0x10(%1)\n"
+-                     "lqc2 $vf3, 0x20(%1)\n"
+-                     "lqc2 $vf4, 0x30(%1)\n"
+-                     "vmulax.xyzw ACC, $vf1, $vf25x\n"
+-                     "vmadday.xyzw ACC, $vf2, $vf25y\n"
+-                     "vmaddaz.xyzw ACC, $vf3, $vf25z\n"
+-                     "vmaddw.xyzw $vf25, $vf4, $vf25w\n"
+-                     "sqc2 $vf25, 0x30(%0)\n"
+-            :
+-            : "r"(inst->view_mat), "r"(world_view_matrix), "r"(inst->world_mat)
+-            : "memory");
++    {
++        void *vu_p0 = inst->view_mat;
++        const void *vu_p1 = world_view_matrix;
++        const void *vu_p2 = inst->world_mat;
++        vu0_lqc2(25, vu_p2, 0x30);
++        vu0_lqc2(1, vu_p1, 0);
++        vu0_lqc2(2, vu_p1, 0x10);
++        vu0_lqc2(3, vu_p1, 0x20);
++        vu0_lqc2(4, vu_p1, 0x30);
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(25, 0));
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(25, 1));
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(25, 2));
++        vu0_madd_f(VU0_XYZW, 25, 4, vu0_lane(25, 3));
++        vu0_sqc2(25, vu_p0, 0x30);
++    }
+     if (inst->view_mat[3][3] < inst->tune_scale) {
+         return 1;
+     }
+diff --git a/src/game/gfx/texture_upload.c b/src/game/gfx/texture_upload.c
+index f80773d613be5472c37ddff2b757c94fbc537c3b..734f6bf24a147b81eeb5386d7562d7e161bcc999 100644
+--- a/src/game/gfx/texture_upload.c
++++ b/src/game/gfx/texture_upload.c
+@@ -32,8 +32,9 @@ void Texture_SendTexFlush(void) {
+     }
+ 
+     *D2_MADR = 0;
+-    *D2_TADR = (int)texflush_packet;
++    *D2_TADR = EE_WORD(texflush_packet);
+     *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ u8 *Texture_UploadTableGuarded(const char *filename, u8 *base, s32 upload) {
+@@ -49,7 +50,7 @@ u8 *Texture_UploadTableGuarded(const char *filename, u8 *base, s32 upload) {
+     entry = (TextureTableEntry *)cursor;
+     cursor += header->entry_count * sizeof(TextureTableEntry);
+     for (i = 0; i < header->entry_count; i++) {
+-        cursor = Texture_UploadChunk((u8 *)(entry[i].offset + (int)base), upload);
++        cursor = Texture_UploadChunk(base + entry[i].offset, upload);
+     }
+ 
+     return cursor;
+@@ -69,7 +70,7 @@ u8 *Texture_UploadTableMode1(int guard_flag, u8 *base, int upload) {
+     entry = (TextureTableEntry *)cursor;
+     cursor += header->entry_count * sizeof(TextureTableEntry);
+     for (i = 0; i < header->entry_count; i++) {
+-        cursor = Texture_UploadChunk((u8 *)(entry[i].offset + (int)base), upload);
++        cursor = Texture_UploadChunk(base + entry[i].offset, upload);
+     }
+ 
+     return cursor;
+@@ -87,7 +88,7 @@ u8 *Texture_UploadTable(u8 *base, int upload) {
+     entry = (TextureTableEntry *)cursor;
+     cursor += header->entry_count * sizeof(TextureTableEntry);
+     for (i = 0; i < header->entry_count; i++) {
+-        cursor = Texture_UploadChunk((u8 *)(entry[i].offset + (int)base), upload);
++        cursor = Texture_UploadChunk(base + entry[i].offset, upload);
+     }
+ 
+     return cursor;
+@@ -109,7 +110,7 @@ void Texture_UploadTableAll(u8 *base) {
+     entry = raw;
+     cursor += header->entry_count * sizeof(TextureTableEntry);
+     for (i = 0; i < header->entry_count; i++) {
+-        chunk.addr = entry[i].offset + (u32)base;
++        chunk.addr = entry[i].offset + (uptr)base;
+         cursor = Texture_UploadChunk(chunk.ptr, 1);
+     }
+ }
+diff --git a/src/game/gfx/vram_copy.c b/src/game/gfx/vram_copy.c
+index 5e989c6d58372d8c4038b50e74f38714a10a98ab..26ee67d8208ad8d870fe0c90a89fe4ffcee76030 100644
+--- a/src/game/gfx/vram_copy.c
++++ b/src/game/gfx/vram_copy.c
+@@ -27,7 +27,7 @@ void GsVram_CopyRectReverse(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s3
+     p.pair[2].data = 2;
+     p.pair[2].reg = GS_REG_TRXDIR;
+     p.pair = p.pair + 3;
+-    GifDma_SendChainWithTag((uptr)gs_reverse_copy_packet, (p.word - gs_reverse_copy_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_reverse_copy_packet), (u32)((p.word - gs_reverse_copy_packet) / 4));
+     while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
+     }
+ }
+@@ -95,7 +95,7 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+     p.pair[2].data = 2;
+     p.pair[2].reg = GS_REG_TRXDIR;
+     p.pair = p.pair + 3;
+-    GifDma_SendChainWithTag((uptr)gs_copy_packet, (p.word - gs_copy_packet) / 4);
++    GifDma_SendChainWithTag(EE_WORD(gs_copy_packet), (u32)((p.word - gs_copy_packet) / 4));
+     while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
+     }
+ }
+diff --git a/src/game/gfx/vu1_model_send.c b/src/game/gfx/vu1_model_send.c
+index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bdb37dbd85 100644
+--- a/src/game/gfx/vu1_model_send.c
++++ b/src/game/gfx/vu1_model_send.c
+@@ -19,7 +19,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     *p.word++ = 0;
+     *p.word++ = 0x6C040000;
+     *p.word++ = 0x30000004;
+-    *p.word++ = (u32)view_mat;
++    *p.word++ = EE_WORD(view_mat);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -31,7 +31,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     *p.word++ = 0;
+     *p.word++ = 0x6C04000C;
+     *p.word++ = 0x30000004;
+-    *p.word++ = (u32)light_mat;
++    *p.word++ = EE_WORD(light_mat);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -43,7 +43,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     *p.word++ = 0;
+     *p.word++ = 0x6C040010;
+     *p.word++ = 0x30000004;
+-    *p.word++ = (u32)color_mat;
++    *p.word++ = EE_WORD(color_mat);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -55,7 +55,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     *p.word++ = 0;
+     *p.word++ = 0x6C010040;
+     *p.word++ = 0x30000001;
+-    *p.word++ = (u32)vec0;
++    *p.word++ = EE_WORD(vec0);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -67,7 +67,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     *p.word++ = 0;
+     *p.word++ = 0x6C010041;
+     *p.word++ = 0x30000001;
+-    *p.word++ = (u32)vec1;
++    *p.word++ = EE_WORD(vec1);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -79,11 +79,11 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     *p.word++ = 0;
+     *p.word++ = 0x6C010014;
+     *p.word++ = 0x30000001;
+-    *p.word++ = (u32)stage_control->settings.fog_vec;
++    *p.word++ = EE_WORD(stage_control->settings.fog_vec);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x20000000;
+-    *p.word++ = (u32)packet;
++    *p.word++ = EE_WORD(packet);
+     *p.word++ = 0;
+     *p.word = 0;
+     while (*D1_CHCR & D_CHCR_STR) {
+@@ -92,8 +92,9 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+     ModelPacket_BindBoneMatrices(model);
+     FlushCache(0);
+     *D1_MADR = 0;
+-    *D1_TADR = (s32)D_01ADCA20;
++    *D1_TADR = EE_WORD(D_01ADCA20);
+     *D1_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void ModelPacket_SendToVu1(
+@@ -110,7 +111,7 @@ void ModelPacket_SendToVu1(
+     *p.word++ = 0;
+     *p.word++ = 0x6C040000;
+     *p.word++ = 0x30000004;
+-    *p.word++ = (u32)world_view_matrix;
++    *p.word++ = EE_WORD(world_view_matrix);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -122,7 +123,7 @@ void ModelPacket_SendToVu1(
+     *p.word++ = 0;
+     *p.word++ = 0x6C04000C;
+     *p.word++ = 0x30000004;
+-    *p.word++ = (u32)light_mat;
++    *p.word++ = EE_WORD(light_mat);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000001;
+@@ -134,7 +135,7 @@ void ModelPacket_SendToVu1(
+     *p.word++ = 0;
+     *p.word++ = 0x6C040010;
+     *p.word++ = 0x30000004;
+-    *p.word++ = (u32)color_mat;
++    *p.word++ = EE_WORD(color_mat);
+     *p.word++ = 0;
+     *p.word++ = 0;
+     *p.word++ = 0x10000002;
+@@ -147,7 +148,7 @@ void ModelPacket_SendToVu1(
+     *p.word++ = 0x6C010014;
+     *p.row++ = D_001FF330;
+     *p.word++ = 0x20000000;
+-    *p.word++ = (u32)packet;
++    *p.word++ = EE_WORD(packet);
+     *p.word++ = 0;
+     *p.word = 0;
+     while (*D1_CHCR & D_CHCR_STR) {
+@@ -155,6 +156,7 @@ void ModelPacket_SendToVu1(
+ 
+     ModelPacket_BindBoneMatrices(model);
+     FlushCache(0);
+-    *D1_TADR = (s32)D_01ADCBB0;
++    *D1_TADR = EE_WORD(D_01ADCBB0);
+     *D1_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+diff --git a/src/game/gfx/vu1_upload.c b/src/game/gfx/vu1_upload.c
+index 9b5445b0530549d64503c4479fd52ecaf367e3fa..82424f25f8567ea3ab5768166ecf7b4536b74893 100644
+--- a/src/game/gfx/vu1_upload.c
++++ b/src/game/gfx/vu1_upload.c
+@@ -8,7 +8,7 @@
+ #define SEND_VU1_PROGRAM(program_addr)        \
+     channel = sceDmaGetChan(1);               \
+     channel->chcr |= D_CHCR_TTE;              \
+-    sceDmaSend(channel, (u32)(program_addr)); \
++    sceDmaSend(channel, EE_WORD(program_addr)); \
+     while (*D1_CHCR & D_CHCR_STR) {           \
+     }
+ 

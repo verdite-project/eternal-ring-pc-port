@@ -1,0 +1,62 @@
+diff --git a/src/game/map/map_ops2.c b/src/game/map/map_ops2.c
+index 80b51c13189095b8d875cfb1c4e02bff8ed2ed02..5516ee497c5e3194f3309211bdc3ff09db981727 100644
+--- a/src/game/map/map_ops2.c
++++ b/src/game/map/map_ops2.c
+@@ -135,9 +135,9 @@ void map_stalker_on_hit(ActorCtrl *ctrl) {
+     }
+ }
+ 
+-void map_stalker_on_die(ActorCtrl *ctrl, s32 param) {
++void map_stalker_on_die(ActorCtrl *ctrl, void *param) {
+     if (map_stalker_get_phase(ctrl) != 0) {
+-        effect_burst_run(ctrl, (void *)param);
++        effect_burst_run(ctrl, param);
+ 
+         return;
+     }
+diff --git a/src/game/map/map_w39_g.c b/src/game/map/map_w39_g.c
+index 1e11e316ce2aa02f84431750e10d5b6391f4b234..d7923799f56d3ecec0aab152df1f4a53fdcfabd3 100644
+--- a/src/game/map/map_w39_g.c
++++ b/src/game/map/map_w39_g.c
+@@ -29,4 +29,6 @@ s32 map_w39_g_idle_step(ActorCtrl *ctrl, MapW39GActor *actor) {
+                        Ambusher_OrbitTarget, Ambusher_OrbitTarget, NULL) == 0) {
+         return entity_motion_op_b890(ctrl, 0, ctrl->step_timer, 0x14, 1, 0.2f);
+     }
++
++    return 0; /* PC: retail left v0 as it was; a step's result is not read */
+ }
+diff --git a/src/game/map/map_w48_e2.c b/src/game/map/map_w48_e2.c
+index 5b0976c84a447c40dd7f056ac33c43636d269dc9..e94bffc2298f9ec0c9098643bbfbcd3e7e42fe6a 100644
+--- a/src/game/map/map_w48_e2.c
++++ b/src/game/map/map_w48_e2.c
+@@ -9,7 +9,7 @@
+ 
+ extern void entity_actor_world_to_local_delta(f32 *out_delta, void *actor, f32 *local_delta);
+ /* retail calls it without a prototype (with the prototype the call compiles differently) */
+-extern f32 entity_ctrl_add_strafe_xz_vel();
++extern f32 entity_ctrl_add_strafe_xz_vel(ActorCtrl *ctrl, f32 strafe_speed, f32 forward_speed, f32 max_speed);
+ extern f32 entity_ctrl_dist_xz_to_target(void *ctrl);
+ /* local: game/entity.h would prototype entity_ctrl_add_strafe_xz_vel for this unit */
+ extern ActorStepFn entity_w31_d_get_step_handler(ActorCtrl *ctrl);
+@@ -67,6 +67,8 @@ void map_w48_e_flyer_evade_check(ActorCtrl *ctrl, Spell *collider, SpellHitInfo
+     }
+ 
+     ACTOR_WORK(ctrl, ActorWorkAim)->aim_z_offset = roll_angle;
++    /* PC: retail called this with no prototype, so the callee found D_0035BEE4 where it reads strafe_speed (the side
++       was lost) and leftovers for the other two. Here it gets what the call says. */
+     entity_ctrl_add_strafe_xz_vel(ctrl, strafe_speed, 0, D_0035BEE4);
+     sceVu0RotMatrixZ(rot_mat, identity_matrix, roll_angle);
+     Matrix_Multiply(rot_mat, rot_mat, ctrl->actor->world_mat);
+diff --git a/src/game/map/stage_effect_hooks.c b/src/game/map/stage_effect_hooks.c
+index 21ba6c101708a1446aea67765181eeb585525802..ad090c0d8ed65267a7800a4c6def9a351db57f57 100644
+--- a/src/game/map/stage_effect_hooks.c
++++ b/src/game/map/stage_effect_hooks.c
+@@ -77,7 +77,7 @@ void Texture_LoadAltTableTm2(s32 index) {
+     cursor += sizeof(TextureTableHeader);
+     raw = cursor;
+     entry = raw;
+-    chunk.addr = (u32)base + entry[index - 1].offset;
++    chunk.addr = (uptr)base + entry[index - 1].offset;
+     raw = chunk.ptr;
+     Texture_LoadTm2(raw);
+ }

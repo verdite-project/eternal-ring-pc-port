@@ -1,0 +1,3320 @@
+diff --git a/include/actor.h b/include/actor.h
+index b0d712111f9a1a24417abd93991142b6f621d389..7eba3346e3b4aea74a5e6bfb9dd7859a89a18e96 100644
+--- a/include/actor.h
++++ b/include/actor.h
+@@ -80,8 +80,8 @@ typedef struct ModelInstance {
+     u16 flags;
+     u16 part_count;
+     u16 mesh_count;
+-    struct ModelPartDef *part_defs;
+-    ActorCtrl *ctrl;
++    u32 pc_08;
++    u32 pc_0C;
+     sceVu0FMATRIX view_mat;
+     sceVu0FMATRIX world_mat;
+     f32 pos[4];
+@@ -89,40 +89,65 @@ typedef struct ModelInstance {
+     f32 scale[4];
+     f32 color[4];
+     f32 packet_vector[4];
+-    Bone *bones;
+-    AnimBank *anim_bank;
++    u32 pc_E0;
++    u32 pc_E4;
+     u16 render_flags;
+     u16 flags2;
+-    u8 *omd_packet_end;
+-    ModelOmdSlot *omd_slots;
+-    ModelOp2Link *op2_extra;
+-    struct ModelHmdHeader *hmd_data;
+-    ActorInfo *info;
++    u32 pc_EC;
++    u32 pc_F0;
++    u32 pc_F4;
++    u32 pc_F8;
++    u32 pc_FC;
+     u32 vmd_count;
+-    void *vmd_data;
++    u32 pc_104;
+     u8 pad_108[8];
+     f32 range_sq;
+     f32 radius;
+     f32 height;
+-    ActorData *data;
++    u32 pc_11C;
+     ActorLimits limits;
+     f32 engage_range;
+-    u8 *alt_packet_end;
+-    struct ModelInstance *linked_model;
+-    ModelOmdSlot *sub_omd_slots;
+-    void *point_light;
++    u32 pc_134;
++    u32 pc_138;
++    u32 pc_13C;
++    u32 pc_140;
+     u8 pad_144[2];
+     u8 loop_mask;
+     u8 anim_flags;
+     u8 channel_anims[8];
+     s16 death_frames; /* counts up to 0x80 while a defeated actor fades out */
+     s16 flash_timer;
+-    u8 *sub_packet_end;
++    u32 pc_154;
+     u16 model_index;
+     u8 unk_15A;
+     u8 tex_bank_shifted;
+     f32 tune_scale;
+     u8 pad_160[0x20];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    struct ModelPartDef *part_defs;
++    ActorCtrl *ctrl;
++    u8 pc_gap_E0[0x1A0];
++    Bone *bones;
++    AnimBank *anim_bank;
++    u8 pc_gap_EC[0x8];
++    u8 *omd_packet_end;
++    ModelOmdSlot *omd_slots;
++    ModelOp2Link *op2_extra;
++    struct ModelHmdHeader *hmd_data;
++    ActorInfo *info;
++    u8 pc_gap_104[0x8];
++    void *vmd_data;
++    u8 pc_gap_11C[0x28];
++    ActorData *data;
++    u8 pc_gap_134[0x28];
++    u8 *alt_packet_end;
++    struct ModelInstance *linked_model;
++    ModelOmdSlot *sub_omd_slots;
++    void *point_light;
++    u8 pc_gap_154[0x20];
++    u8 *sub_packet_end;
+ } ModelInstance;
+ 
+ /* The spawn record of a stage actor (ModelInstance.info). */
+@@ -205,7 +230,7 @@ typedef struct {
+     u16 part_index;
+     u16 unk_06;
+     u8 pad_08[0x28];
+-    AnimKeyframe *keyframes;
++    EEWord keyframes; /* (AnimKeyframe *) PC: an EE address, as the file has 4 bytes for it */
+     u8 pad_34[4];
+     u32 child_offset;
+     u32 sibling_offset;
+@@ -252,11 +277,16 @@ typedef struct ActorWorkCombat {
+     u8 pad_18[0x14];
+     s32 cooldown;
+     u8 pad_30[0x10];
+-    void *on_attack;
+-    void *on_defend;
++    u32 pc_40;
++    u32 pc_44;
+     f32 vel_x;
+     f32 vel_z;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_40[0x1A8];
++    void *on_attack;
++    void *on_defend;
+ } ActorWorkCombat;
+ 
+ /* The patrol boss switches movement mode independently of the current AI step. */
+@@ -319,13 +349,19 @@ typedef struct ActorWorkCallbacks {
+     s32 timer_a;
+     s32 timer_c;
+     u8 pad_34[0x4];
+-    void *cb_a;
+-    void *cb_b;
+-    void *cb_c;
++    u32 pc_38;
++    u32 pc_3C;
++    u32 pc_40;
+     f32 pitch_speed;
+     f32 yaw_speed;
+     f32 move_speed;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_38[0x198];
++    void *cb_a;
++    void *cb_b;
++    void *cb_c;
+ } ActorWorkCallbacks;
+ 
+ typedef struct ActorWorkHover {
+@@ -371,8 +407,12 @@ typedef struct ActorWorkWalk {
+     s32 turn_count;
+     s32 aggro_flag;
+     f32 target_yaw;
+-    void *sub_handler;
++    u32 pc_4C;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_4C[0x1C0];
++    void *sub_handler;
+ } ActorWorkWalk;
+ 
+ typedef struct ActorWorkLinked {
+@@ -385,20 +425,26 @@ typedef struct ActorWorkLinked {
+     s8 phase;
+     s8 track_target;
+     s32 slot_counts[7];
+-    union {
+-        ActorEventFn action;
+-        f32 *target_pos;
+-        struct Spell *spell;
+-        BoneFxHandle *effect;
+-    } link;
++    u32 pc_2C;
+     f32 turn_start_yaw;
+     f32 turn_yaw_diff;
+     u8 pad_38[0x8];
+     s32 turn_count;
+     f32 offset_x;
+     f32 offset_y;
+-    void *linked_ctrl;
++    u32 pc_4C;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_2C[0x180];
++    union {
++        ActorEventFn action;
++        f32 *target_pos;
++        struct Spell *spell;
++        BoneFxHandle *effect;
++    } link;
++    u8 pc_gap_4C[0x38];
++    void *linked_ctrl;
+ } ActorWorkLinked;
+ 
+ /* The wyvern flying to a goal and landing there: whether its landing hit has been applied,
+@@ -431,7 +477,7 @@ typedef struct ActorWorkAnchor {
+     u8 pad_20[0x4];
+     s32 action_timer;
+     s32 dash_count;
+-    void *anchor_pos;
++    u32 pc_2C;
+     f32 prev_dist;
+     f32 target_delta;
+     u8 pad_38[0x4];
+@@ -439,6 +485,10 @@ typedef struct ActorWorkAnchor {
+     f32 turn_rate;
+     f32 move_speed;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_2C[0x180];
++    void *anchor_pos;
+ } ActorWorkAnchor;
+ 
+ typedef struct ActorWorkSpawn {
+@@ -489,11 +539,15 @@ typedef struct ActorWorkWingFlight {
+ /* The orb's work area: the bone effect it keeps linked and its drift offsets. */
+ typedef struct ActorWorkLinkedFx {
+     u8 pad_00[0x2C];
+-    BoneFxHandle *linked;
++    u32 pc_2C;
+     u8 pad_30[0x18];
+     f32 offset_x;
+     f32 offset_y;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_2C[0x180];
++    BoneFxHandle *linked;
+ } ActorWorkLinkedFx;
+ 
+ typedef struct ActorWorkAction {
+@@ -504,14 +558,20 @@ typedef struct ActorWorkAction {
+     u8 pad_14[0x10];
+     s32 action_timer;
+     s32 phase_timer;
+-    void *action_fn;
++    u32 pc_2C;
+     s32 sub_counter;
+     u8 pad_34[0xC];
+     s32 sub_mode;
+-    void *wing_action_fn;
++    u32 pc_44;
+     s32 aim_yaw;
+     f32 wing_tilt;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_2C[0x180];
++    void *action_fn;
++    u8 pc_gap_44[0x28];
++    void *wing_action_fn;
+ } ActorWorkAction;
+ 
+ typedef struct ActorWorkBeam {
+@@ -529,12 +589,16 @@ typedef struct ActorWorkBeam {
+     f32 start_yaw;
+     f32 turn_delta;
+     u8 pad_38[0x10];
++    u32 pc_48;
++    f32 target_yaw;
++    u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_48[0x1B8];
+     union {
+         struct ModelBehavBeam *beam;
+         s32 raw;
+     } work48;
+-    f32 target_yaw;
+-    u8 pad_50[0x8];
+ } ActorWorkBeam;
+ 
+ typedef struct ActorWorkStalker {
+@@ -554,11 +618,15 @@ typedef struct ActorWorkDodge {
+ 
+ typedef struct ActorWorkEffect {
+     u8 pad_00[0x14];
+-    struct Spell *effect;
++    u32 pc_14;
+     u8 pad_18[0x28];
+     f32 goal_pos[3];
+     f32 breath_scale;
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_14[0x150];
++    struct Spell *effect;
+ } ActorWorkEffect;
+ 
+ typedef struct ActorWorkOrb {
+@@ -571,17 +639,28 @@ typedef struct ActorWorkOrb {
+     u8 pad_14[0x1C];
+     f32 aim_yaw;
+     u8 pad_34[0x14];
++    u32 pc_48;
++    u32 pc_4C;
++    u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_48[0x1B8];
+     void *orb_fx;
+     f32 *orb_pos;
+-    u8 pad_50[0x8];
+ } ActorWorkOrb;
+ 
+ typedef struct ActorWorkBoneFx {
+     u8 pad_00[0x24];
+-    BoneFxHandle *primary_fx[3];
++    u32 pc_24[3];
+     u8 pad_30[0x18];
+-    BoneFxHandle *aux_fx[2];
++    u32 pc_48[2];
+     u8 pad_50[0x8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_24[0x170];
++    BoneFxHandle *primary_fx[3];
++    u8 pc_gap_48[0x30];
++    BoneFxHandle *aux_fx[2];
+ } ActorWorkBoneFx;
+ 
+ typedef struct ActorWorkDebugMenu {
+@@ -627,8 +706,12 @@ typedef struct ActorWorkStrafe {
+    reads it when the owner of the spell is its source). */
+ typedef struct ActorWorkBeamOrigin {
+     u8 pad_00[0x2C];
+-    f32 *beam_origin;
++    u32 pc_2C;
+     u8 pad_30[0x28];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_2C[0x180];
++    f32 *beam_origin;
+ } ActorWorkBeamOrigin;
+ 
+ /* The wind zone (wind_zone_*): the push strength at its source, the half width of the zone
+@@ -661,6 +744,10 @@ typedef struct ActorAuxEvent {
+     u8 pad_155[0x1];
+     s8 move_slot;
+     u8 pad_157[0xD];
++    u32 pc_164;
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_164[0x2E0];
+     void (*event_fn)(ActorCtrl *ctrl, u16 event_flags);
+ } ActorAuxEvent;
+ 
+@@ -688,7 +775,7 @@ typedef struct {
+    controllers and the target. Two areas are used differently per kind of actor: `work` and
+    `aux` are laid out by the ActorWork* / ActorAux* records, one per layout. */
+ struct ActorCtrl {
+-    ModelInstance *actor;
++    u32 pc_00;
+     u16 entity_id;
+     u8 bit_index;
+     u8 active;
+@@ -734,6 +821,36 @@ struct ActorCtrl {
+     f32 fly_dir[4];
+     f32 gravity;
+     f32 push_scale;
++    u32 pc_B8;
++    u32 pc_BC;
++    u32 pc_C0;
++    u32 pc_C4;
++    u32 pc_C8;
++    u32 pc_CC;
++    u32 pc_D0;
++    u32 pc_D4;
++    u32 pc_D8;
++    u32 pc_DC;
++    u32 pc_E0;
++    f32 sight_range;
++    u32 pc_E8;
++    u32 pc_EC;
++    u32 pc_F0;
++    u8 pad_F4[4];
++    u32 pc_F8;
++    u8 pad_FC[4];
++    s16 status_timers[8];
++    f32 target_a[4];
++    f32 cam_rot[4];
++    u32 pc_130;
++    u32 pc_134;
++    ActorTargetRange target_range;
++    u8 aux[0x18];
++    u8 pad_168[0x18];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    ModelInstance *actor;
++    u8 pc_gap_B8[0x168];
+     ActorStepFn step_fn;
+     ActorStepFn prev_step_fn;
+     void *on_update;
+@@ -745,21 +862,16 @@ struct ActorCtrl {
+     void (*on_alert)(ActorCtrl *ctrl, struct Spell *spell, struct SpellHitInfo *hit);
+     void *on_in_range;
+     void *unk_E0;
+-    f32 sight_range;
++    u8 pc_gap_E8[0x8];
+     struct ActorCtrl *parent;
+     struct ActorCtrl *child;
+     struct ActorCtrl *sibling;
+-    u8 pad_F4[4];
++    u8 pc_gap_F8[0x8];
+     void *unk_F8;
+-    u8 pad_FC[4];
+-    s16 status_timers[8];
+-    f32 target_a[4];
+-    f32 cam_rot[4];
++    u8 pc_gap_130[0x68];
+     f32 *target_pos;
+     f32 *target_rot;
+-    ActorTargetRange target_range;
+-    u8 aux[0x18];
+-    u8 pad_168[0x18];
++    u8 pc_tail[0x90]; /* room for the pointers of the ActorAux* records */
+ };
+ 
+ /* A kind's record in the work or aux area overlays the controller (its members sit at
+@@ -768,6 +880,8 @@ struct ActorCtrl {
+    &ctrl->work takes the address apart; both schedule differently from retail
+    (sentry_scout_update, map_w46_f_patrol_swoop). */
+ #define ACTOR_WORK(ctrl, type) ((type *)(ctrl))
++/* PC: where the pointer a record has at a PS2 offset stands (see ActorCtrl) */
++#define ACTOR_PC_POINTER(ps2_offset) (0x180 + 2 * (ps2_offset))
+ #define ACTOR_AUX(ctrl, type) ((type *)(ctrl))
+ /* 0x58..0x5F as one word: bits 16..23 are `flags` */
+ #define ACTOR_STATUS_BITS(ctrl) ((ctrl)->motion.bits)
+@@ -865,10 +979,14 @@ extern SpellParams *spell_def_table;
+ 
+ typedef struct SpellWorkVel {
+     u8 pad_00[0x24];
+-    Particle *active_slot;
++    u32 pc_24;
+     u8 pad_28[0x8];
+     f32 vel[4];
+     u8 pad_40[0x10];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_24[0x98];
++    Particle *active_slot;
+ } SpellWorkVel;
+ 
+ typedef struct SpellWorkFall {
+@@ -899,7 +1017,7 @@ typedef struct SpellWorkDrift {
+ 
+ typedef struct SpellWorkTimed {
+     u8 pad_00[0x24];
+-    void *active_slot;
++    u32 pc_24;
+     u8 pad_28[0x8];
+     f32 move_speed;
+     s32 phase_timer;
+@@ -909,6 +1027,10 @@ typedef struct SpellWorkTimed {
+     u8 pad_44[0x4];
+     s32 extra_a;
+     s32 extra_b;
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_24[0x98];
++    void *active_slot;
+ } SpellWorkTimed;
+ 
+ typedef struct SpellWorkEmit {
+@@ -923,13 +1045,18 @@ typedef struct SpellWorkEmit {
+ 
+ typedef struct SpellWorkMove {
+     u8 pad_00[0x24];
+-    Particle *active_slot;
+-    Particle *effect;
++    u32 pc_24;
++    u32 pc_28;
+     u8 pad_2C[0x4];
+     f32 move_speed;
+     u8 pad_34[0x8];
+     f32 radius;
+     f32 dir[4];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_24[0x98];
++    Particle *active_slot;
++    Particle *effect;
+ } SpellWorkMove;
+ 
+ /* Kinds that wander toward a point: the frames they may seek (0: no limit), their speed, the
+@@ -990,10 +1117,14 @@ typedef struct SpellWorkFanBolt {
+ /* The sky strike spell: the target it struck last and the height it started from. */
+ typedef struct SpellWorkSky {
+     u8 pad_00[0x24];
+-    ActorCtrl *struck_target;
++    u32 pc_24;
+     u8 pad_28[0x14];
+     f32 origin_y;
+     u8 pad_40[0x10];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_24[0x98];
++    ActorCtrl *struck_target;
+ } SpellWorkSky;
+ 
+ /* The vortex spell: the two sizes of the ring it draws (func_001A4A68), grown and shrunk by its
+@@ -1051,18 +1182,30 @@ typedef struct SpellEffectState {
+     u8 pad_00[0x10];
+     s32 remove_flag;
+     u8 pad_14[0x4];
++    u32 pc_18;
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_18[0xB4];
+     Particle *effect;
+ } SpellEffectState;
+ 
+ /* Kinds whose target is another spell (a homing or absorbing spell). */
+ typedef struct SpellTargetSpell {
+     u8 pad_00[0x20];
++    u32 pc_20;
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_20[0xBC];
+     struct Spell *target_spell;
+ } SpellTargetSpell;
+ 
+ /* Kinds whose target is a spell or an actor controller, read as either. */
+ typedef struct SpellTargetAny {
+     u8 pad_00[0x20];
++    u32 pc_20;
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_20[0xBC];
+     void *target_any;
+ } SpellTargetAny;
+ 
+@@ -1074,24 +1217,33 @@ typedef struct Spell {
+     u16 active;
+     u16 spell_id;
+     u32 timer;
+-    ActorCtrl *owner;
++    u32 pc_08;
+     u32 flags;
+     s32 max_timer;
+     s32 sub_timer;
+     s32 state;
+     s32 phase_timer;
+-    ActorCtrl *target;
++    u32 pc_20;
+     u8 work[0x2C];
+     f32 pos[4];
+     f32 rot[4];
+-    ActorAttack *attack;
+-    SpellParams *meta;
++    u32 pc_70;
++    u32 pc_74;
+     s8 active_flag;
+     u8 pad_79[2];
+     s8 se_slot;
+     u8 pad_7C[4];
+     u8 extra[0x20];
+     /* 8-aligned: whole-record copies are ld/sd pairs (InvisibleSpell_Init) */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    ActorCtrl *owner;
++    u8 pc_gap_20[0x28];
++    ActorCtrl *target;
++    u8 pc_gap_70[0x98];
++    ActorAttack *attack;
++    SpellParams *meta;
+ } __attribute__((aligned(8))) Spell;
+ 
+ /* A spell kind's init, update or state function; its tables are called as
+@@ -1111,7 +1263,7 @@ typedef struct SpellHitInfo {
+     u16 spell_id;
+ } SpellHitInfo;
+ 
+-#define SPELL_HIT_INFO ((SpellHitInfo *)0x70000000)
++#define SPELL_HIT_INFO SPR(SpellHitInfo *, 0)
+ 
+ typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
+ 
+@@ -1123,7 +1275,7 @@ typedef s32 (*SpellHitTestFn)(Spell *spell, ActorCtrl *target);
+ #define SPELL_FLAGS_LO(spell) (((u16 *)&(spell)->flags)[0])
+ #define SPELL_FLAGS_HI(spell) (((u16 *)&(spell)->flags)[1])
+ /* kinds that keep their damage where others keep a pointer to their parameters */
+-#define SPELL_DAMAGE(spell) (*(s32 *)&(spell)->meta)
++#define SPELL_DAMAGE(spell) (*(s32 *)&(spell)->pc_74) /* PC: beside the pointer, not in it */
+ 
+ /* The spell and effect pool. */
+ extern Spell menu_spell_slots[0x200];
+diff --git a/include/common.h b/include/common.h
+index 56c80976cf566d506769db2d9a0271eb1d58e648..b411443019c15d3d78cb44fcf7f6410dd77e75db 100644
+--- a/include/common.h
++++ b/include/common.h
+@@ -4,6 +4,9 @@
+ 
+ #include "types.h"
+ 
++/* PC: game RAM, EE addresses and the rest of the PS2's memory model (port/include/port/host.h) */
++#include "port/host.h"
++
+ #define TRUE 1
+ #define FALSE 0
+ 
+diff --git a/include/ee_cache.h b/include/ee_cache.h
+index 53520cf9f38e32645a082456c00ea8324b385e5d..b6005789cd0f5a8307a6fed753ba49c47e0b5cc1 100644
+--- a/include/ee_cache.h
++++ b/include/ee_cache.h
+@@ -4,6 +4,6 @@
+ 
+ /* Prefetches the cache line holding *addr (pref hint, offset(base)); hint 0 is the only one the
+    R5900 implements. The one inline asm allowed outside VU0 code so far (AGENTS.md rule 23). */
+-#define EE_PREFETCH(hint, addr) __asm__("pref %1, %0" : : "m"(*(const u8 *)(addr)), "i"(hint))
++#define EE_PREFETCH(hint, addr) ((void)(addr)) /* PC: the hint is dropped */
+ 
+ #endif
+diff --git a/include/game/collision.h b/include/game/collision.h
+index 1e81d60e35ea8e315d432305fce840e079239e41..87e5a9e6b6f7e5150db63eefe8a089977e586f87 100644
+--- a/include/game/collision.h
++++ b/include/game/collision.h
+@@ -14,10 +14,10 @@ typedef struct CollisionResult {
+ } CollisionResult;
+ 
+ /* The weapon callback reuses the collision result area after the distance is saved. */
+-#define SWING_GUARD_HIT ((ModelDamageInfo *)0x70000000)
+-#define COLLISION_RESULT ((CollisionResult *)0x70000000)
++#define SWING_GUARD_HIT SPR(ModelDamageInfo *, 0)
++#define COLLISION_RESULT SPR(CollisionResult *, 0)
+ /* where the collision tests put a model hit mesh vertices, moved into the world */
+-#define COLLISION_VERTS ((sceVu0FVECTOR *)0x70000100)
++#define COLLISION_VERTS SPR(sceVu0FVECTOR *, 0x100)
+ 
+ /* The same fields, each reached at its own constant address. Through COLLISION_RESULT-> a run of
+    stores in one block shares a base register; retail addresses every field on its own there. */
+diff --git a/include/game/core.h b/include/game/core.h
+index f09f7708ca88652cdabe8c427b2e3ac14070f167..680c62045fa38dc9bc3ef806cdb576115a61f6ea 100644
+--- a/include/game/core.h
++++ b/include/game/core.h
+@@ -48,10 +48,14 @@ extern u8 *stage_asset_buf_c;
+ extern u32 game_frame_counter;
+ 
+ /* The default layout of the memory pool arenas (Memory_ConfigureArenas can restore it). */
+-#define MEMORY_ARENA_MAIN_OFFSET 0x200000
++/* PC: larger than the PS2's 0x200000 and 0x280000. The first area and the tail hold records with pointers (bones,
++   model instances), which take more room here. */
++#define MEMORY_ARENA_MAIN_OFFSET 0x300000
+ #define MEMORY_ARENA_PRIMARY_SIZE 0x1000000
+ #define MEMORY_ARENA_MID_SIZE 0x80000
+-#define MEMORY_ARENA_TAIL_SIZE 0x280000
++#define MEMORY_ARENA_TAIL_SIZE 0x1000000
++#define MEMORY_POOL_SIZE                                                                     \
++    (MEMORY_ARENA_MAIN_OFFSET + MEMORY_ARENA_PRIMARY_SIZE + MEMORY_ARENA_MID_SIZE + MEMORY_ARENA_TAIL_SIZE)
+ 
+ typedef struct MemoryArena {
+     StageControl *stage_header; /* the loaded stage file, also stage_control */
+@@ -122,7 +126,9 @@ extern StageEntitySpawnFlags stage_entity_spawn_flags;
+ extern f32 actor_distant_target[4];
+ extern MemoryArena memory_arena_work;
+ /* the memory pool and the offset and sizes its arenas are carved with */
+-extern u8 memory_pool_storage[];
++/* PC: the pool is in the EE's RAM (at its PS2 address), so that 32-bit words of the files loaded into it can hold
++   addresses in it */
++#define memory_pool_storage EE_RAM_AT(u8 *, 0x0035C700)
+ extern u8 *memory_pool_base;
+ extern u8 *memory_main_pool_addr;
+ extern u8 *tex_preload_cursor;
+diff --git a/include/game/debug.h b/include/game/debug.h
+index edef05466e838e5e48c22c38b894407bfdcd4ae5..54755a809d7b8bec523deeb195fcf7516222cb38 100644
+--- a/include/game/debug.h
++++ b/include/game/debug.h
+@@ -93,7 +93,7 @@ void TextLog_SetWindow(s32 window_x, s32 window_y, s32 width, s32 height, s32 of
+         s32 offset_y, s32 screen_width, s32 screen_height, s32 depth);
+ void TextLog_PutChar(char character, s32 pos_x, s32 pos_y, s32 pos_z);
+ void TextLog_SendGsRegs(void);
+-void TextLog_AppendV(char *format, char *args);
++void TextLog_AppendV(char *format, __builtin_va_list args); /* PC: a va_list */
+ void TextLog_Printf(char *format, ...);
+ void TextLog_Flush(void);
+ void TextLog_SetColor(s32 *color);
+diff --git a/include/game/enemy.h b/include/game/enemy.h
+index 0ce8c8c115a2482c899bb9415c506e3cc953ea57..76d0bb1c98f3efe12b88830c73abda92bdfe910e 100644
+--- a/include/game/enemy.h
++++ b/include/game/enemy.h
+@@ -262,8 +262,12 @@ typedef struct {
+     s32 turn_count;
+     f32 breath_pitch;
+     f32 sweep_angle;
+-    EnemyActionFn action;
++    u32 pc_4C;
+     u8 pad_50[8];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_4C[0x1C0];
++    EnemyActionFn action;
+ } ActorWorkWyvern;
+ 
+ typedef union {
+diff --git a/include/game/gfx.h b/include/game/gfx.h
+index 2ab39ce76f08100908123159f5767c057bd446a4..5f68192922ed9ad9fdbe16344036f4ec9f277b80 100644
+--- a/include/game/gfx.h
++++ b/include/game/gfx.h
+@@ -10,7 +10,7 @@
+ #include "game/math.h"
+ 
+ /* The uncached alias of a pointer into EE main memory. */
+-#define EE_UNCACHED_PTR(p) ((u8 *)(((u32)(p) & 0x0FFFFFFF) | 0x20000000))
++#define EE_UNCACHED_PTR(p) ((u8 *)(p)) /* PC: no uncached alias */
+ 
+ /* The screen top-left corner in GS primitive coordinates (2048 - 320, 2048 - 112). */
+ #define GS_SCREEN_ORIGIN_X 0x6C0
+@@ -50,8 +50,8 @@ extern f32 D_0035B83C;
+ 
+ /* The product the model cull tests build on the scratchpad, and its translation x and z. */
+ #define SPR_CULL_MATRIX ((void *)SPR_VERTEX_BASE)
+-#define SPR_CULL_MATRIX_X (*(f32 *)0x70000030)
+-#define SPR_CULL_MATRIX_Z (*(f32 *)0x70000038)
++#define SPR_CULL_MATRIX_X (*SPR(f32 *, 0x30))
++#define SPR_CULL_MATRIX_Z (*SPR(f32 *, 0x38))
+ /* The stage file's base light matrix and light colour matrix, kept for the time-of-day blend
+    (it adds the sun direction to the first and tints the second with the sky colour). */
+ extern sceVu0FMATRIX D_001FF280;
+@@ -145,13 +145,13 @@ typedef struct ModelPartDef {
+     Uint128 scale;
+     u16 strip_count;
+     u16 pad_32;
+-    ModelStripHeader *strips;
++    EEWord strips; /* (ModelStripHeader *) PC: an EE address, as the file has 4 bytes for it */
+     u16 vert_count;
+     u16 pad_3A;
+-    sceVu0FVECTOR *verts;
++    EEWord verts; /* (sceVu0FVECTOR *) */
+     u16 norm_count;
+     u16 pad_42;
+-    Uint128 *norms;
++    EEWord norms; /* (Uint128 *) */
+     u32 pad_48[2];
+ } ModelPartDef;
+ 
+@@ -217,7 +217,7 @@ typedef struct {
+ 
+ /* A texture chunk address, summed as an integer: the table start plus the entry offset. */
+ typedef union {
+-    u32 addr;
++    uptr addr; /* PC: a host address */
+     u8 *ptr;
+ } TextureChunkAddr;
+ 
+@@ -257,7 +257,7 @@ typedef struct {
+ /* A model's HMD data (ModelInstance.hmd_data): group_count ModelHmdGroup records, each followed
+    by its entries. An entry's target is a scratchpad quadword index until the loader relocates it. */
+ typedef struct {
+-    f32 *target;
++    EEWord target; /* (f32 *) PC: an EE address, as the file has 4 bytes for it */
+     s32 color[3];
+ } ModelHmdEntry;
+ 
+@@ -277,8 +277,8 @@ typedef union {
+ 
+ typedef struct ModelHmdHeader {
+     u32 group_count;
+-    ModelHmdGroup *groups;
+-    sceVu0FVECTOR *verts;
++    EEWord groups; /* (ModelHmdGroup *) */
++    EEWord verts; /* (sceVu0FVECTOR *) */
+     u32 vert_count;
+     f32 radius;
+     u8 pad_14[0xC];
+@@ -294,8 +294,8 @@ typedef union {
+ /* The word of a model's draw packet that gives a mesh the matrix of its bone: the mesh's offset
+    summed as an integer with the start of the packet's matrix words. */
+ typedef union {
+-    u32 addr;
+-    f32 (**matrix)[4];
++    uptr addr; /* PC: a host address */
++    EEWord *matrix; /* (sceVu0FMATRIX *) the DMA tag's address word */
+ } ModelPacketMatrixSlot;
+ 
+ /* A model pack: the models to bind into entity_model_slots, then their texture table. */
+@@ -384,10 +384,10 @@ typedef struct {
+     GifQword tex_tag;
+     GifQword tex2_tag;
+     u8 pad_C0[0x10];
+-    GifPointVertex *strip_cursor;
+-    ModelPartDef *current_part;
+-    ModelStripHeader *strip_head;
+-    ModelStripVertex *strip_vert;
++    EEWord strip_cursor; /* (GifPointVertex *) PC: EE addresses, which keep the scratchpad's offsets */
++    EEWord current_part; /* (ModelPartDef *) */
++    EEWord strip_head; /* (ModelStripHeader *) */
++    EEWord strip_vert; /* (ModelStripVertex *) */
+     GifCursor cursor;
+     GifCursor tex_cursor;
+ } SprGifArea;
+@@ -403,7 +403,7 @@ void GifPrim_DrawShadedTriangle(
+ void func_00109090(s32 *color, SpriteVertex *verts, u32 prim);
+ void GifPrim_DrawNearestSprite(s32 *color, SpriteVertex *verts, u64 tex0, f32 *tex_uv, u32 prim);
+ 
+-#define SPR_VERTEX_BASE 0x70000000
++#define SPR_VERTEX_BASE ((uptr)ee_scratchpad) /* PC: a host address */
+ #define SPR_VERTEX_AT(base, index) ((SpriteVertex *)((index) * sizeof(SpriteVertex) + (base)))
+ #define SPR_GIF_AREA ((SprGifArea *)SPR_VERTEX_BASE)
+ /* Fog projection reuses the scratchpad for the array of projected vertices. */
+diff --git a/include/game/map.h b/include/game/map.h
+index c4d7678aa495a9589d667e13080148f66b4842f0..d245bd2282cbc8aef310e15f01a3dac4b51026e6 100644
+--- a/include/game/map.h
++++ b/include/game/map.h
+@@ -130,7 +130,7 @@ void map_stalker_action_chase(ActorCtrl *ctrl, ModelInstance *actor);
+ void map_stalker_action_wait(ActorCtrl *ctrl, ModelInstance *actor);
+ void map_stalker_cleanup(ActorCtrl *ctrl);
+ void map_stalker_on_hit(ActorCtrl *ctrl);
+-void map_stalker_on_die(ActorCtrl *ctrl, s32 param);
++void map_stalker_on_die(ActorCtrl *ctrl, void *param);
+ void map_stalker_action_submerge(ActorCtrl *ctrl, ModelInstance *actor);
+ void map_stalker_set_phase(ActorCtrl *ctrl, s8 phase);
+ s8 map_stalker_get_phase(ActorCtrl *ctrl);
+diff --git a/include/game/map_object.h b/include/game/map_object.h
+index b6bf2ce1ebcfc422c37973783fe6ff4b8d245ac6..c5d2ae3adbd6006024de0b20d1cc3f3fd9ec4362 100644
+--- a/include/game/map_object.h
++++ b/include/game/map_object.h
+@@ -73,7 +73,7 @@ s32 mapobj_winged_blend_idle(ActorCtrl *ctrl, s32 timer);
+ void mapobj_winged_update(ActorCtrl *ctrl, ModelInstance *actor);
+ void mapobj_winged_aim_bones(ActorCtrl *ctrl, ModelInstance *actor);
+ void mapobj_winged_on_hit(ActorCtrl *ctrl);
+-void mapobj_winged_on_damage(ActorCtrl *ctrl, s32 hit_info);
++void mapobj_winged_on_damage(ActorCtrl *ctrl, void *hit_info);
+ void func_0014C110(ActorCtrl *ctrl, ModelInstance *actor);
+ void Flyer_Init(ActorCtrl *ctrl);
+ void WingedFlyer_Init(ActorCtrl *ctrl);
+diff --git a/include/game/math.h b/include/game/math.h
+index f147d4381c14075fa82090a9a45ee0352dc47fd7..3d2089fa88bc53359bbde00b94aeb443fbf6a171 100644
+--- a/include/game/math.h
++++ b/include/game/math.h
+@@ -4,6 +4,7 @@
+ #include "common.h"
+ #include "actor.h"
+ #include "sdk/libvu0.h"
++#include "port/vu0_macro.h" /* PC: the VU0 instructions as C */
+ 
+ /* Sine of 4096 steps of a full turn; the cosine of step i is entry i + 0x400. */
+ extern f32 sin_cos_table[];
+@@ -52,1181 +53,1083 @@ void Vector_Subtract(void *dst, void *lhs, void *rhs);
+ void Vector_Scale(void *dst, void *src, f32 scale);
+ void Vector_Cross(void *dst, void *lhs, void *rhs);
+ 
+-/* The VU0 macro-mode code of math/vu0.c, one macro per function. A host port needs a C version
+-   of each (VU0 arithmetic is not IEEE 754 at the edges). */
++/* The VU0 macro-mode code of math/vu0.c, one macro per function. PC: each instruction is an
++   operation of port/vu0_macro.h. */
+ #define VU0_LOAD_MATRIX(matrix)              \
+-    __asm__ volatile("lqc2 $vf1, 0x0(%0)\n"  \
+-                     "lqc2 $vf2, 0x10(%0)\n" \
+-                     "lqc2 $vf3, 0x20(%0)\n" \
+-                     "lqc2 $vf4, 0x30(%0)\n" \
+-            :                                \
+-            : "r"(matrix))
++    do { \
++        const void *vu_p0 = matrix; \
++        vu0_lqc2(1, vu_p0, 0); \
++        vu0_lqc2(2, vu_p0, 0x10); \
++        vu0_lqc2(3, vu_p0, 0x20); \
++        vu0_lqc2(4, vu_p0, 0x30); \
++    } while (0)
+ 
+ /* dst = the matrix Vu0_LoadMatrix left in vf1-vf4 times src, for one vector and for three */
+ #define VU0_APPLY_LOADED_MATRIX(dst, src)                \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"             \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, 0x0(%0)\n"             \
+-            :                                            \
+-            : "r"(dst), "r"(src)                         \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_APPLY_LOADED_MATRIX3(dst0, dst1, dst2, src0, src1, src2)           \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%3)\n"                                   \
+-                     "lqc2 $vf17, 0x0(%4)\n"                                   \
+-                     "lqc2 $vf18, 0x0(%5)\n"                                   \
+-                     "vnop\n"                                                  \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"                         \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"                        \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"                        \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n"                       \
+-                     "vmulax.xyzw ACC, $vf1, $vf17x\n"                         \
+-                     "vmadday.xyzw ACC, $vf2, $vf17y\n"                        \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf17z\n"                        \
+-                     "vmaddw.xyzw $vf17, $vf4, $vf17w\n"                       \
+-                     "vmulax.xyzw ACC, $vf1, $vf18x\n"                         \
+-                     "vmadday.xyzw ACC, $vf2, $vf18y\n"                        \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf18z\n"                        \
+-                     "vmaddw.xyzw $vf18, $vf4, $vf18w\n"                       \
+-                     "sqc2 $vf16, 0x0(%0)\n"                                   \
+-                     "sqc2 $vf17, 0x0(%1)\n"                                   \
+-                     "vnop\n"                                                  \
+-                     "sqc2 $vf18, 0x0(%2)\n"                                   \
+-            :                                                                  \
+-            : "r"(dst0), "r"(dst1), "r"(dst2), "r"(src0), "r"(src1), "r"(src2) \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst0; \
++        void *vu_p1 = dst1; \
++        void *vu_p2 = dst2; \
++        const void *vu_p3 = src0; \
++        const void *vu_p4 = src1; \
++        const void *vu_p5 = src2; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(17, 2)); \
++        vu0_madd_f(VU0_XYZW, 17, 4, vu0_lane(17, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 4, vu0_lane(18, 3)); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ /* The edges a - b and c - b of a triangle and their cross product (the unnormalised normal) */
+ #define VU0_TRIANGLE_EDGES_NORMAL(edge_a, edge_c, normal, a, b, c)          \
+-    __asm__ volatile("lqc2 $vf16, 0(%3)\n"                                  \
+-                     "lqc2 $vf17, 0(%4)\n"                                  \
+-                     "lqc2 $vf18, 0(%5)\n"                                  \
+-                     "vnop\n"                                               \
+-                     "vnop\n"                                               \
+-                     "vsub.xyz $vf19, $vf16, $vf17\n"                       \
+-                     "vsub.xyz $vf20, $vf18, $vf17\n"                       \
+-                     "vnop\n"                                               \
+-                     "vnop\n"                                               \
+-                     "vnop\n"                                               \
+-                     "vopmula.xyz ACC, $vf19, $vf20\n"                      \
+-                     "vopmsub.xyz $vf16, $vf20, $vf19\n"                    \
+-                     "sqc2 $vf19, 0(%0)\n"                                  \
+-                     "sqc2 $vf20, 0(%1)\n"                                  \
+-                     "vnop\n"                                               \
+-                     "sqc2 $vf16, 0(%2)\n"                                  \
+-            :                                                               \
+-            : "r"(edge_a), "r"(edge_c), "r"(normal), "r"(a), "r"(b), "r"(c) \
+-            : "memory")
++    do { \
++        void *vu_p0 = edge_a; \
++        void *vu_p1 = edge_c; \
++        void *vu_p2 = normal; \
++        const void *vu_p3 = a; \
++        const void *vu_p4 = b; \
++        const void *vu_p5 = c; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_sub(VU0_XYZ, 19, 16, 17); \
++        vu0_sub(VU0_XYZ, 20, 18, 17); \
++        vu0_opmula(19, 20); \
++        vu0_opmsub(16, 20, 19); \
++        vu0_sqc2(19, vu_p0, 0); \
++        vu0_sqc2(20, vu_p1, 0); \
++        vu0_sqc2(16, vu_p2, 0); \
++    } while (0)
+ 
+ /* v.xyz = v.xyz * v.xyz */
+ #define VU0_VECTOR_SQUARE_XYZ(v)                      \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"          \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "vmul.xyz $vf16, $vf16, $vf16\n" \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "sqc2 $vf16, 0x0(%0)\n"          \
+-            :                                         \
+-            : "r"(v)                                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = v; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_mul(VU0_XYZ, 16, 16, 16); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* Load the matrix product into the VU0 projection registers. */
+ #define VU0_LOAD_MATRIX_PRODUCT(lhs, rhs)                \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"             \
+-                     "lqc2 $vf17, 0x10(%0)\n"            \
+-                     "lqc2 $vf18, 0x20(%0)\n"            \
+-                     "lqc2 $vf19, 0x30(%0)\n"            \
+-                     "lqc2 $vf22, 0x0(%1)\n"             \
+-                     "lqc2 $vf23, 0x10(%1)\n"            \
+-                     "lqc2 $vf24, 0x20(%1)\n"            \
+-                     "lqc2 $vf25, 0x30(%1)\n"            \
+-                     "vmulax.xyzw ACC, $vf16, $vf22x\n"  \
+-                     "vmadday.xyzw ACC, $vf17, $vf22y\n" \
+-                     "vmaddaz.xyzw ACC, $vf18, $vf22z\n" \
+-                     "vmaddw.xyzw $vf1, $vf19, $vf22w\n" \
+-                     "vmulax.xyzw ACC, $vf16, $vf23x\n"  \
+-                     "vmadday.xyzw ACC, $vf17, $vf23y\n" \
+-                     "vmaddaz.xyzw ACC, $vf18, $vf23z\n" \
+-                     "vmaddw.xyzw $vf2, $vf19, $vf23w\n" \
+-                     "vmulax.xyzw ACC, $vf16, $vf24x\n"  \
+-                     "vmadday.xyzw ACC, $vf17, $vf24y\n" \
+-                     "vmaddaz.xyzw ACC, $vf18, $vf24z\n" \
+-                     "vmaddw.xyzw $vf3, $vf19, $vf24w\n" \
+-                     "vmulax.xyzw ACC, $vf16, $vf25x\n"  \
+-                     "vmadday.xyzw ACC, $vf17, $vf25y\n" \
+-                     "vmaddaz.xyzw ACC, $vf18, $vf25z\n" \
+-                     "vmaddw.xyzw $vf4, $vf19, $vf25w\n" \
+-            :                                            \
+-            : "r"(lhs), "r"(rhs))
++    do { \
++        const void *vu_p0 = lhs; \
++        const void *vu_p1 = rhs; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_lqc2(17, vu_p0, 0x10); \
++        vu0_lqc2(18, vu_p0, 0x20); \
++        vu0_lqc2(19, vu_p0, 0x30); \
++        vu0_lqc2(22, vu_p1, 0); \
++        vu0_lqc2(23, vu_p1, 0x10); \
++        vu0_lqc2(24, vu_p1, 0x20); \
++        vu0_lqc2(25, vu_p1, 0x30); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 16, vu0_lane(22, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 17, vu0_lane(22, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 18, vu0_lane(22, 2)); \
++        vu0_madd_f(VU0_XYZW, 1, 19, vu0_lane(22, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 16, vu0_lane(23, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 17, vu0_lane(23, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 18, vu0_lane(23, 2)); \
++        vu0_madd_f(VU0_XYZW, 2, 19, vu0_lane(23, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 16, vu0_lane(24, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 17, vu0_lane(24, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 18, vu0_lane(24, 2)); \
++        vu0_madd_f(VU0_XYZW, 3, 19, vu0_lane(24, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 16, vu0_lane(25, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 17, vu0_lane(25, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 18, vu0_lane(25, 2)); \
++        vu0_madd_f(VU0_XYZW, 4, 19, vu0_lane(25, 3)); \
++    } while (0)
+ 
+ /* Project positions and write the reciprocal W into component 3 of each texture vector. */
+ #define VU0_PROJECT_Q3(s0, s1, s2, v0, v1, v2, q0, q1, q2)                                    \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%3)\n"                                                  \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"                                       \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n"                                      \
+-                     "lqc2 $vf17, 0x0(%4)\n"                                                  \
+-                     "lqc2 $vf18, 0x0(%5)\n"                                                  \
+-                     "vnop\n"                                                                 \
+-                     "vdiv Q, $vf0w, $vf16w\n"                                                \
+-                     "vnop\n"                                                                 \
+-                     "vmulax.xyzw ACC, $vf1, $vf17x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf17y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf17z\n"                                       \
+-                     "vmaddw.xyzw $vf17, $vf4, $vf17w\n"                                      \
+-                     "vmulax.xyzw ACC, $vf1, $vf18x\n"                                        \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"                                           \
+-                     "vmulq.w $vf31, $vf0, Q\n"                                               \
+-                     "vmadday.xyzw ACC, $vf2, $vf18y\n"                                       \
+-                     "vdiv Q, $vf0w, $vf17w\n"                                                \
+-                     "vnop\n"                                                                 \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf18z\n"                                       \
+-                     "vmaddw.xyzw $vf18, $vf4, $vf18w\n"                                      \
+-                     "vftoi4.xyzw $vf16, $vf26\n"                                             \
+-                     "sqc2 $vf31, 0x0(%6)\n"                                                  \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vmulq.xyzw $vf27, $vf17, Q\n"                                           \
+-                     "vmulq.w $vf31, $vf0, Q\n"                                               \
+-                     "vdiv Q, $vf0w, $vf18w\n"                                                \
+-                     "sqc2 $vf16, 0x0(%0)\n"                                                  \
+-                     "vnop\n"                                                                 \
+-                     "vftoi4.xyzw $vf17, $vf27\n"                                             \
+-                     "sqc2 $vf31, 0x0(%7)\n"                                                  \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vmulq.xyzw $vf28, $vf18, Q\n"                                           \
+-                     "sqc2 $vf17, 0x0(%1)\n"                                                  \
+-                     "vmulq.w $vf31, $vf0, Q\n"                                               \
+-                     "vnop\n"                                                                 \
+-                     "vftoi4.xyzw $vf18, $vf28\n"                                             \
+-                     "vnop\n"                                                                 \
+-                     "sqc2 $vf31, 0x0(%8)\n"                                                  \
+-                     "vnop\n"                                                                 \
+-                     "sqc2 $vf18, 0x0(%2)\n"                                                  \
+-            :                                                                                 \
+-            : "r"(s0), "r"(s1), "r"(s2), "r"(v0), "r"(v1), "r"(v2), "r"(q0), "r"(q1), "r"(q2) \
+-            : "memory")
++    do { \
++        void *vu_p0 = s0; \
++        void *vu_p1 = s1; \
++        void *vu_p2 = s2; \
++        const void *vu_p3 = v0; \
++        const void *vu_p4 = v1; \
++        const void *vu_p5 = v2; \
++        void *vu_p6 = q0; \
++        void *vu_p7 = q1; \
++        void *vu_p8 = q2; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(17, 2)); \
++        vu0_madd_f(VU0_XYZW, 17, 4, vu0_lane(17, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(18, 0)); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_mul_f(VU0_W, 31, 0, ee_vu0.q); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(18, 1)); \
++        vu0_div_q(0, 3, 17, 3); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 4, vu0_lane(18, 3)); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_sqc2(31, vu_p6, 0); \
++        vu0_mul_f(VU0_XYZW, 27, 17, ee_vu0.q); \
++        vu0_mul_f(VU0_W, 31, 0, ee_vu0.q); \
++        vu0_div_q(0, 3, 18, 3); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_ftoi(17, 27, 4); \
++        vu0_sqc2(31, vu_p7, 0); \
++        vu0_mul_f(VU0_XYZW, 28, 18, ee_vu0.q); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_mul_f(VU0_W, 31, 0, ee_vu0.q); \
++        vu0_ftoi(18, 28, 4); \
++        vu0_sqc2(31, vu_p8, 0); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ #define VU0_PROJECT_Q(s0, v0, q0)                        \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"             \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vdiv Q, $vf0w, $vf16w\n"           \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"      \
+-                     "vmulq.w $vf31, $vf0, Q\n"          \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi4.xyzw $vf16, $vf26\n"        \
+-                     "sqc2 $vf31, 0x0(%2)\n"             \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, 0x0(%0)\n"             \
+-            :                                            \
+-            : "r"(s0), "r"(v0), "r"(q0)                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = s0; \
++        const void *vu_p1 = v0; \
++        void *vu_p2 = q0; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_mul_f(VU0_W, 31, 0, ee_vu0.q); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_sqc2(31, vu_p2, 0); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* A VU0 load reads the entire quadword. An array operand changes the stack layout. */
+ #define VU0_QUADWORD(addr) (*(const Uint128 *)(addr))
+ 
+ /* Only the texture vector is written. A global memory clobber would reload the clip flag. */
+ #define VU0_TRANSFORM_SHADOW_VERTEX(out, v0)             \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"             \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, %0\n"                  \
+-            : "=m"(*(out))                               \
+-            : "r"(v0), "m"(VU0_QUADWORD(v0)))
++    do { \
++        void *vu_p0 = out; \
++        const void *vu_p1 = v0; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_LOAD_STRIP_COLOR(color) \
+-    __asm__ volatile("lqc2 $vf17, 0x0(%0)\n" : : "r"(color) : "memory")
++    do { \
++        const void *vu_p0 = color; \
++        vu0_lqc2(17, vu_p0, 0); \
++    } while (0)
+ 
+ /* The VU colour persists for one strip. Each vertex receives it and the projected position. */
+ #define VU0_COPY_STRIP_VERTEX(vertex, screen)            \
+-    __asm__ volatile("lqc2 $vf16, %2\n"                  \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf17, %0\n"                  \
+-                     "sqc2 $vf16, %1\n"                  \
+-            : "=m"((vertex)->rgbaq), "=m"((vertex)->xyz) \
+-            : "m"(*(screen)))
++    do { \
++        void *vu_p0 = &(vertex)->rgbaq; \
++        void *vu_p1 = &(vertex)->xyz; \
++        const void *vu_p2 = screen; \
++        vu0_lqc2(16, vu_p2, 0); \
++        vu0_sqc2(17, vu_p0, 0); \
++        vu0_sqc2(16, vu_p1, 0); \
++    } while (0)
+ 
+ /* The flat draw supplies both addresses explicitly to keep the packet cursor increment separate. */
+ #define VU0_COPY_FLAT_VERTEX(vertex, screen)  \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%2)\n"  \
+-                     "vnop\n"                 \
+-                     "vnop\n"                 \
+-                     "sqc2 $vf17, 0x0(%1)\n"  \
+-                     "sqc2 $vf16, 0x10(%1)\n" \
+-            : "=m"(*(vertex))                 \
+-            : "r"(vertex), "r"(screen), "m"(*(screen)))
++    do { \
++        void *vu_p1 = vertex; \
++        const void *vu_p2 = screen; \
++        vu0_lqc2(16, vu_p2, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_sqc2(16, vu_p1, 0x10); \
++    } while (0)
+ 
+ /* Both loads use addresses, so the memory clobber covers their inputs. */
+ #define VU0_COPY_SKY_VERTEX(vertex, screen, color)       \
+-    __asm__ volatile("lqc2 $vf16, 0(%2)\n"               \
+-                     "lqc2 $vf17, 0(%3)\n"               \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, %0\n"                  \
+-                     "sqc2 $vf17, %1\n"                  \
+-            : "=m"((vertex)->xyz), "=m"((vertex)->rgbaq) \
+-            : "r"(screen), "r"(color)                    \
+-            : "memory")
++    do { \
++        void *vu_p0 = &(vertex)->xyz; \
++        void *vu_p1 = &(vertex)->rgbaq; \
++        const void *vu_p2 = screen; \
++        const void *vu_p3 = color; \
++        vu0_lqc2(16, vu_p2, 0); \
++        vu0_lqc2(17, vu_p3, 0); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++    } while (0)
+ 
+ #define VU0_COPY_TEXTURED_SHADOW_VERTEX(vertex, screen, uv) \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"                \
+-                     "lqc2 $vf18, 0x0(%2)\n"                \
+-                     "vnop\n"                               \
+-                     "sqc2 $vf17, 0x10(%0)\n"               \
+-                     "sqc2 $vf16, 0x20(%0)\n"               \
+-                     "sqc2 $vf18, 0x0(%0)\n"                \
+-            :                                               \
+-            : "r"(vertex), "r"(screen), "r"(uv)             \
+-            : "memory")
++    do { \
++        void *vu_p0 = vertex; \
++        const void *vu_p1 = screen; \
++        const void *vu_p2 = uv; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(18, vu_p2, 0); \
++        vu0_sqc2(17, vu_p0, 0x10); \
++        vu0_sqc2(16, vu_p0, 0x20); \
++        vu0_sqc2(18, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_LOAD_STRIP_POS(screen) \
+-    __asm__ volatile("lqc2 $vf16, %0\n" : : "m"(VU0_QUADWORD(screen)))
++    do { \
++        const void *vu_p0 = screen; \
++        vu0_lqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_STORE_STRIP_VERTEX(vertex)  \
+-    __asm__ volatile("vnop\n"           \
+-                     "sqc2 $vf17, %0\n" \
+-                     "sqc2 $vf16, %1\n" \
+-            : "=m"((vertex)->rgbaq), "=m"((vertex)->xyz))
++    do { \
++        void *vu_p0 = &(vertex)->rgbaq; \
++        void *vu_p1 = &(vertex)->xyz; \
++        vu0_sqc2(17, vu_p0, 0); \
++        vu0_sqc2(16, vu_p1, 0); \
++    } while (0)
+ 
+ #define VU0_COPY_LIT_VERTEX(vertex, screen, color) \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"       \
+-                     "lqc2 $vf17, 0x0(%2)\n"       \
+-                     "vnop\n"                      \
+-                     "vnop\n"                      \
+-                     "sqc2 $vf16, 0x20(%0)\n"      \
+-                     "sqc2 $vf17, 0x10(%0)\n"      \
+-            :                                      \
+-            : "r"(vertex), "r"(screen), "r"(color) \
+-            : "memory")
++    do { \
++        void *vu_p0 = vertex; \
++        const void *vu_p1 = screen; \
++        const void *vu_p2 = color; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_sqc2(16, vu_p0, 0x20); \
++        vu0_sqc2(17, vu_p0, 0x10); \
++    } while (0)
+ 
+ #define VU0_LOAD_LIT_VERTEX(screen, color)   \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n" \
+-                     "lqc2 $vf17, 0x0(%1)\n" \
+-            :                                \
+-            : "r"(screen), "r"(color)        \
+-            : "memory")
++    do { \
++        const void *vu_p0 = screen; \
++        const void *vu_p1 = color; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_lqc2(17, vu_p1, 0); \
++    } while (0)
+ #define VU0_STORE_LIT_VERTEX(vertex)    \
+-    __asm__ volatile("vnop\n"           \
+-                     "sqc2 $vf16, %0\n" \
+-                     "sqc2 $vf17, %1\n" \
+-            : "=m"((vertex)->xyz), "=m"((vertex)->rgbaq))
++    do { \
++        void *vu_p0 = &(vertex)->xyz; \
++        void *vu_p1 = &(vertex)->rgbaq; \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++    } while (0)
+ 
+ #define VU0_LIGHT_COLORS3(normal0, normal1, normal2, color0, color1, color2) \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"                                 \
+-                     "lqc2 $vf17, 0x0(%1)\n"                                 \
+-                     "lqc2 $vf18, 0x0(%2)\n"                                 \
+-            :                                                                \
+-            : "r"(normal0), "r"(normal1), "r"(normal2));                     \
+-    __asm__ volatile("lqc2 $vf19, 0x0(%0)\n"                                 \
+-                     "lqc2 $vf20, 0x0(%1)\n"                                 \
+-                     "lqc2 $vf21, 0x0(%2)\n"                                 \
+-                     "vmulax.xyzw ACC, $vf5, $vf16x\n"                       \
+-                     "vmadday.xyzw ACC, $vf6, $vf16y\n"                      \
+-                     "vmaddz.xyzw $vf16, $vf7, $vf16z\n"                     \
+-                     "vmulax.xyzw ACC, $vf5, $vf17x\n"                       \
+-                     "vmadday.xyzw ACC, $vf6, $vf17y\n"                      \
+-                     "vmaddz.xyzw $vf17, $vf7, $vf17z\n"                     \
+-                     "vmaxx.xyzw $vf16, $vf16, $vf0x\n"                      \
+-                     "vmulax.xyzw ACC, $vf5, $vf18x\n"                       \
+-                     "vmadday.xyzw ACC, $vf6, $vf18y\n"                      \
+-                     "vmaddz.xyzw $vf18, $vf7, $vf18z\n"                     \
+-                     "vmaxx.xyzw $vf17, $vf17, $vf0x\n"                      \
+-                     "vmulax.xyzw ACC, $vf8, $vf16x\n"                       \
+-                     "vmadday.xyzw ACC, $vf9, $vf16y\n"                      \
+-                     "vmaxx.xyzw $vf18, $vf18, $vf0x\n"                      \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf16z\n"                     \
+-                     "vmaddw.xyzw $vf16, $vf11, $vf0w\n"                     \
+-                     "vmulax.xyzw ACC, $vf8, $vf17x\n"                       \
+-                     "vmadday.xyzw ACC, $vf9, $vf17y\n"                      \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf17z\n"                     \
+-                     "vmaddw.xyzw $vf17, $vf11, $vf0w\n"                     \
+-                     "vmul.xyzw $vf16, $vf16, $vf19\n"                       \
+-                     "vmulax.xyzw ACC, $vf8, $vf18x\n"                       \
+-                     "vmadday.xyzw ACC, $vf9, $vf18y\n"                      \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf18z\n"                     \
+-                     "vmaddw.xyzw $vf18, $vf11, $vf0w\n"                     \
+-                     "vmul.xyzw $vf17, $vf17, $vf20\n"                       \
+-                     "vftoi0.xyzw $vf16, $vf16\n"                            \
+-                     "vnop\n"                                                \
+-                     "vmul.xyzw $vf18, $vf18, $vf21\n"                       \
+-                     "vftoi0.xyzw $vf17, $vf17\n"                            \
+-                     "vnop\n"                                                \
+-                     "vnop\n"                                                \
+-                     "vftoi0.xyzw $vf18, $vf18\n"                            \
+-            :                                                                \
+-            : "r"(color0), "r"(color1), "r"(color2))
++    do { \
++        const void *vu_p0 = normal0; \
++        const void *vu_p1 = normal1; \
++        const void *vu_p2 = normal2; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_lqc2(17, vu_p1, 0); \
++        vu0_lqc2(18, vu_p2, 0); \
++    } while (0);                     \
++    do { \
++        const void *vu_p0 = color0; \
++        const void *vu_p1 = color1; \
++        const void *vu_p2 = color2; \
++        vu0_lqc2(19, vu_p0, 0); \
++        vu0_lqc2(20, vu_p1, 0); \
++        vu0_lqc2(21, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, 16, 7, vu0_lane(16, 2)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, 17, 7, vu0_lane(17, 2)); \
++        vu0_max_f(VU0_XYZW, 16, 16, vu0_lane(0, 0)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, 18, 7, vu0_lane(18, 2)); \
++        vu0_max_f(VU0_XYZW, 17, 17, vu0_lane(0, 0)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(16, 1)); \
++        vu0_max_f(VU0_XYZW, 18, 18, vu0_lane(0, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 11, vu0_lane(0, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(17, 2)); \
++        vu0_madd_f(VU0_XYZW, 17, 11, vu0_lane(0, 3)); \
++        vu0_mul(VU0_XYZW, 16, 16, 19); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 11, vu0_lane(0, 3)); \
++        vu0_mul(VU0_XYZW, 17, 17, 20); \
++        vu0_ftoi(16, 16, 0); \
++        vu0_mul(VU0_XYZW, 18, 18, 21); \
++        vu0_ftoi(17, 17, 0); \
++        vu0_ftoi(18, 18, 0); \
++    } while (0)
+ 
+ #define VU0_STORE_COLORS3(color_out0, color_out1, color_out2)   \
+-    __asm__ volatile("vnop\n"                                   \
+-                     "vnop\n"                                   \
+-                     "vnop\n"                                   \
+-                     "sqc2 $vf16, 0x0(%0)\n"                    \
+-                     "sqc2 $vf17, 0x0(%1)\n"                    \
+-                     "sqc2 $vf18, 0x0(%2)\n"                    \
+-            :                                                   \
+-            : "r"(color_out0), "r"(color_out1), "r"(color_out2) \
+-            : "memory")
++    do { \
++        void *vu_p0 = color_out0; \
++        void *vu_p1 = color_out1; \
++        void *vu_p2 = color_out2; \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ #define VU0_LIGHT_COLOR_N(color_out, normal, color)      \
+-    __asm__ volatile("lqc2 $vf16, 0(%0)\n"               \
+-                     "lqc2 $vf19, 0(%1)\n"               \
+-            :                                            \
+-            : "r"(normal), "r"(color));                  \
+-    __asm__ volatile("vmulax.xyzw ACC, $vf5, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf6, $vf16y\n"  \
+-                     "vmaddz.xyzw $vf16, $vf7, $vf16z\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmaxx.xyzw $vf16, $vf16, $vf0x\n"  \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-            :                                            \
+-            :);                                          \
+-    __asm__ volatile("vmulax.xyzw ACC, $vf8, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf9, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf16z\n" \
+-                     "vmaddw.xyzw $vf16, $vf11, $vf0w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmul.xyzw $vf16, $vf16, $vf19\n"   \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi0.xyzw $vf16, $vf16\n"        \
+-            :                                            \
+-            :);                                          \
+-    __asm__ volatile("vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, 0(%0)\n"               \
+-            :                                            \
+-            : "r"(color_out)                             \
+-            : "memory")
++    do { \
++        const void *vu_p0 = normal; \
++        const void *vu_p1 = color; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_lqc2(19, vu_p1, 0); \
++    } while (0);                  \
++    do { \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, 16, 7, vu0_lane(16, 2)); \
++        vu0_max_f(VU0_XYZW, 16, 16, vu0_lane(0, 0)); \
++    } while (0);                                          \
++    do { \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 11, vu0_lane(0, 3)); \
++        vu0_mul(VU0_XYZW, 16, 16, 19); \
++        vu0_ftoi(16, 16, 0); \
++    } while (0);                                          \
++    do { \
++        void *vu_p0 = color_out; \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* Retail computes all three addresses in both passes. Only the overlay loads the UV. */
+ #define VU0_COPY_ENV_BASE_VERTEX(vertex, screen, color, unused_uv) \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"                       \
+-                     "lqc2 $vf17, 0x0(%2)\n"                       \
+-                     "vnop\n"                                      \
+-                     "vnop\n"                                      \
+-                     "sqc2 $vf16, 0x20(%0)\n"                      \
+-                     "sqc2 $vf17, 0x10(%0)\n"                      \
+-            :                                                      \
+-            : "r"(vertex), "r"(screen), "r"(color), "r"(unused_uv) \
+-            : "memory")
++    do { \
++        void *vu_p0 = vertex; \
++        const void *vu_p1 = screen; \
++        const void *vu_p2 = color; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_sqc2(16, vu_p0, 0x20); \
++        vu0_sqc2(17, vu_p0, 0x10); \
++    } while (0)
+ 
+ #define VU0_COPY_ENV_OVERLAY_VERTEX(vertex, screen, color, uv) \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"                   \
+-                     "lqc2 $vf17, 0x0(%2)\n"                   \
+-                     "lqc2 $vf18, 0x0(%3)\n"                   \
+-                     "vnop\n"                                  \
+-                     "sqc2 $vf16, 0x20(%0)\n"                  \
+-                     "sqc2 $vf17, 0x10(%0)\n"                  \
+-                     "sqc2 $vf18, 0x0(%0)\n"                   \
+-            :                                                  \
+-            : "r"(vertex), "r"(screen), "r"(color), "r"(uv)    \
+-            : "memory")
++    do { \
++        void *vu_p0 = vertex; \
++        const void *vu_p1 = screen; \
++        const void *vu_p2 = color; \
++        const void *vu_p3 = uv; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_lqc2(18, vu_p3, 0); \
++        vu0_sqc2(16, vu_p0, 0x20); \
++        vu0_sqc2(17, vu_p0, 0x10); \
++        vu0_sqc2(18, vu_p0, 0); \
++    } while (0)
+ 
+ /* Reflection of the eye vector about three normals (d = 2 * dot(eye, normal)), z + 1. */
+ #define VU0_REFLECT3(out, n0, n1, n2, d0, d1, d2, one, eye)                                      \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"                                                     \
+-                     "qmtc2.ni %3, $vf31\n"                                                      \
+-                     "lqc2 $vf26, 0x0(%7)\n"                                                     \
+-                     "lqc2 $vf17, 0x0(%1)\n"                                                     \
+-                     "lqc2 $vf18, 0x0(%2)\n"                                                     \
+-                     "vmulx.xyz $vf16, $vf16, $vf31x\n"                                          \
+-                     "qmtc2.ni %4, $vf31\n"                                                      \
+-                     "qmtc2.ni %5, $vf27\n"                                                      \
+-                     "ctc2.ni %6, $vi21\n"                                                       \
+-                     "vsub.xyz $vf16, $vf16, $vf26\n"                                            \
+-                     "vmulx.xyz $vf17, $vf17, $vf31x\n"                                          \
+-                     "vmulx.xyz $vf18, $vf18, $vf27x\n"                                          \
+-                     "vnop\n"                                                                    \
+-                     "vaddi.z $vf16, $vf16, I\n"                                                 \
+-                     "vsub.xyz $vf17, $vf17, $vf26\n"                                            \
+-                     "vsub.xyz $vf18, $vf18, $vf26\n"                                            \
+-                     "vnop\n"                                                                    \
+-                     "sqc2 $vf16, 0x0(%8)\n"                                                     \
+-                     "vaddi.z $vf17, $vf17, I\n"                                                 \
+-                     "vaddi.z $vf18, $vf18, I\n"                                                 \
+-                     "vnop\n"                                                                    \
+-                     "vnop\n"                                                                    \
+-                     "sqc2 $vf17, 0x10(%8)\n"                                                    \
+-                     "sqc2 $vf18, 0x20(%8)\n"                                                    \
+-            :                                                                                    \
+-            : "r"(n0), "r"(n1), "r"(n2), "r"(d0), "r"(d1), "r"(d2), "r"(one), "r"(eye), "r"(out) \
+-            : "memory")
++    do { \
++        const void *vu_p0 = n0; \
++        const void *vu_p1 = n1; \
++        const void *vu_p2 = n2; \
++        const void *vu_p7 = eye; \
++        void *vu_p8 = out; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_qmtc2_f(31, d0); \
++        vu0_lqc2(26, vu_p7, 0); \
++        vu0_lqc2(17, vu_p1, 0); \
++        vu0_lqc2(18, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZ, 16, 16, vu0_lane(31, 0)); \
++        vu0_qmtc2_f(31, d1); \
++        vu0_qmtc2_f(27, d2); \
++        ee_vu0.i = (one); \
++        vu0_sub(VU0_XYZ, 16, 16, 26); \
++        vu0_mul_f(VU0_XYZ, 17, 17, vu0_lane(31, 0)); \
++        vu0_mul_f(VU0_XYZ, 18, 18, vu0_lane(27, 0)); \
++        vu0_add_f(VU0_Z, 16, 16, ee_vu0.i); \
++        vu0_sub(VU0_XYZ, 17, 17, 26); \
++        vu0_sub(VU0_XYZ, 18, 18, 26); \
++        vu0_sqc2(16, vu_p8, 0); \
++        vu0_add_f(VU0_Z, 17, 17, ee_vu0.i); \
++        vu0_add_f(VU0_Z, 18, 18, ee_vu0.i); \
++        vu0_sqc2(17, vu_p8, 0x10); \
++        vu0_sqc2(18, vu_p8, 0x20); \
++    } while (0)
+ 
+ #define VU0_REFLECT(out, n0, d0, eye)                   \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"            \
+-                     "qmtc2.ni %1, $vf31\n"             \
+-                     "lqc2 $vf18, 0x0(%2)\n"            \
+-                     "vnop\n"                           \
+-                     "vnop\n"                           \
+-                     "vmulx.xyz $vf16, $vf16, $vf31x\n" \
+-                     "vnop\n"                           \
+-                     "vnop\n"                           \
+-                     "vnop\n"                           \
+-                     "vsub.xyz $vf16, $vf16, $vf18\n"   \
+-                     "vnop\n"                           \
+-                     "vnop\n"                           \
+-                     "vnop\n"                           \
+-                     "sqc2 $vf16, 0x0(%3)\n"            \
+-            :                                           \
+-            : "r"(n0), "r"(d0), "r"(eye), "r"(out)      \
+-            : "memory")
++    do { \
++        const void *vu_p0 = n0; \
++        const void *vu_p2 = eye; \
++        void *vu_p3 = out; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_qmtc2_f(31, d0); \
++        vu0_lqc2(18, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZ, 16, 16, vu0_lane(31, 0)); \
++        vu0_sub(VU0_XYZ, 16, 16, 18); \
++        vu0_sqc2(16, vu_p3, 0); \
++    } while (0)
+ 
+ #define VU0_LOAD_LIGHT_DIRECTIONS(rows)      \
+-    __asm__ volatile("lqc2 $vf5, 0x0(%0)\n"  \
+-                     "lqc2 $vf6, 0x10(%0)\n" \
+-                     "lqc2 $vf7, 0x20(%0)\n" \
+-            :                                \
+-            : "r"(rows))
++    do { \
++        const void *vu_p0 = rows; \
++        vu0_lqc2(5, vu_p0, 0); \
++        vu0_lqc2(6, vu_p0, 0x10); \
++        vu0_lqc2(7, vu_p0, 0x20); \
++    } while (0)
+ 
+ #define VU0_LOAD_LIGHT_COLORS(matrix)         \
+-    __asm__ volatile("lqc2 $vf8, 0x0(%0)\n"   \
+-                     "lqc2 $vf9, 0x10(%0)\n"  \
+-                     "lqc2 $vf10, 0x20(%0)\n" \
+-                     "lqc2 $vf11, 0x30(%0)\n" \
+-            :                                 \
+-            : "r"(matrix))
++    do { \
++        const void *vu_p0 = matrix; \
++        vu0_lqc2(8, vu_p0, 0); \
++        vu0_lqc2(9, vu_p0, 0x10); \
++        vu0_lqc2(10, vu_p0, 0x20); \
++        vu0_lqc2(11, vu_p0, 0x30); \
++    } while (0)
+ 
+ #define VU0_LOAD_FOG_TERMS(first, second)    \
+-    __asm__ volatile("lqc2 $vf12, 0x0(%0)\n" \
+-                     "lqc2 $vf13, 0x0(%1)\n" \
+-            :                                \
+-            : "r"(first), "r"(second))
++    do { \
++        const void *vu_p0 = first; \
++        const void *vu_p1 = second; \
++        vu0_lqc2(12, vu_p0, 0); \
++        vu0_lqc2(13, vu_p1, 0); \
++    } while (0)
+ 
+ #define VU0_PROJECT_TO_SCREEN(screen, point)             \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"             \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vdiv Q, $vf0w, $vf16w\n"           \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"      \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi4.xyzw $vf16, $vf26\n"        \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, 0x0(%0)\n"             \
+-            :                                            \
+-            : "r"(screen), "r"(point)                    \
+-            : "memory")
++    do { \
++        void *vu_p0 = screen; \
++        const void *vu_p1 = point; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_PROJECT_TO_SCREEN_FOG(screen, point)         \
+-    __asm__ volatile("lqc2 $vf16, 0(%1)\n"               \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vdiv Q, $vf0w, $vf16w\n"           \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmula.w ACC, $vf12, $vf0\n"        \
+-                     "vmaddq.w $vf26, $vf13, Q\n"        \
+-                     "vmulq.xyz $vf26, $vf16, Q\n"       \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi4.xyzw $vf16, $vf26\n"        \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, 0(%0)"                 \
+-            :                                            \
+-            : "r"(screen), "r"(point))
++    do { \
++        void *vu_p0 = screen; \
++        const void *vu_p1 = point; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_mul(VU0_W, VU0_ACC, 12, 0); \
++        vu0_madd_f(VU0_W, 26, 13, ee_vu0.q); \
++        vu0_mul_f(VU0_XYZ, 26, 16, ee_vu0.q); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* VU0_PROJECT_TO_SCREEN that also copies one quadword (a vertex colour) from src to dst while the
+    division runs. */
+ #define VU0_PROJECT_TO_SCREEN_COPY(screen, point, dst, src) \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"                \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"      \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"     \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"     \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n"    \
+-                     "lqc2 $vf17, 0x0(%3)\n"                \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vdiv Q, $vf0w, $vf16w\n"              \
+-                     "sqc2 $vf17, 0x0(%2)\n"                \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"         \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vftoi4.xyzw $vf16, $vf26\n"           \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "vnop\n"                               \
+-                     "sqc2 $vf16, 0x0(%0)\n"                \
+-            :                                               \
+-            : "r"(screen), "r"(point), "r"(dst), "r"(src)   \
+-            : "memory")
++    do { \
++        void *vu_p0 = screen; \
++        const void *vu_p1 = point; \
++        void *vu_p2 = dst; \
++        const void *vu_p3 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_lqc2(17, vu_p3, 0); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_sqc2(17, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* Batch projection leaves the scratchpad out of the clobber list. Retail tests the first
+    screen x coordinate before the loop. */
+ #define VU0_PROJECT_TO_SCREEN3_BATCH(screen0, screen1, screen2, point0, point1, point2) \
+-    __asm__ volatile("lqc2 $vf16, 0(%3)\n"                                              \
+-                     "lqc2 $vf17, 0(%4)\n"                                              \
+-                     "lqc2 $vf18, 0(%5)\n"                                              \
+-                     "vnop\n"                                                           \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"                                  \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"                                 \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"                                 \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n"                                \
+-                     "vmulax.xyzw ACC, $vf1, $vf17x\n"                                  \
+-                     "vmadday.xyzw ACC, $vf2, $vf17y\n"                                 \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf17z\n"                                 \
+-                     "vdiv Q, $vf0w, $vf16w\n"                                          \
+-                     "vmaddw.xyzw $vf17, $vf4, $vf17w\n"                                \
+-                     "vmulax.xyzw ACC, $vf1, $vf18x\n"                                  \
+-                     "vmadday.xyzw ACC, $vf2, $vf18y\n"                                 \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf18z\n"                                 \
+-                     "vmaddw.xyzw $vf18, $vf4, $vf18w\n"                                \
+-                     "vnop\n"                                                           \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"                                     \
+-                     "vdiv Q, $vf0w, $vf17w\n"                                          \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vftoi4.xyzw $vf16, $vf26\n"                                       \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vmulq.xyzw $vf27, $vf17, Q\n"                                     \
+-                     "vdiv Q, $vf0w, $vf18w\n"                                          \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vftoi4.xyzw $vf17, $vf27\n"                                       \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vmulq.xyzw $vf28, $vf18, Q\n"                                     \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vnop\n"                                                           \
+-                     "vftoi4.xyzw $vf18, $vf28\n"                                       \
+-                     "vnop\n"                                                           \
+-                     "sqc2 $vf16, 0(%0)\n"                                              \
+-                     "sqc2 $vf17, 0(%1)\n"                                              \
+-                     "sqc2 $vf18, 0(%2)\n"                                              \
+-            :                                                                           \
+-            : "r"(screen0), "r"(screen1), "r"(screen2), "r"(point0), "r"(point1), "r"(point2))
++    do { \
++        void *vu_p0 = screen0; \
++        void *vu_p1 = screen1; \
++        void *vu_p2 = screen2; \
++        const void *vu_p3 = point0; \
++        const void *vu_p4 = point1; \
++        const void *vu_p5 = point2; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(17, 2)); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_madd_f(VU0_XYZW, 17, 4, vu0_lane(17, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 4, vu0_lane(18, 3)); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_div_q(0, 3, 17, 3); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_mul_f(VU0_XYZW, 27, 17, ee_vu0.q); \
++        vu0_div_q(0, 3, 18, 3); \
++        vu0_ftoi(17, 27, 4); \
++        vu0_mul_f(VU0_XYZW, 28, 18, ee_vu0.q); \
++        vu0_ftoi(18, 28, 4); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ /* The shadow pass computes its three destination addresses between projection and storage. */
+ #define VU0_PROJECT3_LOAD(point0, point1, point2)        \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"             \
+-                     "lqc2 $vf17, 0x0(%1)\n"             \
+-                     "lqc2 $vf18, 0x0(%2)\n"             \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "vmulax.xyzw ACC, $vf1, $vf17x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf17y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf17z\n"  \
+-                     "vdiv Q, $vf0w, $vf16w\n"           \
+-                     "vmaddw.xyzw $vf17, $vf4, $vf17w\n" \
+-                     "vmulax.xyzw ACC, $vf1, $vf18x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf18y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf18z\n"  \
+-                     "vmaddw.xyzw $vf18, $vf4, $vf18w\n" \
+-                     "vnop\n"                            \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"      \
+-                     "vdiv Q, $vf0w, $vf17w\n"           \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi4.xyzw $vf16, $vf26\n"        \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulq.xyzw $vf27, $vf17, Q\n"      \
+-                     "vdiv Q, $vf0w, $vf18w\n"           \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi4.xyzw $vf17, $vf27\n"        \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulq.xyzw $vf28, $vf18, Q\n"      \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi4.xyzw $vf18, $vf28"          \
+-            :                                            \
+-            : "r"(point0), "r"(point1), "r"(point2))
++    do { \
++        const void *vu_p0 = point0; \
++        const void *vu_p1 = point1; \
++        const void *vu_p2 = point2; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_lqc2(17, vu_p1, 0); \
++        vu0_lqc2(18, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(17, 2)); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_madd_f(VU0_XYZW, 17, 4, vu0_lane(17, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 4, vu0_lane(18, 3)); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_div_q(0, 3, 17, 3); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_mul_f(VU0_XYZW, 27, 17, ee_vu0.q); \
++        vu0_div_q(0, 3, 18, 3); \
++        vu0_ftoi(17, 27, 4); \
++        vu0_mul_f(VU0_XYZW, 28, 18, ee_vu0.q); \
++        vu0_ftoi(18, 28, 4); \
++    } while (0)
+ 
+ #define VU0_PROJECT3_STORE(screen0, screen1, screen2)  \
+-    __asm__ volatile("vnop\n"                          \
+-                     "vnop\n"                          \
+-                     "vnop\n"                          \
+-                     "sqc2 $vf16, 0x0(%0)\n"           \
+-                     "sqc2 $vf17, 0x0(%1)\n"           \
+-                     "sqc2 $vf18, 0x0(%2)"             \
+-            :                                          \
+-            : "r"(screen0), "r"(screen1), "r"(screen2) \
+-            : "memory")
++    do { \
++        void *vu_p0 = screen0; \
++        void *vu_p1 = screen1; \
++        void *vu_p2 = screen2; \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ #define VU0_PROJECT_TO_SCREEN3(screen0, screen1, screen2, point0, point1, point2)             \
+-    __asm__ volatile("lqc2 $vf16, 0(%3)\n"                                                    \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"                                       \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n"                                      \
+-                     "lqc2 $vf17, 0(%4)\n"                                                    \
+-                     "lqc2 $vf18, 0(%5)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vdiv Q, $vf0w, $vf16w\n"                                                \
+-                     "vnop\n"                                                                 \
+-                     "vmulax.xyzw ACC, $vf1, $vf17x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf17y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf17z\n"                                       \
+-                     "vmaddw.xyzw $vf17, $vf4, $vf17w\n"                                      \
+-                     "vmulax.xyzw ACC, $vf1, $vf18x\n"                                        \
+-                     "vmulq.xyzw $vf26, $vf16, Q\n"                                           \
+-                     "vmadday.xyzw ACC, $vf2, $vf18y\n"                                       \
+-                     "vdiv Q, $vf0w, $vf17w\n"                                                \
+-                     "vnop\n"                                                                 \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf18z\n"                                       \
+-                     "vmaddw.xyzw $vf18, $vf4, $vf18w\n"                                      \
+-                     "vftoi4.xyzw $vf16, $vf26\n"                                             \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vmulq.xyzw $vf27, $vf17, Q\n"                                           \
+-                     "vdiv Q, $vf0w, $vf18w\n"                                                \
+-                     "sqc2 $vf16, 0(%0)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vftoi4.xyzw $vf17, $vf27\n"                                             \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vmulq.xyzw $vf28, $vf18, Q\n"                                           \
+-                     "sqc2 $vf17, 0(%1)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vftoi4.xyzw $vf18, $vf28\n"                                             \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "sqc2 $vf18, 0(%2)\n"                                                    \
+-            :                                                                                 \
+-            : "r"(screen0), "r"(screen1), "r"(screen2), "r"(point0), "r"(point1), "r"(point2) \
+-            : "memory")
++    do { \
++        void *vu_p0 = screen0; \
++        void *vu_p1 = screen1; \
++        void *vu_p2 = screen2; \
++        const void *vu_p3 = point0; \
++        const void *vu_p4 = point1; \
++        const void *vu_p5 = point2; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(17, 2)); \
++        vu0_madd_f(VU0_XYZW, 17, 4, vu0_lane(17, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(18, 0)); \
++        vu0_mul_f(VU0_XYZW, 26, 16, ee_vu0.q); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(18, 1)); \
++        vu0_div_q(0, 3, 17, 3); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 4, vu0_lane(18, 3)); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_mul_f(VU0_XYZW, 27, 17, ee_vu0.q); \
++        vu0_div_q(0, 3, 18, 3); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_ftoi(17, 27, 4); \
++        vu0_mul_f(VU0_XYZW, 28, 18, ee_vu0.q); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_ftoi(18, 28, 4); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ #define VU0_PROJECT_TO_SCREEN_FOG3(screen0, screen1, screen2, point0, point1, point2)         \
+-    __asm__ volatile("lqc2 $vf16, 0(%3)\n"                                                    \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"                                       \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n"                                      \
+-                     "lqc2 $vf17, 0(%4)\n"                                                    \
+-                     "lqc2 $vf18, 0(%5)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vdiv Q, $vf0w, $vf16w\n"                                                \
+-                     "vmulax.xyzw ACC, $vf1, $vf17x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf17y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf17z\n"                                       \
+-                     "vmaddw.xyzw $vf17, $vf4, $vf17w\n"                                      \
+-                     "vnop\n"                                                                 \
+-                     "vmula.w ACC, $vf12, $vf0\n"                                             \
+-                     "vmaddq.w $vf26, $vf13, Q\n"                                             \
+-                     "vmulq.xyz $vf26, $vf16, Q\n"                                            \
+-                     "vdiv Q, $vf0w, $vf17w\n"                                                \
+-                     "vmulax.xyzw ACC, $vf1, $vf18x\n"                                        \
+-                     "vmadday.xyzw ACC, $vf2, $vf18y\n"                                       \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf18z\n"                                       \
+-                     "vmaddw.xyzw $vf18, $vf4, $vf18w\n"                                      \
+-                     "vftoi4.xyzw $vf16, $vf26\n"                                             \
+-                     "vmula.w ACC, $vf12, $vf0\n"                                             \
+-                     "vmaddq.w $vf27, $vf13, Q\n"                                             \
+-                     "vmulq.xyz $vf27, $vf17, Q\n"                                            \
+-                     "vdiv Q, $vf0w, $vf18w\n"                                                \
+-                     "sqc2 $vf16, 0(%0)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vftoi4.xyzw $vf17, $vf27\n"                                             \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vmula.w ACC, $vf12, $vf0\n"                                             \
+-                     "vmaddq.w $vf28, $vf13, Q\n"                                             \
+-                     "vmulq.xyz $vf28, $vf18, Q\n"                                            \
+-                     "sqc2 $vf17, 0(%1)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vftoi4.xyzw $vf18, $vf28\n"                                             \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "sqc2 $vf18, 0(%2)\n"                                                    \
+-            :                                                                                 \
+-            : "r"(screen0), "r"(screen1), "r"(screen2), "r"(point0), "r"(point1), "r"(point2) \
+-            : "memory")
++    do { \
++        void *vu_p0 = screen0; \
++        void *vu_p1 = screen1; \
++        void *vu_p2 = screen2; \
++        const void *vu_p3 = point0; \
++        const void *vu_p4 = point1; \
++        const void *vu_p5 = point2; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_div_q(0, 3, 16, 3); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(17, 2)); \
++        vu0_madd_f(VU0_XYZW, 17, 4, vu0_lane(17, 3)); \
++        vu0_mul(VU0_W, VU0_ACC, 12, 0); \
++        vu0_madd_f(VU0_W, 26, 13, ee_vu0.q); \
++        vu0_mul_f(VU0_XYZ, 26, 16, ee_vu0.q); \
++        vu0_div_q(0, 3, 17, 3); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 4, vu0_lane(18, 3)); \
++        vu0_ftoi(16, 26, 4); \
++        vu0_mul(VU0_W, VU0_ACC, 12, 0); \
++        vu0_madd_f(VU0_W, 27, 13, ee_vu0.q); \
++        vu0_mul_f(VU0_XYZ, 27, 17, ee_vu0.q); \
++        vu0_div_q(0, 3, 18, 3); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_ftoi(17, 27, 4); \
++        vu0_mul(VU0_W, VU0_ACC, 12, 0); \
++        vu0_madd_f(VU0_W, 28, 13, ee_vu0.q); \
++        vu0_mul_f(VU0_XYZ, 28, 18, ee_vu0.q); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_ftoi(18, 28, 4); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ #define VU0_LIGHT_COLOR(color_out, normal, color)        \
+-    __asm__ volatile("lqc2 $vf16, 0(%1)\n"               \
+-                     "lqc2 $vf19, 0(%2)\n"               \
+-                     "vmulax.xyzw ACC, $vf5, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf6, $vf16y\n"  \
+-                     "vmaddz.xyzw $vf16, $vf7, $vf16z\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmaxx.xyzw $vf16, $vf16, $vf0x\n"  \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmulax.xyzw ACC, $vf8, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf9, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf16z\n" \
+-                     "vmaddw.xyzw $vf16, $vf11, $vf0w\n" \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vmul.xyzw $vf16, $vf16, $vf19\n"   \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vftoi0.xyzw $vf16, $vf16\n"        \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "vnop\n"                            \
+-                     "sqc2 $vf16, 0(%0)\n"               \
+-            :                                            \
+-            : "r"(color_out), "r"(normal), "r"(color)    \
+-            : "memory")
++    do { \
++        void *vu_p0 = color_out; \
++        const void *vu_p1 = normal; \
++        const void *vu_p2 = color; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(19, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, 16, 7, vu0_lane(16, 2)); \
++        vu0_max_f(VU0_XYZW, 16, 16, vu0_lane(0, 0)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 11, vu0_lane(0, 3)); \
++        vu0_mul(VU0_XYZW, 16, 16, 19); \
++        vu0_ftoi(16, 16, 0); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_LIGHT_COLOR3(                                                                      \
+         color_out0, color_out1, color_out2, normal0, normal1, normal2, color0, color1, color2) \
+-    __asm__ volatile("lqc2 $vf16, 0(%3)\n"                                                     \
+-                     "vmulax.xyzw ACC, $vf5, $vf16x\n"                                         \
+-                     "vmadday.xyzw ACC, $vf6, $vf16y\n"                                        \
+-                     "vmaddz.xyzw $vf16, $vf7, $vf16z\n"                                       \
+-                     "lqc2 $vf17, 0(%4)\n"                                                     \
+-                     "vmulax.xyzw ACC, $vf5, $vf17x\n"                                         \
+-                     "vmadday.xyzw ACC, $vf6, $vf17y\n"                                        \
+-                     "vmaddz.xyzw $vf17, $vf7, $vf17z\n"                                       \
+-                     "vmaxx.xyzw $vf16, $vf16, $vf0x\n"                                        \
+-                     "lqc2 $vf19, 0(%6)\n"                                                     \
+-                     "lqc2 $vf18, 0(%5)\n"                                                     \
+-                     "vmulax.xyzw ACC, $vf8, $vf16x\n"                                         \
+-                     "vmadday.xyzw ACC, $vf9, $vf16y\n"                                        \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf16z\n"                                       \
+-                     "vmaddw.xyzw $vf16, $vf11, $vf0w\n"                                       \
+-                     "vmulax.xyzw ACC, $vf5, $vf18x\n"                                         \
+-                     "vmadday.xyzw ACC, $vf6, $vf18y\n"                                        \
+-                     "vmaddz.xyzw $vf18, $vf7, $vf18z\n"                                       \
+-                     "vmaxx.xyzw $vf17, $vf17, $vf0x\n"                                        \
+-                     "vmul.xyzw $vf16, $vf16, $vf19\n"                                         \
+-                     "vmulax.xyzw ACC, $vf8, $vf17x\n"                                         \
+-                     "vmadday.xyzw ACC, $vf9, $vf17y\n"                                        \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf17z\n"                                       \
+-                     "vmaddw.xyzw $vf17, $vf11, $vf0w\n"                                       \
+-                     "vftoi0.xyzw $vf16, $vf16\n"                                              \
+-                     "vmaxx.xyzw $vf18, $vf18, $vf0x\n"                                        \
+-                     "lqc2 $vf20, 0(%7)\n"                                                     \
+-                     "vmul.xyzw $vf17, $vf17, $vf20\n"                                         \
+-                     "sqc2 $vf16, 0(%0)\n"                                                     \
+-                     "vmulax.xyzw ACC, $vf8, $vf18x\n"                                         \
+-                     "vmadday.xyzw ACC, $vf9, $vf18y\n"                                        \
+-                     "vmaddaz.xyzw ACC, $vf10, $vf18z\n"                                       \
+-                     "vmaddw.xyzw $vf18, $vf11, $vf0w\n"                                       \
+-                     "vftoi0.xyzw $vf17, $vf17\n"                                              \
+-                     "vnop\n"                                                                  \
+-                     "lqc2 $vf21, 0(%8)\n"                                                     \
+-                     "vmul.xyzw $vf18, $vf18, $vf21\n"                                         \
+-                     "sqc2 $vf17, 0(%1)\n"                                                     \
+-                     "vnop\n"                                                                  \
+-                     "vnop\n"                                                                  \
+-                     "vftoi0.xyzw $vf18, $vf18\n"                                              \
+-                     "vnop\n"                                                                  \
+-                     "vnop\n"                                                                  \
+-                     "vnop\n"                                                                  \
+-                     "sqc2 $vf18, 0(%2)\n"                                                     \
+-            :                                                                                  \
+-            : "r"(color_out0), "r"(color_out1), "r"(color_out2), "r"(normal0), "r"(normal1),   \
+-            "r"(normal2), "r"(color0), "r"(color1), "r"(color2)                                \
+-            : "memory")
++    do { \
++        void *vu_p0 = color_out0; \
++        void *vu_p1 = color_out1; \
++        void *vu_p2 = color_out2; \
++        const void *vu_p3 = normal0; \
++        const void *vu_p4 = normal1; \
++        const void *vu_p5 = normal2; \
++        const void *vu_p6 = color0; \
++        const void *vu_p7 = color1; \
++        const void *vu_p8 = color2; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, 16, 7, vu0_lane(16, 2)); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, 17, 7, vu0_lane(17, 2)); \
++        vu0_max_f(VU0_XYZW, 16, 16, vu0_lane(0, 0)); \
++        vu0_lqc2(19, vu_p6, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 11, vu0_lane(0, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 5, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 6, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, 18, 7, vu0_lane(18, 2)); \
++        vu0_max_f(VU0_XYZW, 17, 17, vu0_lane(0, 0)); \
++        vu0_mul(VU0_XYZW, 16, 16, 19); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(17, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(17, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(17, 2)); \
++        vu0_madd_f(VU0_XYZW, 17, 11, vu0_lane(0, 3)); \
++        vu0_ftoi(16, 16, 0); \
++        vu0_max_f(VU0_XYZW, 18, 18, vu0_lane(0, 0)); \
++        vu0_lqc2(20, vu_p7, 0); \
++        vu0_mul(VU0_XYZW, 17, 17, 20); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 8, vu0_lane(18, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 9, vu0_lane(18, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 10, vu0_lane(18, 2)); \
++        vu0_madd_f(VU0_XYZW, 18, 11, vu0_lane(0, 3)); \
++        vu0_ftoi(17, 17, 0); \
++        vu0_lqc2(21, vu_p8, 0); \
++        vu0_mul(VU0_XYZW, 18, 18, 21); \
++        vu0_sqc2(17, vu_p1, 0); \
++        vu0_ftoi(18, 18, 0); \
++        vu0_sqc2(18, vu_p2, 0); \
++    } while (0)
+ 
+ #define VU0_MATRIX_MULTIPLY(dst, matrix, src)            \
+-    __asm__ volatile("lqc2 $vf1, 0x0(%1)\n"              \
+-                     "lqc2 $vf2, 0x10(%1)\n"             \
+-                     "lqc2 $vf3, 0x20(%1)\n"             \
+-                     "lqc2 $vf4, 0x30(%1)\n"             \
+-                     "lqc2 $vf22, 0x0(%2)\n"             \
+-                     "lqc2 $vf23, 0x10(%2)\n"            \
+-                     "lqc2 $vf24, 0x20(%2)\n"            \
+-                     "lqc2 $vf25, 0x30(%2)\n"            \
+-                     "vmulax.xyzw ACC, $vf1, $vf22x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf22y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf22z\n"  \
+-                     "vmaddw.xyzw $vf22, $vf4, $vf22w\n" \
+-                     "vmulax.xyzw ACC, $vf1, $vf23x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf23y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf23z\n"  \
+-                     "vmaddw.xyzw $vf23, $vf4, $vf23w\n" \
+-                     "vmulax.xyzw ACC, $vf1, $vf24x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf24y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf24z\n"  \
+-                     "vmaddw.xyzw $vf24, $vf4, $vf24w\n" \
+-                     "vmulax.xyzw ACC, $vf1, $vf25x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf25y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf25z\n"  \
+-                     "vmaddw.xyzw $vf25, $vf4, $vf25w\n" \
+-                     "sqc2 $vf22, 0x0(%0)\n"             \
+-                     "sqc2 $vf23, 0x10(%0)\n"            \
+-                     "sqc2 $vf24, 0x20(%0)\n"            \
+-                     "sqc2 $vf25, 0x30(%0)\n"            \
+-            :                                            \
+-            : "r"(dst), "r"(matrix), "r"(src)            \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = matrix; \
++        const void *vu_p2 = src; \
++        vu0_lqc2(1, vu_p1, 0); \
++        vu0_lqc2(2, vu_p1, 0x10); \
++        vu0_lqc2(3, vu_p1, 0x20); \
++        vu0_lqc2(4, vu_p1, 0x30); \
++        vu0_lqc2(22, vu_p2, 0); \
++        vu0_lqc2(23, vu_p2, 0x10); \
++        vu0_lqc2(24, vu_p2, 0x20); \
++        vu0_lqc2(25, vu_p2, 0x30); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(22, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(22, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(22, 2)); \
++        vu0_madd_f(VU0_XYZW, 22, 4, vu0_lane(22, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(23, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(23, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(23, 2)); \
++        vu0_madd_f(VU0_XYZW, 23, 4, vu0_lane(23, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(24, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(24, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(24, 2)); \
++        vu0_madd_f(VU0_XYZW, 24, 4, vu0_lane(24, 3)); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(25, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(25, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(25, 2)); \
++        vu0_madd_f(VU0_XYZW, 25, 4, vu0_lane(25, 3)); \
++        vu0_sqc2(22, vu_p0, 0); \
++        vu0_sqc2(23, vu_p0, 0x10); \
++        vu0_sqc2(24, vu_p0, 0x20); \
++        vu0_sqc2(25, vu_p0, 0x30); \
++    } while (0)
+ 
+ /* Multiplies a matrix in place by the one VU0_LOAD_MATRIX loaded, with the pipeline waits of the
+    bone hierarchy pass. Six statements, not one: the compiler counts each asm statement as one
+    instruction when it pads short loops, and the hierarchy loop is not padded. */
+ #define VU0_MATRIX_MULTIPLY_IN_PLACE(matrix)               \
+-    __asm__ volatile("lqc2 $vf22, 0x0(%0)\n"               \
+-                     "lqc2 $vf23, 0x10(%0)\n"              \
+-                     "lqc2 $vf24, 0x20(%0)\n"              \
+-                     "lqc2 $vf25, 0x30(%0)\n"              \
+-            :                                              \
+-            : "r"(matrix));                                \
+-    __asm__ volatile("vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vmulax.xyzw ACC, $vf1, $vf22x\n"     \
+-                     "vmadday.xyzw ACC, $vf2, $vf22y\n"    \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf22z\n"    \
+-                     "vmaddw.xyzw $vf22, $vf4, $vf22w\n"); \
+-    __asm__ volatile("vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vmulax.xyzw ACC, $vf1, $vf23x\n"     \
+-                     "vmadday.xyzw ACC, $vf2, $vf23y\n"    \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf23z\n"    \
+-                     "vmaddw.xyzw $vf23, $vf4, $vf23w\n"); \
+-    __asm__ volatile("vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vmulax.xyzw ACC, $vf1, $vf24x\n"     \
+-                     "vmadday.xyzw ACC, $vf2, $vf24y\n"    \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf24z\n"    \
+-                     "vmaddw.xyzw $vf24, $vf4, $vf24w\n"); \
+-    __asm__ volatile("vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vmulax.xyzw ACC, $vf1, $vf25x\n"     \
+-                     "vmadday.xyzw ACC, $vf2, $vf25y\n"    \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf25z\n"    \
+-                     "vmaddw.xyzw $vf25, $vf4, $vf25w\n"); \
+-    __asm__ volatile("vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "vnop\n"                              \
+-                     "sqc2 $vf22, 0x0(%0)\n"               \
+-                     "sqc2 $vf23, 0x10(%0)\n"              \
+-                     "sqc2 $vf24, 0x20(%0)\n"              \
+-                     "sqc2 $vf25, 0x30(%0)\n"              \
+-            :                                              \
+-            : "r"(matrix))
++    do { \
++        const void *vu_p0 = matrix; \
++        vu0_lqc2(22, vu_p0, 0); \
++        vu0_lqc2(23, vu_p0, 0x10); \
++        vu0_lqc2(24, vu_p0, 0x20); \
++        vu0_lqc2(25, vu_p0, 0x30); \
++    } while (0);                                \
++    do { \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(22, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(22, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(22, 2)); \
++        vu0_madd_f(VU0_XYZW, 22, 4, vu0_lane(22, 3)); \
++    } while (0); \
++    do { \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(23, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(23, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(23, 2)); \
++        vu0_madd_f(VU0_XYZW, 23, 4, vu0_lane(23, 3)); \
++    } while (0); \
++    do { \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(24, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(24, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(24, 2)); \
++        vu0_madd_f(VU0_XYZW, 24, 4, vu0_lane(24, 3)); \
++    } while (0); \
++    do { \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(25, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(25, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(25, 2)); \
++        vu0_madd_f(VU0_XYZW, 25, 4, vu0_lane(25, 3)); \
++    } while (0); \
++    do { \
++        void *vu_p0 = matrix; \
++        vu0_sqc2(22, vu_p0, 0); \
++        vu0_sqc2(23, vu_p0, 0x10); \
++        vu0_sqc2(24, vu_p0, 0x20); \
++        vu0_sqc2(25, vu_p0, 0x30); \
++    } while (0)
+ 
+ #define VU0_VECTOR_APPLY_MATRIX(dst, matrix, src)        \
+-    __asm__ volatile("lqc2 $vf1, 0x0(%1)\n"              \
+-                     "lqc2 $vf2, 0x10(%1)\n"             \
+-                     "lqc2 $vf3, 0x20(%1)\n"             \
+-                     "lqc2 $vf4, 0x30(%1)\n"             \
+-                     "lqc2 $vf16, 0x0(%2)\n"             \
+-                     "vmulax.xyzw ACC, $vf1, $vf16x\n"   \
+-                     "vmadday.xyzw ACC, $vf2, $vf16y\n"  \
+-                     "vmaddaz.xyzw ACC, $vf3, $vf16z\n"  \
+-                     "vmaddw.xyzw $vf16, $vf4, $vf16w\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"             \
+-            :                                            \
+-            : "r"(dst), "r"(matrix), "r"(src)            \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = matrix; \
++        const void *vu_p2 = src; \
++        vu0_lqc2(1, vu_p1, 0); \
++        vu0_lqc2(2, vu_p1, 0x10); \
++        vu0_lqc2(3, vu_p1, 0x20); \
++        vu0_lqc2(4, vu_p1, 0x30); \
++        vu0_lqc2(16, vu_p2, 0); \
++        vu0_mul_f(VU0_XYZW, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZW, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZW, 16, 4, vu0_lane(16, 3)); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_MULTIPLY_COMPONENTS(dst, lhs, rhs)  \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"           \
+-                     "lqc2 $vf17, 0x0(%2)\n"           \
+-                     "vmul.xyzw $vf16, $vf16, $vf17\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"           \
+-            :                                          \
+-            : "r"(dst), "r"(lhs), "r"(rhs)             \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = lhs; \
++        const void *vu_p2 = rhs; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_mul(VU0_XYZW, 16, 16, 17); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_TO_FIXED4(dst, src)            \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"      \
+-                     "vftoi4.xyzw $vf16, $vf16\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"      \
+-            :                                     \
+-            : "r"(dst), "r"(src)                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_ftoi(16, 16, 4); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_TO_INT(dst, src)               \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"      \
+-                     "vftoi0.xyzw $vf16, $vf16\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"      \
+-            :                                     \
+-            : "r"(dst), "r"(src)                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_ftoi(16, 16, 0); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_FROM_FIXED4(dst, src)          \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"      \
+-                     "vitof4.xyzw $vf16, $vf16\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"      \
+-            :                                     \
+-            : "r"(dst), "r"(src)                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_itof(16, 16, 4); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_FROM_INT(dst, src)             \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"      \
+-                     "vitof0.xyzw $vf16, $vf16\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"      \
+-            :                                     \
+-            : "r"(dst), "r"(src)                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_itof(16, 16, 0); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_ADD(dst, lhs, rhs)                 \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"          \
+-                     "lqc2 $vf17, 0x0(%2)\n"          \
+-                     "vadd.xyz $vf16, $vf16, $vf17\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"          \
+-            :                                         \
+-            : "r"(dst), "r"(lhs), "r"(rhs)            \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = lhs; \
++        const void *vu_p2 = rhs; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_add(VU0_XYZ, 16, 16, 17); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_ADD4(dst, lhs, rhs)                 \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"           \
+-                     "lqc2 $vf17, 0x0(%2)\n"           \
+-                     "vadd.xyzw $vf16, $vf16, $vf17\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"           \
+-            :                                          \
+-            : "r"(dst), "r"(lhs), "r"(rhs)             \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = lhs; \
++        const void *vu_p2 = rhs; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_add(VU0_XYZW, 16, 16, 17); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_SUBTRACT(dst, lhs, rhs)            \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"          \
+-                     "lqc2 $vf17, 0x0(%2)\n"          \
+-                     "vsub.xyz $vf16, $vf16, $vf17\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"          \
+-            :                                         \
+-            : "r"(dst), "r"(lhs), "r"(rhs)            \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = lhs; \
++        const void *vu_p2 = rhs; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_sub(VU0_XYZ, 16, 16, 17); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_SUBTRACT4(dst, lhs, rhs)            \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"           \
+-                     "lqc2 $vf17, 0x0(%2)\n"           \
+-                     "vsub.xyzw $vf16, $vf16, $vf17\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"           \
+-            :                                          \
+-            : "r"(dst), "r"(lhs), "r"(rhs)             \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = lhs; \
++        const void *vu_p2 = rhs; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_sub(VU0_XYZW, 16, 16, 17); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_SCALE(dst, src, scale)               \
+-    __asm__ volatile("mfc1 $2, %2\n"                    \
+-                     "lqc2 $vf16, 0x0(%1)\n"            \
+-                     "qmtc2 $2, $vf31\n"                \
+-                     "vmulx.xyz $vf16, $vf16, $vf31x\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"            \
+-            :                                           \
+-            : "r"(dst), "r"(src), "f"(scale)            \
+-            : "$2", "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_qmtc2_f(31, scale); \
++        vu0_mul_f(VU0_XYZ, 16, 16, vu0_lane(31, 0)); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_SCALE4(dst, src, scale)               \
+-    __asm__ volatile("mfc1 $2, %2\n"                     \
+-                     "lqc2 $vf16, 0x0(%1)\n"             \
+-                     "qmtc2 $2, $vf31\n"                 \
+-                     "vmulx.xyzw $vf16, $vf16, $vf31x\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"             \
+-            :                                            \
+-            : "r"(dst), "r"(src), "f"(scale)             \
+-            : "$2", "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_qmtc2_f(31, scale); \
++        vu0_mul_f(VU0_XYZW, 16, 16, vu0_lane(31, 0)); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_CROSS(dst, lhs, rhs)                  \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%1)\n"             \
+-                     "lqc2 $vf17, 0x0(%2)\n"             \
+-                     "vopmula.xyz ACC, $vf16, $vf17\n"   \
+-                     "vopmsub.xyz $vf16, $vf17, $vf16\n" \
+-                     "sqc2 $vf16, 0x0(%0)\n"             \
+-            :                                            \
+-            : "r"(dst), "r"(lhs), "r"(rhs)               \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = lhs; \
++        const void *vu_p2 = rhs; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_lqc2(17, vu_p2, 0); \
++        vu0_opmula(16, 17); \
++        vu0_opmsub(16, 17, 16); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_WEIGHTED_SUM4(dst, vector0, vector1, vector2, vector3, weights)           \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%5)\n"                                                 \
+-                     "lqc2 $vf1, 0x0(%1)\n"                                                  \
+-                     "lqc2 $vf2, 0x0(%2)\n"                                                  \
+-                     "lqc2 $vf3, 0x0(%3)\n"                                                  \
+-                     "lqc2 $vf4, 0x0(%4)\n"                                                  \
+-                     "vmulax.xyz ACC, $vf1, $vf16x\n"                                        \
+-                     "vmadday.xyz ACC, $vf2, $vf16y\n"                                       \
+-                     "vmaddaz.xyz ACC, $vf3, $vf16z\n"                                       \
+-                     "vmaddw.xyz $vf16, $vf4, $vf16w\n"                                      \
+-                     "sqc2 $vf16, 0x0(%0)\n"                                                 \
+-            :                                                                                \
+-            : "r"(dst), "r"(vector0), "r"(vector1), "r"(vector2), "r"(vector3), "r"(weights) \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = vector0; \
++        const void *vu_p2 = vector1; \
++        const void *vu_p3 = vector2; \
++        const void *vu_p4 = vector3; \
++        const void *vu_p5 = weights; \
++        vu0_lqc2(16, vu_p5, 0); \
++        vu0_lqc2(1, vu_p1, 0); \
++        vu0_lqc2(2, vu_p2, 0); \
++        vu0_lqc2(3, vu_p3, 0); \
++        vu0_lqc2(4, vu_p4, 0); \
++        vu0_mul_f(VU0_XYZ, VU0_ACC, 1, vu0_lane(16, 0)); \
++        vu0_madd_f(VU0_XYZ, VU0_ACC, 2, vu0_lane(16, 1)); \
++        vu0_madd_f(VU0_XYZ, VU0_ACC, 3, vu0_lane(16, 2)); \
++        vu0_madd_f(VU0_XYZ, 16, 4, vu0_lane(16, 3)); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ #define VU0_VECTOR_NORMALIZE(dst, src)                \
+-    __asm__ volatile("lqc2 $vf16, 0(%1)\n"            \
+-                     "vmul.xyz $vf17, $vf16, $vf16\n" \
+-                     "vaddx.z $vf17, $vf17, $vf17x\n" \
+-                     "vaddy.z $vf17, $vf17, $vf17y\n" \
+-                     "vsqrt Q, $vf17z\n"              \
+-                     "vwaitq\n"                       \
+-                     "vmulq.xyzw $vf17, $vf0, Q\n"    \
+-                     "vdiv Q, $vf0w, $vf17w\n"        \
+-                     "vwaitq\n"                       \
+-                     "vmulq.xyz $vf16, $vf16, Q\n"    \
+-                     "sqc2 $vf16, 0(%0)\n"            \
+-            :                                         \
+-            : "r"(dst), "r"(src)                      \
+-            : "memory")
++    do { \
++        void *vu_p0 = dst; \
++        const void *vu_p1 = src; \
++        vu0_lqc2(16, vu_p1, 0); \
++        vu0_mul(VU0_XYZ, 17, 16, 16); \
++        vu0_add_f(VU0_Z, 17, 17, vu0_lane(17, 0)); \
++        vu0_add_f(VU0_Z, 17, 17, vu0_lane(17, 1)); \
++        vu0_sqrt_q(17, 2); \
++        vu0_mul_f(VU0_XYZW, 17, 0, ee_vu0.q); \
++        vu0_div_q(0, 3, 17, 3); \
++        vu0_mul_f(VU0_XYZ, 16, 16, ee_vu0.q); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* VU0 sequences the triangle collision tests write inline. */
+ 
+ /* The edges a - b and c - b of a triangle, and its unit normal written to two places. */
+ #define VU0_TRIANGLE_EDGES_UNIT_NORMAL(edge_a, edge_c, normal, normal_copy, a, b, c)          \
+-    __asm__ volatile("lqc2 $vf16, 0(%4)\n"                                                    \
+-                     "lqc2 $vf17, 0(%5)\n"                                                    \
+-                     "lqc2 $vf18, 0(%6)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vsub.xyz $vf19, $vf16, $vf17\n"                                         \
+-                     "vsub.xyz $vf20, $vf18, $vf17\n"                                         \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vnop\n"                                                                 \
+-                     "vopmula.xyz ACC, $vf19, $vf20\n"                                        \
+-                     "vopmsub.xyz $vf16, $vf20, $vf19\n"                                      \
+-                     "sqc2 $vf19, 0(%0)\n"                                                    \
+-                     "sqc2 $vf20, 0(%1)\n"                                                    \
+-                     "vnop\n"                                                                 \
+-                     "vmul.xyz $vf17, $vf16, $vf16\n"                                         \
+-                     "vaddx.xyz $vf17, $vf17, $vf17x\n"                                       \
+-                     "vaddy.xyz $vf17, $vf17, $vf17y\n"                                       \
+-                     "vrsqrt Q, $vf0w, $vf17z\n"                                              \
+-                     "vwaitq\n"                                                               \
+-                     "vmulq.xyz $vf16, $vf16, Q\n"                                            \
+-                     "sqc2 $vf16, 0(%2)\n"                                                    \
+-                     "sqc2 $vf16, 0(%3)\n"                                                    \
+-            :                                                                                 \
+-            : "r"(edge_a), "r"(edge_c), "r"(normal), "r"(normal_copy), "r"(a), "r"(b), "r"(c) \
+-            : "memory")
++    do { \
++        void *vu_p0 = edge_a; \
++        void *vu_p1 = edge_c; \
++        void *vu_p2 = normal; \
++        void *vu_p3 = normal_copy; \
++        const void *vu_p4 = a; \
++        const void *vu_p5 = b; \
++        const void *vu_p6 = c; \
++        vu0_lqc2(16, vu_p4, 0); \
++        vu0_lqc2(17, vu_p5, 0); \
++        vu0_lqc2(18, vu_p6, 0); \
++        vu0_sub(VU0_XYZ, 19, 16, 17); \
++        vu0_sub(VU0_XYZ, 20, 18, 17); \
++        vu0_opmula(19, 20); \
++        vu0_opmsub(16, 20, 19); \
++        vu0_sqc2(19, vu_p0, 0); \
++        vu0_sqc2(20, vu_p1, 0); \
++        vu0_mul(VU0_XYZ, 17, 16, 16); \
++        vu0_add_f(VU0_XYZ, 17, 17, vu0_lane(17, 0)); \
++        vu0_add_f(VU0_XYZ, 17, 17, vu0_lane(17, 1)); \
++        vu0_rsqrt_q(0, 3, 17, 2); \
++        vu0_mul_f(VU0_XYZ, 16, 16, ee_vu0.q); \
++        vu0_sqc2(16, vu_p2, 0); \
++        vu0_sqc2(16, vu_p3, 0); \
++    } while (0)
+ 
+ /* The edges a - b and c - b of a triangle and their cross product (the unnormalised normal). */
+ #define VU0_TRIANGLE_EDGES_NORMAL(edge_a, edge_c, normal, a, b, c)          \
+-    __asm__ volatile("lqc2 $vf16, 0(%3)\n"                                  \
+-                     "lqc2 $vf17, 0(%4)\n"                                  \
+-                     "lqc2 $vf18, 0(%5)\n"                                  \
+-                     "vnop\n"                                               \
+-                     "vnop\n"                                               \
+-                     "vsub.xyz $vf19, $vf16, $vf17\n"                       \
+-                     "vsub.xyz $vf20, $vf18, $vf17\n"                       \
+-                     "vnop\n"                                               \
+-                     "vnop\n"                                               \
+-                     "vnop\n"                                               \
+-                     "vopmula.xyz ACC, $vf19, $vf20\n"                      \
+-                     "vopmsub.xyz $vf16, $vf20, $vf19\n"                    \
+-                     "sqc2 $vf19, 0(%0)\n"                                  \
+-                     "sqc2 $vf20, 0(%1)\n"                                  \
+-                     "vnop\n"                                               \
+-                     "sqc2 $vf16, 0(%2)\n"                                  \
+-            :                                                               \
+-            : "r"(edge_a), "r"(edge_c), "r"(normal), "r"(a), "r"(b), "r"(c) \
+-            : "memory")
++    do { \
++        void *vu_p0 = edge_a; \
++        void *vu_p1 = edge_c; \
++        void *vu_p2 = normal; \
++        const void *vu_p3 = a; \
++        const void *vu_p4 = b; \
++        const void *vu_p5 = c; \
++        vu0_lqc2(16, vu_p3, 0); \
++        vu0_lqc2(17, vu_p4, 0); \
++        vu0_lqc2(18, vu_p5, 0); \
++        vu0_sub(VU0_XYZ, 19, 16, 17); \
++        vu0_sub(VU0_XYZ, 20, 18, 17); \
++        vu0_opmula(19, 20); \
++        vu0_opmsub(16, 20, 19); \
++        vu0_sqc2(19, vu_p0, 0); \
++        vu0_sqc2(20, vu_p1, 0); \
++        vu0_sqc2(16, vu_p2, 0); \
++    } while (0)
+ 
+ /* v.xyz = v.xyz * v.xyz */
+ #define VU0_VECTOR_SQUARE_XYZ(v)                      \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"          \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "vmul.xyz $vf16, $vf16, $vf16\n" \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "vnop\n"                         \
+-                     "sqc2 $vf16, 0x0(%0)\n"          \
+-            :                                         \
+-            : "r"(v)                                  \
+-            : "memory")
++    do { \
++        void *vu_p0 = v; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_mul(VU0_XYZ, 16, 16, 16); \
++        vu0_sqc2(16, vu_p0, 0); \
++    } while (0)
+ 
+ /* square.xyz = square.xyz squared, and offset.xyz = point - base */
+ #define VU0_SQUARE_AND_OFFSET(square, point, base, offset)    \
+-    __asm__ volatile("lqc2 $vf16, 0x0(%0)\n"                  \
+-                     "lqc2 $vf17, 0x0(%1)\n"                  \
+-                     "lqc2 $vf18, 0x0(%2)\n"                  \
+-                     "vnop\n"                                 \
+-                     "vmul.xyz $vf16, $vf16, $vf16\n"         \
+-                     "vnop\n"                                 \
+-                     "vsub.xyz $vf19, $vf17, $vf18\n"         \
+-                     "vnop\n"                                 \
+-                     "sqc2 $vf16, 0x0(%0)\n"                  \
+-                     "vnop\n"                                 \
+-                     "sqc2 $vf19, 0x0(%3)\n"                  \
+-            :                                                 \
+-            : "r"(square), "r"(point), "r"(base), "r"(offset) \
+-            : "memory")
++    do { \
++        void *vu_p0 = square; \
++        const void *vu_p1 = point; \
++        const void *vu_p2 = base; \
++        void *vu_p3 = offset; \
++        vu0_lqc2(16, vu_p0, 0); \
++        vu0_lqc2(17, vu_p1, 0); \
++        vu0_lqc2(18, vu_p2, 0); \
++        vu0_mul(VU0_XYZ, 16, 16, 16); \
++        vu0_sub(VU0_XYZ, 19, 17, 18); \
++        vu0_sqc2(16, vu_p0, 0); \
++        vu0_sqc2(19, vu_p3, 0); \
++    } while (0)
+ #endif
+diff --git a/include/game/save.h b/include/game/save.h
+index 77dd1bf175ee756ba78baf0fc1da9c4ba23e99ea..18ae42ee8b4724eea249cdba4354eeb8e348aa18 100644
+--- a/include/game/save.h
++++ b/include/game/save.h
+@@ -98,7 +98,7 @@ void McSave_CallbackStubB(void);
+ s32 McSave_UnformatCard(void);
+ void MovieAlloc_Init(u32 base, u32 size);
+ u32 MovieAlloc_Alloc(s32 size, u32 align);
+-s32 Movie_PlayFile(const s8 *name, u32 buffer, u32 size, s32 allow_skip);
++s32 Movie_PlayFile(const s8 *name, EEWord buffer, u32 size, s32 allow_skip);
+ s32 Movie_RunStream(const s8 *name, s32 allow_skip);
+ void Movie_Yield(void);
+ void Movie_StopPlayback(void);
+diff --git a/include/game/sound.h b/include/game/sound.h
+index 39b2d6ab4902078692f4c7051e7fa140a38a2900..f48d660806388be71cafa098d083a6e26a25b4f4 100644
+--- a/include/game/sound.h
++++ b/include/game/sound.h
+@@ -59,7 +59,7 @@ typedef struct {
+ 
+ /* sound_rpc_buffer: the record SoundDriver_Remote sends the sound driver; the reply lands on it */
+ typedef struct {
+-    void *self; /* the record itself, then the driver's answer */
++    EEWord self; /* PC: an EE address. the record itself, then the driver's answer */
+     s32 args[63];
+ } SoundRpcRequest;
+ 
+diff --git a/include/game_work.h b/include/game_work.h
+index 189a8b0aece2208b46c8d06ee4b9895f6a1c1b13..52ca7e732ff9460187779ace77e052b8954a681e 100644
+--- a/include/game_work.h
++++ b/include/game_work.h
+@@ -158,7 +158,7 @@ typedef struct PlayerRenderWork {
+     s16 fall_frames;
+     s16 climb_frames;
+     u8 pad_D0[8];
+-    ModelInstance *platform_actor;
++    u32 pc_D8;
+     f32 radius;
+     f32 height;
+     f32 eye_height_offset;
+@@ -168,8 +168,8 @@ typedef struct PlayerRenderWork {
+     u8 spell_hit_flags;
+     u8 pad_F2[2];
+     f32 cam_dist;
+-    ModelInstance *interaction_target;
+-    struct WeaponModelData *model_data;
++    u32 pc_F8;
++    u32 pc_FC;
+     CameraPath cam_path;
+     u8 swing_hit_bits[0x20]; /* one bit per actor: already hit by the current weapon swing */
+     u8 pickup_index;
+@@ -204,6 +204,13 @@ typedef struct PlayerRenderWork {
+     s16 unk_1BC; /* counted down once per ring menu frame */
+     s16 unk_1BE;
+     u8 pad_1C0[0x40];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_D8[0x1B0];
++    ModelInstance *platform_actor;
++    u8 pc_gap_F8[0x38];
++    ModelInstance *interaction_target;
++    struct WeaponModelData *model_data;
+ } PlayerRenderWork;
+ 
+ extern PlayerRenderWork player_render_work;
+diff --git a/include/particle.h b/include/particle.h
+index 3f70f66a30d3d3df0d895fc62f8b017a067f0131..4d2637a806c4703d0ec10cc2c38e0e1c8921f868 100644
+--- a/include/particle.h
++++ b/include/particle.h
+@@ -92,7 +92,7 @@ typedef struct Particle {
+     s16 active;
+     u8 sub_state;
+     u8 flags;
+-    struct ModelInstance *model;
++    u32 pc_04;
+     s32 type;
+     u32 timer;
+     f32 pos[4];
+@@ -108,6 +108,10 @@ typedef struct Particle {
+     u8 spawn_flags;
+     u8 pad_6F;
+     u8 work[0x20];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_04[0x8];
++    struct ModelInstance *model;
+ } Particle;
+ 
+ /* A kind's init or update callback. */
+diff --git a/include/sdk/eeregs.h b/include/sdk/eeregs.h
+index badf626c3fc770b58de78da13d7281e2c3b72684..506c68b07319a41a15595e5b79ca474e940b2bea 100644
+--- a/include/sdk/eeregs.h
++++ b/include/sdk/eeregs.h
+@@ -23,24 +23,26 @@
+ #ifndef SDK_EEREGS_H
+ #define SDK_EEREGS_H
+ 
++#include "port/host.h" /* PC: EE_HW and SPR, the registers and the scratchpad in host memory */
++
+ /* Scratchpad RAM: 16 KB at this address. */ /* derived name */
+-#define EE_SPR_BASE 0x70000000
++#define EE_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define EE_SPR ((void *)EE_SPR_BASE) /* the scratchpad as a transfer address */
+ 
+ /* Timers. */ /* derived name */
+-#define T0_COUNT ((volatile int *)0x10000000)
+-#define T0_MODE ((volatile int *)0x10000010)
++#define T0_COUNT EE_HW(volatile int *, 0x10000000)
++#define T0_MODE EE_HW(volatile int *, 0x10000010)
+ #define TIMER_MODE_EQUF \
+     0x400 /* T0_MODE bit 10, EQUF: the compare flag; Timer_CountOverflow writes it to acknowledge */
+-#define T1_COUNT ((volatile int *)0x10000800)
+-#define T1_MODE ((volatile int *)0x10000810)
+-#define T3_MODE ((volatile int *)0x10001810)
++#define T1_COUNT EE_HW(volatile int *, 0x10000800)
++#define T1_MODE EE_HW(volatile int *, 0x10000810)
++#define T3_MODE EE_HW(volatile int *, 0x10001810)
+ 
+ /* IPU. */ /* derived name */
+-#define IPU_CMD ((volatile int *)0x10002000)
+-#define IPU_CTRL ((volatile int *)0x10002010)
+-#define IPU_BP ((volatile int *)0x10002020)
+-#define IPU_TOP ((volatile int *)0x10002030)
++#define IPU_CMD EE_HW(volatile int *, 0x10002000)
++#define IPU_CTRL EE_HW(volatile int *, 0x10002010)
++#define IPU_BP EE_HW(volatile int *, 0x10002020)
++#define IPU_TOP EE_HW(volatile int *, 0x10002030)
+ #define IPU_CTRL_OFC_MASK 0xF0 /* IPU_CTRL bits 4-7, OFC: the output FIFO's qword count */
+ #define IPU_BP_BIT_POSITION_MASK \
+     0x7F /* IPU_BP bits 0-6, BP: the bit position in the current qword */
+@@ -49,67 +51,67 @@
+ #define IPU_BP_FP_SHIFT \
+     16 /* IPU_BP bits 16-17, FP: the qwords held in the bit decoder's buffer (0 to 2) */
+ #define IPU_BP_FP_MASK 0x3
+-#define IPU_in_FIFO ((volatile void *)0x10007010)
++#define IPU_in_FIFO EE_HW(volatile void *, 0x10007010)
+ 
+ /* GIF. */
+-#define GIF_CTRL ((volatile int *)0x10003000) /* derived name */
+-#define GIF_STAT ((volatile int *)0x10003020)
++#define GIF_CTRL EE_HW(volatile int *, 0x10003000) /* derived name */
++#define GIF_STAT EE_HW(volatile int *, 0x10003020)
+ #define GIF_STAT_APATH 0xC00 /* derived name; bits 10-11, the path in use (0 = idle) */
+ 
+ /* VIF0. */ /* derived name */
+-#define VIF0_FBRST ((volatile int *)0x10003810)
+-#define VIF0_ERR ((volatile int *)0x10003820)
+-#define VIF0_MARK ((volatile int *)0x10003830)
+-#define VIF0_FIFO ((volatile void *)0x10004000)
++#define VIF0_FBRST EE_HW(volatile int *, 0x10003810)
++#define VIF0_ERR EE_HW(volatile int *, 0x10003820)
++#define VIF0_MARK EE_HW(volatile int *, 0x10003830)
++#define VIF0_FIFO EE_HW(volatile void *, 0x10004000)
+ 
+ /* VIF1. */
+-#define VIF1_STAT ((volatile int *)0x10003C00)
+-#define VIF1_FBRST ((volatile int *)0x10003C10) /* derived name */
+-#define VIF1_FIFO ((volatile void *)0x10005000) /* derived name */
++#define VIF1_STAT EE_HW(volatile int *, 0x10003C00)
++#define VIF1_FBRST EE_HW(volatile int *, 0x10003C10) /* derived name */
++#define VIF1_FIFO EE_HW(volatile void *, 0x10005000) /* derived name */
+ 
+ /* DMA channel 0, VIF0. */ /* derived name */
+-#define D0_CHCR ((volatile int *)0x10008000)
++#define D0_CHCR EE_HW(volatile int *, 0x10008000)
+ 
+ /* DMA channel 1, VIF1. */
+-#define D1_CHCR ((volatile int *)0x10009000)
+-#define D1_MADR ((volatile int *)0x10009010)
+-#define D1_QWC ((volatile int *)0x10009020)
+-#define D1_TADR ((volatile int *)0x10009030)
++#define D1_CHCR EE_HW(volatile int *, 0x10009000)
++#define D1_MADR EE_HW(volatile int *, 0x10009010)
++#define D1_QWC EE_HW(volatile int *, 0x10009020)
++#define D1_TADR EE_HW(volatile int *, 0x10009030)
+ 
+ /* DMA channel 2, GIF. */
+-#define D2_CHCR ((volatile int *)0x1000A000)
+-#define D2_MADR ((volatile int *)0x1000A010)
+-#define D2_QWC ((volatile int *)0x1000A020)
+-#define D2_TADR ((volatile int *)0x1000A030)
++#define D2_CHCR EE_HW(volatile int *, 0x1000A000)
++#define D2_MADR EE_HW(volatile int *, 0x1000A010)
++#define D2_QWC EE_HW(volatile int *, 0x1000A020)
++#define D2_TADR EE_HW(volatile int *, 0x1000A030)
+ 
+ /* DMA channel 3, from IPU. */
+-#define D3_CHCR ((volatile int *)0x1000B000)
+-#define D3_MADR ((volatile int *)0x1000B010) /* derived name */
+-#define D3_QWC ((volatile int *)0x1000B020) /* derived name */
++#define D3_CHCR EE_HW(volatile int *, 0x1000B000)
++#define D3_MADR EE_HW(volatile int *, 0x1000B010) /* derived name */
++#define D3_QWC EE_HW(volatile int *, 0x1000B020) /* derived name */
+ 
+ /* DMA channel 4, to IPU. */
+-#define D4_CHCR ((volatile int *)0x1000B400)
+-#define D4_MADR ((volatile int *)0x1000B410) /* derived name */
+-#define D4_QWC ((volatile int *)0x1000B420) /* derived name */
+-#define D4_TADR ((volatile int *)0x1000B430) /* derived name */
++#define D4_CHCR EE_HW(volatile int *, 0x1000B400)
++#define D4_MADR EE_HW(volatile int *, 0x1000B410) /* derived name */
++#define D4_QWC EE_HW(volatile int *, 0x1000B420) /* derived name */
++#define D4_TADR EE_HW(volatile int *, 0x1000B430) /* derived name */
+ 
+ /* DMA channels 5 to 7, SIF0 to SIF2. */ /* derived name */
+-#define D5_CHCR ((volatile int *)0x1000C000)
+-#define D6_CHCR ((volatile int *)0x1000C400)
+-#define D7_CHCR ((volatile int *)0x1000C800)
++#define D5_CHCR EE_HW(volatile int *, 0x1000C000)
++#define D6_CHCR EE_HW(volatile int *, 0x1000C400)
++#define D7_CHCR EE_HW(volatile int *, 0x1000C800)
+ 
+ /* DMA channel 8, from scratchpad. */ /* derived name */
+-#define D8_CHCR ((volatile int *)0x1000D000)
+-#define D8_MADR ((volatile int *)0x1000D010)
+-#define D8_QWC ((volatile int *)0x1000D020)
+-#define D8_SADR ((volatile int *)0x1000D080)
++#define D8_CHCR EE_HW(volatile int *, 0x1000D000)
++#define D8_MADR EE_HW(volatile int *, 0x1000D010)
++#define D8_QWC EE_HW(volatile int *, 0x1000D020)
++#define D8_SADR EE_HW(volatile int *, 0x1000D080)
+ 
+ /* DMA channel 9, to scratchpad. */ /* derived name */
+-#define D9_CHCR ((volatile int *)0x1000D400)
+-#define D9_MADR ((volatile int *)0x1000D410)
+-#define D9_QWC ((volatile int *)0x1000D420)
+-#define D9_TADR ((volatile int *)0x1000D430)
+-#define D9_SADR ((volatile int *)0x1000D480)
++#define D9_CHCR EE_HW(volatile int *, 0x1000D400)
++#define D9_MADR EE_HW(volatile int *, 0x1000D410)
++#define D9_QWC EE_HW(volatile int *, 0x1000D420)
++#define D9_TADR EE_HW(volatile int *, 0x1000D430)
++#define D9_SADR EE_HW(volatile int *, 0x1000D480)
+ 
+ /* Dn_CHCR fields, shared by every channel's control register. */ /* derived name */
+ #define D_CHCR_DIR_FROM_MEMORY 0x1 /* bit0: DIR, the transfer reads memory */
+@@ -133,34 +135,34 @@
+     0x0FFFFFFF /* strips the segment bits: an address's physical part */
+ 
+ /* DMA controller. */
+-#define D_CTRL ((volatile int *)0x1000E000)
++#define D_CTRL EE_HW(volatile int *, 0x1000E000)
+ #define D_CTRL_DMAE 0x1 /* D_CTRL bit 0, DMAE: the DMA controller is enabled */
+ #define D_CTRL_RELE 0x2 /* D_CTRL bit 1, RELE: releases the bus cycle */
+-#define D_STAT ((volatile int *)0x1000E010) /* derived name */
+-#define D_PCR ((volatile int *)0x1000E020) /* derived name */
+-#define D_SQWC ((volatile int *)0x1000E030) /* derived name */
+-#define D_RBSR ((volatile int *)0x1000E040) /* derived name */
+-#define D_RBOR ((volatile int *)0x1000E050) /* derived name */
+-#define D_STADR ((volatile int *)0x1000E060) /* derived name */
+-#define D_ENABLER ((volatile int *)0x1000F520) /* derived name */
+-#define D_ENABLEW ((volatile int *)0x1000F590) /* derived name */
++#define D_STAT EE_HW(volatile int *, 0x1000E010) /* derived name */
++#define D_PCR EE_HW(volatile int *, 0x1000E020) /* derived name */
++#define D_SQWC EE_HW(volatile int *, 0x1000E030) /* derived name */
++#define D_RBSR EE_HW(volatile int *, 0x1000E040) /* derived name */
++#define D_RBOR EE_HW(volatile int *, 0x1000E050) /* derived name */
++#define D_STADR EE_HW(volatile int *, 0x1000E060) /* derived name */
++#define D_ENABLER EE_HW(volatile int *, 0x1000F520) /* derived name */
++#define D_ENABLEW EE_HW(volatile int *, 0x1000F590) /* derived name */
+ #define D_ENABLE_HOLD \
+     0x10000 /* D_ENABLER/W bit 16: holds the DMA controller while a channel's CHCR is written */
+ 
+ /* Interrupt controller. */ /* derived name */
+-#define INTC_STAT ((volatile int *)0x1000F000)
++#define INTC_STAT EE_HW(volatile int *, 0x1000F000)
+ 
+ /* GS privileged registers, 64 bits wide. */ /* derived name */
+-#define GS_PMODE ((volatile long *)0x12000000)
+-#define GS_SMODE2 ((volatile long *)0x12000020)
+-#define GS_DISPFB1 ((volatile long *)0x12000070)
+-#define GS_DISPLAY1 ((volatile long *)0x12000080)
+-#define GS_DISPFB2 ((volatile long *)0x12000090)
+-#define GS_DISPLAY2 ((volatile long *)0x120000A0)
+-#define GS_EXTDATA ((volatile long *)0x120000C0)
+-#define GS_BGCOLOR ((volatile long *)0x120000E0)
+-#define GS_CSR ((volatile unsigned long *)0x12001000)
+-#define GS_BUSDIR ((volatile unsigned long *)0x12001040)
++#define GS_PMODE EE_HW(volatile long long *, 0x12000000)
++#define GS_SMODE2 EE_HW(volatile long long *, 0x12000020)
++#define GS_DISPFB1 EE_HW(volatile long long *, 0x12000070)
++#define GS_DISPLAY1 EE_HW(volatile long long *, 0x12000080)
++#define GS_DISPFB2 EE_HW(volatile long long *, 0x12000090)
++#define GS_DISPLAY2 EE_HW(volatile long long *, 0x120000A0)
++#define GS_EXTDATA EE_HW(volatile long long *, 0x120000C0)
++#define GS_BGCOLOR EE_HW(volatile long long *, 0x120000E0)
++#define GS_CSR EE_HW(volatile unsigned long long *, 0x12001000)
++#define GS_BUSDIR EE_HW(volatile unsigned long long *, 0x12001040)
+ #define GS_CSR_FINISH 0x2 /* bit1: FINISH, the GS finished a drawing; written 1 to clear */
+ #define GS_CSR_FIELD 0x2000 /* bit13: FIELD, the field the GS is on */
+ #define GS_CSR_FIELD_SHIFT 13
+diff --git a/include/sdk/stdarg.h b/include/sdk/stdarg.h
+index 13383be41d9748fb1d398486d2942f1a047c95a6..72c1dec7788404501ae8c5f63ef7e297a59a9a92 100644
+--- a/include/sdk/stdarg.h
++++ b/include/sdk/stdarg.h
+@@ -1,16 +1,10 @@
+-/* Varargs as the game's EE code walks them: a plain pointer into the register save area the
+-   EABI spills the unnamed integer arguments to. */
++/* PC: the compiler's varargs. (The PS2's walked the register save area with a plain pointer.) */
+ #ifndef SDK_STDARG_H
+ #define SDK_STDARG_H
+ 
+-/* ee-gcc's __builtin_next_arg (the address after the last named argument); a stand-in so that
+-   a modern compiler can parse the code. The retail compiler never sees it. */
+-#ifndef __R5900
+-#define __builtin_next_arg(arg) ((char *)&(arg) + sizeof(arg))
+-#endif
+-
+-typedef char *va_list;
++typedef __builtin_va_list va_list;
+ 
+-#define va_start(ap, last) ((ap) = (char *)__builtin_next_arg(last) - 0x38)
+-#define va_arg(ap, type) (*(type *)((ap += 8) - 8))
++#define va_start(ap, last) __builtin_va_start(ap, last)
++#define va_arg(ap, type) __builtin_va_arg(ap, type)
++#define va_end(ap) __builtin_va_end(ap)
+ #endif
+diff --git a/include/sdk/stdio.h b/include/sdk/stdio.h
+index 85b0e4c189fe5393de65409c7060ec3555343ab2..632954bc3bbcd7646a5c41648f68d520cede442f 100644
+--- a/include/sdk/stdio.h
++++ b/include/sdk/stdio.h
+@@ -18,7 +18,7 @@ int sprintf(char *str, const char *fmt, ...); /* definition in sce/ */
+ int sscanf(const char *str, const char *fmt, ...); /* definition in sce/ */
+ int vfprintf();
+ int vsprintf(char *out, const char *fmt,
+-        char *ap); /* definition in sce/; ap is the va_list, a char * on the EE */
++        __builtin_va_list ap); /* PC: the compiler's va_list (a char * on the EE) */
+ int fflush(struct Fil *fp); /* definition in sce/ */
+ int fiprintf(void *fp, void *fmt, ...); /* definition in sce/ */
+ int vfiprintf(char *fp, char *fmt0, void *ap); /* definition in sce/ */
+diff --git a/include/sdk/string.h b/include/sdk/string.h
+index fcf893a81bcdcc4890706d4638bf8a757e6a774b..efbaa003ef3531c077e32e853fdc307c596a36bf 100644
+--- a/include/sdk/string.h
++++ b/include/sdk/string.h
+@@ -8,25 +8,25 @@
+  *
+  * Only what this tree uses is declared.
+  */
++/* PC: sizes are the host's size_t, as these are the host's functions */
+ #ifndef SDK_STRING_H
+ #define SDK_STRING_H
+ 
+ void *memcpy(void *dst, const void *src,
+-        unsigned int
+-                n); /* newlib's prototype; the game compiles with builtins live, so small fixed copies expand inline */
+-void *memmove(void *dst, const void *src, unsigned int n);
+-void *memset(void *dst, int c, unsigned int n); /* newlib's prototype */
+-int memcmp(const void *s1, const void *s2, unsigned int n); /* newlib's prototype */
++        __SIZE_TYPE__ n); /* newlib's prototype; the game compiles with builtins live, so small fixed copies expand inline */
++void *memmove(void *dst, const void *src, __SIZE_TYPE__ n);
++void *memset(void *dst, int c, __SIZE_TYPE__ n); /* newlib's prototype */
++int memcmp(const void *s1, const void *s2, __SIZE_TYPE__ n); /* newlib's prototype */
+ char *strcat(char *dst, const char *src);
+ int strcmp(const char *a, const char *b);
+ char *strcpy(char *dst, const char *src);
+-unsigned int strlen(const char *s);
+-int strncmp(const char *a, const char *b, unsigned int n);
+-char *strncpy(char *d, const char *s, unsigned int n);
++__SIZE_TYPE__ strlen(const char *s);
++int strncmp(const char *a, const char *b, __SIZE_TYPE__ n);
++char *strncpy(char *d, const char *s, __SIZE_TYPE__ n);
+ char *strstr(const char *searchee, const char *lookfor); /* definition in sce/ */
+ char *strrchr(const char *s, int i); /* definition in sce/ */
+ char *strchr(const char *s, int c); /* definition in sce/ */
+ char *index(const char *s, int c); /* definition in sce/ */
+-void *memchr(const void *s, int c, unsigned int n);
++void *memchr(const void *s, int c, __SIZE_TYPE__ n);
+ int strtok_r(int str, int sep, int lastp); /* definition in sce/ */
+ #endif /* SDK_STRING_H */

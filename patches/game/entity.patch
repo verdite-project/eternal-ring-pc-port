@@ -1,0 +1,176 @@
+diff --git a/src/game/entity/actor_ctrl.c b/src/game/entity/actor_ctrl.c
+index 148e41f872a3942f8b1530a49396157a467e832e..f4080e9a7dfef6bcee68fcbb5e1570d855ab38d8 100644
+--- a/src/game/entity/actor_ctrl.c
++++ b/src/game/entity/actor_ctrl.c
+@@ -67,6 +67,9 @@ void Actor_InitCtrl(ActorCtrl *ctrl, ModelInstance *actor, s32 entity_id) {
+     Memory_ZeroWords(ctrl->work, 2);
+     Memory_ZeroWords(ctrl->work + 8, 8);
+     Memory_ZeroWords(ctrl->work + 40, 8);
++    /* PC: the pointers of the ActorWork* records, which stand behind the PS2 layout */
++    Memory_ZeroWords((u8 *)ctrl + ACTOR_PC_POINTER(0x08),
++            (ACTOR_PC_POINTER(0x50) - ACTOR_PC_POINTER(0x08)) / sizeof(u32));
+     ctrl->wait_timer = 0;
+     ctrl->gravity = 0.9f;
+     ctrl->sub_flag_a = 1;
+diff --git a/src/game/entity/anim_play.c b/src/game/entity/anim_play.c
+index b337b33b3c373b8c0d401080e81fe7665c35e828..eec894b5885c2b74e1521a1e9d2a6b2a46d95b51 100644
+--- a/src/game/entity/anim_play.c
++++ b/src/game/entity/anim_play.c
+@@ -29,16 +29,16 @@ void Actor_AdvanceAnim(ModelInstance *actor, s32 channel_mask, f32 blend, s32 fr
+ 
+         track = &tracks[bone->anim_id][i];
+         clip = *(bone->anim_id + bank->clips);
+-        if (track->keyframes == NULL || track->keyframe_count == 0) {
++        if (EE_PTR(AnimKeyframe *, track->keyframes) == NULL || track->keyframe_count == 0) {
+             continue;
+         }
+ 
+         key = bone->keyframe_idx;
+-        if (bone->frame_timer < track->keyframes[key].frame_time) {
++        if (bone->frame_timer < EE_PTR(AnimKeyframe *, track->keyframes)[key].frame_time) {
+             key = 0;
+         }
+ 
+-        keyframe = &track->keyframes[key];
++        keyframe = &EE_PTR(AnimKeyframe *, track->keyframes)[key];
+         for (; key < track->keyframe_count - 1; key++, keyframe++) {
+             if (bone->frame_timer < keyframe[1].frame_time) {
+                 break;
+@@ -52,12 +52,14 @@ void Actor_AdvanceAnim(ModelInstance *actor, s32 channel_mask, f32 blend, s32 fr
+         } else {
+             t = 1.0f;
+             next = keyframe;
++        /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
++           found it in its float register.) */
+         }
+ 
+         /* retail called the blend without a prototype in scope: t goes over as a double */
+-        CALL_UNPROTOTYPED(void, ModelAnim_BlendHermite, (f32 *, f32 *, f32 *, f32 *, f32 *, f64))(
++        CALL_UNPROTOTYPED(void, ModelAnim_BlendHermite, (f32 *, f32 *, f32 *, f32 *, f32 *, f32))(
+                 rot, keyframe->rot, next->rot, keyframe->rot_out_tan, next->rot_in_tan, t);
+-        CALL_UNPROTOTYPED(void, ModelAnim_BlendHermite, (f32 *, f32 *, f32 *, f32 *, f32 *, f64))(
++        CALL_UNPROTOTYPED(void, ModelAnim_BlendHermite, (f32 *, f32 *, f32 *, f32 *, f32 *, f32))(
+                 pos, keyframe->pos, next->pos, keyframe->pos_out_tan, next->pos_in_tan, t);
+         bone->frame_timer += frame_step;
+         bone->rot[0] += (rot[0] - bone->rot[0]) * blend;
+diff --git a/src/game/entity/anim_reset.c b/src/game/entity/anim_reset.c
+index 670252baffd1990668849c89622eabb272584bcf..2cc8308419e313a7123b1ef370bed9280f669602 100644
+--- a/src/game/entity/anim_reset.c
++++ b/src/game/entity/anim_reset.c
+@@ -18,7 +18,7 @@ void Actor_ResetAnimPose(ModelInstance *actor) {
+             bone->channel_mask = 1;
+             bone->frame_timer = 0;
+             bone->keyframe_idx = 0;
+-            keyframe = bank->tracks[0][i].keyframes;
++            keyframe = EE_PTR(AnimKeyframe *, bank->tracks[0][i].keyframes);
+             VEC4_COPY(bone->local_pos, keyframe->pos);
+             VEC4_COPY(bone->rot, keyframe->rot);
+             VEC4_COPY(bone->scale, keyframe->scale);
+diff --git a/src/game/entity/entity_act_b3.c b/src/game/entity/entity_act_b3.c
+index d18090b3e1606bd012ba5090c5772a1d476f7771..7d41abc3774b680ca011be1430115ead0f9cc40e 100644
+--- a/src/game/entity/entity_act_b3.c
++++ b/src/game/entity/entity_act_b3.c
+@@ -23,14 +23,14 @@ void entity_act_b_clear_owner_particles(s32 owner_id) {
+ }
+ 
+ void entity_act_b_clear_particle_pool_b(void) {
+-    s32 addr;
+-    s32 end;
++    uptr addr;
++    uptr end;
+ 
+     D_0035B81C = 0;
+-    addr = (s32)memory_work_buf_primary;
+-    end = addr + 0x12000;
++    addr = (uptr)memory_work_buf_primary;
++    end = addr + 0x200 * sizeof(Particle); /* PC: 512 slots, larger than on the PS2 */
+     do {
+-        Memory_ZeroWords((void *)addr, 0x24);
+-        addr += 0x90;
++        Memory_ZeroWords((void *)addr, sizeof(Particle) / sizeof(u32));
++        addr += sizeof(Particle);
+     } while (addr < end);
+ }
+diff --git a/src/game/entity/entity_act_c2.c b/src/game/entity/entity_act_c2.c
+index c05b73187979c2bc0ad568a42edb05d498817acc..5f547109c0cb08211f305ee3f7aff197887db79c 100644
+--- a/src/game/entity/entity_act_c2.c
++++ b/src/game/entity/entity_act_c2.c
+@@ -189,7 +189,7 @@ s32 entity_act_c_blend_pose(ModelInstance *actor, s32 channel, s32 anim_id, f32
+     for (bone_idx = 0; bone_idx < actor->part_count; bone_idx++, bone++) {
+         if (bone->skip_anim == 0 && (bone->channel_mask & channel_bit)) {
+             AnimTrack *track = &tracks[anim_id][bone_idx];
+-            AnimKeyframe *keyframe = track->keyframes;
++            AnimKeyframe *keyframe = EE_PTR(AnimKeyframe *, track->keyframes);
+ 
+             if (keyframe != NULL && track->keyframe_count != 0) {
+                 f32 rot_dx;
+diff --git a/src/game/entity/entity_act_e.h b/src/game/entity/entity_act_e.h
+index 72ed5eb3e272b7f596bdfd4cc393bd26b57bc9c5..ce212e610a4321fb8b486965716a68570a129175 100644
+--- a/src/game/entity/entity_act_e.h
++++ b/src/game/entity/entity_act_e.h
+@@ -4,22 +4,11 @@
+ 
+ #include "common.h"
+ #include "actor.h"
++#include "game/debug.h"
+ 
+-typedef struct {
+-    s32 field_id; /* 0x00 */
+-    s32 *target; /* 0x04 */
+-    s32 step; /* 0x08 */
+-    s32 min_val; /* 0x0C */
+-    s32 max_val; /* 0x10 */
+-} EntityActESoundField;
+-
+-typedef struct {
+-    u8 pad_00[4]; /* 0x00 */
+-    f32 *target; /* 0x04 */
+-    f32 step; /* 0x08 */
+-    f32 min_val; /* 0x0C */
+-    f32 max_val; /* 0x10 */
+-} EntityActETuneField;
++/* PC: both tables are the debug menu's records; their first word is the label's pointer */
++typedef DebugTuneS32 EntityActESoundField;
++typedef DebugTuneF32 EntityActETuneField;
+ 
+ extern f32 player_tilt_angle[];
+ extern EntityActESoundField D_0032FB98[];
+diff --git a/src/game/entity/entity_act_e3.c b/src/game/entity/entity_act_e3.c
+index 5059de1f7eb19d8d136e8182b042129b1f4d805b..02759abc5dce525830d34fb0448a984e4659066d 100644
+--- a/src/game/entity/entity_act_e3.c
++++ b/src/game/entity/entity_act_e3.c
+@@ -26,7 +26,7 @@ void entity_act_e_debug_sound_test(ActorCtrl *ctrl) {
+             pad_debug_buttons_held & pad_debug_buttons_pressed, 0x40, 0x10, &sound_idx, 1, 0, 5, 1);
+     ACTOR_WORK(ctrl, ActorWorkAim)->action_timer = sound_idx;
+     field = &D_0032FB98[sound_idx];
+-    debug_adjust_s32(pad_debug_buttons_held, 0x20, 0x80, field->target, field->step, field->min_val,
++    debug_adjust_s32(pad_debug_buttons_held, 0x20, 0x80, field->value, field->step, field->min_val,
+             field->max_val, 1);
+     i = 0;
+     do {
+@@ -50,17 +50,17 @@ void entity_act_e_debug_sound_test(ActorCtrl *ctrl) {
+ void entity_act_e_debug_transform_tuner(ActorCtrl *ctrl, ModelInstance *actor) {
+     f32 rad_scale = PI;
+ 
+-    entity_tuner_fields[0].target = &actor->pos[0];
+-    entity_tuner_fields[1].target = &actor->pos[1];
+-    entity_tuner_fields[2].target = &actor->pos[2];
+-    entity_tuner_fields[6].target = &actor->scale[0];
++    entity_tuner_fields[0].value = &actor->pos[0];
++    entity_tuner_fields[1].value = &actor->pos[1];
++    entity_tuner_fields[2].value = &actor->pos[2];
++    entity_tuner_fields[6].value = &actor->scale[0];
+     D_0035C490 = (actor->rot[0] * 180.0f) / rad_scale;
+     D_0035C494 = (actor->rot[1] * 180.0f) / rad_scale;
+     D_0035C498 = (actor->rot[2] * 180.0f) / rad_scale;
+-    entity_tuner_fields[7].target = &actor->scale[1];
+-    entity_tuner_fields[8].target = &actor->scale[2];
+-    entity_tuner_fields[9].target = &actor->radius;
+-    entity_tuner_fields[10].target = &actor->height;
++    entity_tuner_fields[7].value = &actor->scale[1];
++    entity_tuner_fields[8].value = &actor->scale[2];
++    entity_tuner_fields[9].value = &actor->radius;
++    entity_tuner_fields[10].value = &actor->height;
+     debug_tune_f32_default(entity_tuner_fields, 0xB);
+     actor->rot[0] = (D_0035C490 * rad_scale) / 180.0f;
+     actor->rot[1] = (D_0035C494 * rad_scale) / 180.0f;

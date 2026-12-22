@@ -1,0 +1,263 @@
+diff --git a/src/sce/libdma/libdma_dbg1.c b/src/sce/libdma/libdma_dbg1.c
+index 1e49fc612e2c68b24685c7ede0afe7356b29f65f..a98df7d1e4eba880e21a18c3ae29cd58e0b39981 100644
+--- a/src/sce/libdma/libdma_dbg1.c
++++ b/src/sce/libdma/libdma_dbg1.c
+@@ -1,8 +1,7 @@
+ /* libdma.a: debug stub func_001D4FB8 (0x001D4FB8..0x001D4FC8). */
+ #include "sdk/stdio.h"
+ 
+-extern const char D_00357248[];
+ 
+ void func_001D4FB8(void) {
+-    printf(D_00357248);
++    printf("libdma: a debug call (1)\n" /* PC: the text is ours */);
+ }
+diff --git a/src/sce/libdma/libdma_dbg2.c b/src/sce/libdma/libdma_dbg2.c
+index 472bf42797c315038d13dd5fe77aa5e28140667b..5081f8f946473e90e96cac9d58ce916a433aa774 100644
+--- a/src/sce/libdma/libdma_dbg2.c
++++ b/src/sce/libdma/libdma_dbg2.c
+@@ -1,15 +1,13 @@
+ /* libdma.a: debug stubs func_001D5160 and func_001D5188 (0x001D5160..0x001D5198). */
+ #include "sdk/stdio.h"
+ 
+-extern const char D_00357270[];
+-extern const char D_00357298[];
+ 
+ int func_001D5160(void) {
+-    printf(D_00357270);
++    printf("libdma: a debug call (2)\n" /* PC: the text is ours */);
+ 
+     return 0;
+ }
+ 
+ void func_001D5188(void) {
+-    printf(D_00357298);
++    printf("libdma: a debug call (3)\n" /* PC: the text is ours */);
+ }
+diff --git a/src/sce/libdma/libdma_env.c b/src/sce/libdma/libdma_env.c
+index b07ceb6821df68a7fe5e19d752326b1c4226c32b..1497c1918d6c2a52ea34505735d34e74aac84cdb 100644
+--- a/src/sce/libdma/libdma_env.c
++++ b/src/sce/libdma/libdma_env.c
+@@ -3,24 +3,25 @@
+ #include "sdk/stdio.h"
+ #include "sdk/eeregs.h"
+ #include "sdk/libdma.h"
+-#include <libvu0_internal.h>
+ 
+ /* The member's .data in link order (0xAC): the globals dch and
+  * sceDmaDebugMode, the build stamp, sceDmaReset's channel list and
+  * sceDmaPutEnv's three D_CTRL code tables, then the global sceDmaCurrentEnv. */
+-/* The ten channel register blocks, VIF0 to toSPR. */
+-DmaChan *dch[10] = {
+-    (DmaChan *)D0_CHCR,
+-    (DmaChan *)D1_CHCR,
+-    (DmaChan *)D2_CHCR,
+-    (DmaChan *)D3_CHCR,
+-    (DmaChan *)D4_CHCR,
+-    (DmaChan *)D5_CHCR,
+-    (DmaChan *)D6_CHCR,
+-    (DmaChan *)D7_CHCR,
+-    (DmaChan *)D8_CHCR,
+-    (DmaChan *)D9_CHCR,
++/* The ten channel register blocks, VIF0 to toSPR. PC: the registers are the port's (EE_HW), found
++   at run time. */
++static const unsigned int dch_address[10] = {
++    0x10008000,
++    0x10009000,
++    0x1000A000,
++    0x1000B000,
++    0x1000B400,
++    0x1000C000,
++    0x1000C400,
++    0x1000C800,
++    0x1000D000,
++    0x1000D400,
+ };
++#define dch_at(id) EE_HW(DmaChan *, dch_address[id])
+ 
+ int sceDmaDebugMode = 0;
+ /* libdma.a's build stamp, exactly sixteen characters with no terminator. */
+@@ -36,7 +37,7 @@ DmaEnv sceDmaCurrentEnv = { 0 };
+ 
+ DmaChan *sceDmaGetChan(unsigned int id) {
+     if (id < 0xA) {
+-        return dch[id];
++        return dch_at(id);
+     }
+ 
+     return 0;
+@@ -50,7 +51,7 @@ int sceDmaReset(int mode) {
+     old = *D_CTRL & 1;
+     for (i = 0; i < 10; i++) {
+         if (resetChan[i] != 0) {
+-            int *ch = (int *)dch[i];
++            int *ch = (int *)dch_at(i);
+ 
+             ch[0x00 / 4] = 0;
+             ch[0x30 / 4] = 0;
+@@ -63,7 +64,7 @@ int sceDmaReset(int mode) {
+ 
+     *D_STAT = 0xFF1F;
+     *(int *)D_STAT = *D_STAT & 0xFF1F0000;
+-    memclr(&env, 0x14);
++    __builtin_memset(&env, 0, sizeof(env));
+     sceDmaPutEnv(&env);
+     if (mode == 1) {
+         *D_CTRL = *D_CTRL | 1;
+@@ -115,7 +116,7 @@ int sceDmaPutEnv(DmaEnv *env) {
+ 
+     pcr = (env->cde << 16) | env->cpc;
+     sqwc = (env->tqwc << 16) | env->sqwc;
+-    rbor = (int)env->rbadr;
++    rbor = (int)EE_WORD(env->rbadr); /* PC: an EE address */
+     rbsr = env->rbsize;
+     *D_CTRL = ctrl;
+     *D_PCR = pcr;
+diff --git a/src/sce/libdma/libdma_send.c b/src/sce/libdma/libdma_send.c
+index 8c75efdc50760d31f28dc9a87fd86ca274f36662..97a2e91f14f18e10c1ea65ae994240098e9b80cb 100644
+--- a/src/sce/libdma/libdma_send.c
++++ b/src/sce/libdma/libdma_send.c
+@@ -1,8 +1,8 @@
+ /* libdma.a: sceDmaSend, sceDmaSendN, sceDmaSendI, sceDmaRecv, sceDmaRecvN, sceDmaRecvI. */
+ #include "sdk/stdio.h"
+ #include "sdk/libdma.h"
++#include "port/host.h"
+ 
+-extern const char D_00357230[];
+ 
+ void sceDmaSend(DmaChan *ch, unsigned int addr) {
+     int n = 0x1000000;
+@@ -11,7 +11,7 @@ void sceDmaSend(DmaChan *ch, unsigned int addr) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -30,6 +30,8 @@ void sceDmaSend(DmaChan *ch, unsigned int addr) {
+ 
+     ch->qwc = 0;
+     ch->chcr = (ch->chcr & ~0xC) | 0x105;
++    port_dmac_wake(); /* PC: the transfer runs now */
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void sceDmaSendN(DmaChan *ch, unsigned int addr, int size) {
+@@ -39,7 +41,7 @@ void sceDmaSendN(DmaChan *ch, unsigned int addr, int size) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -58,6 +60,8 @@ void sceDmaSendN(DmaChan *ch, unsigned int addr, int size) {
+ 
+     ch->qwc = size;
+     ch->chcr = (ch->chcr & ~0xC) | 0x101;
++    port_dmac_wake(); /* PC: the transfer runs now */
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void sceDmaSendI(DmaChan *ch, unsigned int addr, int size) {
+@@ -67,7 +71,7 @@ void sceDmaSendI(DmaChan *ch, unsigned int addr, int size) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -86,6 +90,8 @@ void sceDmaSendI(DmaChan *ch, unsigned int addr, int size) {
+ 
+     ch->qwc = size;
+     ch->chcr = (ch->chcr & ~0xC) | 0x109;
++    port_dmac_wake(); /* PC: the transfer runs now */
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void sceDmaRecv(DmaChan *ch) {
+@@ -95,7 +101,7 @@ void sceDmaRecv(DmaChan *ch) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -110,6 +116,7 @@ void sceDmaRecv(DmaChan *ch) {
+ 
+     ch->qwc = 0;
+     ch->chcr = ((((ch->chcr & ~0xC) | 4) & ~1) | 0x100);
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void sceDmaRecvN(DmaChan *ch, unsigned int addr, int size) {
+@@ -120,7 +127,7 @@ void sceDmaRecvN(DmaChan *ch, unsigned int addr, int size) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -143,6 +150,7 @@ void sceDmaRecvN(DmaChan *ch, unsigned int addr, int size) {
+     c &= ~1;
+     c |= 0x100;
+     ch->chcr = c;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void sceDmaRecvI(DmaChan *ch, unsigned int addr, int size) {
+@@ -152,7 +160,7 @@ void sceDmaRecvI(DmaChan *ch, unsigned int addr, int size) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -171,4 +179,6 @@ void sceDmaRecvI(DmaChan *ch, unsigned int addr, int size) {
+ 
+     ch->qwc = size;
+     ch->chcr = (((ch->chcr & ~0xC) | 8) & ~1) | 0x100;
++    port_dmac_wake(); /* PC: the transfer runs now */
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+diff --git a/src/sce/libdma/libdma_sync.c b/src/sce/libdma/libdma_sync.c
+index 039f11c588709fbb77e67cfcc624211ea742e7ca..4affa1db31a85c146db74df927071b3ac9a9ae04 100644
+--- a/src/sce/libdma/libdma_sync.c
++++ b/src/sce/libdma/libdma_sync.c
+@@ -2,7 +2,6 @@
+ #include "sdk/stdio.h"
+ #include "sdk/libdma.h"
+ 
+-extern const char D_00357230[];
+ 
+ int sceDmaSync(DmaChan *ch, int mode, int n) {
+     int v;
+@@ -18,7 +17,7 @@ int sceDmaSync(DmaChan *ch, int mode, int n) {
+ 
+     while (ch->chcr & 0x100) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
+@@ -48,7 +47,7 @@ int sceDmaWatch(DmaChan *ch, unsigned int addr, int mode, int n) {
+ 
+     while (*(volatile unsigned int *)&ch->madr < addr) {
+         if (--n < 0) {
+-            printf(D_00357230);
++            printf("libdma: the channel is still busy\n" /* PC: the text is ours */);
+             v = ch->chcr;
+             if (((unsigned int)v >> 8) & 1) {
+                 do {
