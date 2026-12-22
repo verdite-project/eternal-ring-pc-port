@@ -121,7 +121,20 @@ not needed: the next frame draws all of it.
   boat's hull in the opening: they are in the models' own texture coordinates, which turn by more than 4 degrees at those
   edges even with the two triangles laid flat.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
-  around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
+  around the middle: more to see at the sides. 4:3 is the default, as the game was made; the picture is never narrower than
+  4:3 nor wider than 32:9. The field of view widens both ways; the weapon in the player's hand keeps its size.
+- **Culling** (`port/game/wide_view.c`, CENSUS section 10): the game's own test runs unchanged, with all it writes. Only where
+  it says "out" is the model tried again with the limits widened by `render_view_widening()` and `_heightening()`, and then
+  drawn with everything the drawing writes put back after it. So the game's memory is the same whatever the settings.
+  Shadows such models throw or take are kept in a list of their own. With `--compare` nothing is widened.
+- **Scenes with a led camera** show the game's black bars above and below (`Screen_DrawLetterbox`). Their sets are built for
+  4:3; 16:9 still looks whole, wider shows where sea and cliffs end and the backs of the painted scenery. So such a scene is
+  no wider than 16:9, with black at the sides that comes in and goes as the game's bars do, and has the game's own field of
+  view. The rule goes by the bars: a led camera without them is as wide as play.
+- **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
+  conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
+  title and the movies are 4:3 pictures with black sides.
+- **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
   themselves. Fades and tints therefore fill any shape.
 

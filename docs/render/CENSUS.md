@@ -215,7 +215,10 @@ port should make them stop with a message, so that a wrong conclusion here is no
 - `gfx/model_cull.c`: a box of distance (`cull_distance_steps * 300`), then the model's origin against screen limits that
   tighten with distance, tuned for 4:3 at 64 degrees.
 - `Model_DrawLitTexturedStrips` and its kin skip a part whose vertices are all outside the 640x224 view plus a margin.
-- `ModelInstance.flags` 0x20: hidden by area. A wider view needs all three looked at.
+- `ModelInstance.flags` 0x20: hidden by area.
+
+For a wider view only the first matters (DESIGN.md, Size and shape): the native renderer takes a model before the parts are
+skipped, areas do not depend on the view, and particles are not culled.
 
 ## 11. To confirm in a running game
 

@@ -34,8 +34,8 @@ version reaches everyone who never touched that setting.
 | `menu.pause_when_open` | `true`, `false` | `true` | at once |
 | `quick_saves.slot` | 0 to 9 | 0 | at once |
 
-The graphics settings but `renderer` and `fullscreen` are the native renderer's. `shape`, `field_of_view`, `frame_rate`
-and `vsync` are read, kept and written, but nothing uses them yet (`SETTING_NOT_YET` in the table), and the menu does not
+The graphics settings but `renderer` and `fullscreen` are the native renderer's. `frame_rate` and
+`vsync` are read, kept and written, but nothing uses them yet (`SETTING_NOT_YET` in the table), and the menu does not
 offer them. What each does to the picture is in [render/DESIGN.md](render/DESIGN.md). None of them changes anything in
 the game itself.
 

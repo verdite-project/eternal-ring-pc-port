@@ -56,4 +56,6 @@ finds a forgotten one when it makes the game go another way.
   vblank 900; in stage 8 in play, and in the boat scene, nearly always). It is not known what leaves it there; the runs
   went on the same. The test's moments do not have it.
 - The native renderer's kept frame is as large as the picture is drawn (`graphics.resolution`): at 10x it is 107 MB of the
-  state before it is packed, and two runs with different picture settings differ in it, and in nothing else.
+  state before it is packed, and two runs with different picture settings differ in it. Wider shapes
+  and fields of view can also leave another number in a dead word of a stack (seen in stage 51); filling those words with
+  rubbish changed nothing in the game's memory. Nothing else differs.
