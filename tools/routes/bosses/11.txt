@@ -1,0 +1,23 @@
+#! --start-stage 11:2600,-150,-900,-1.57
+# Stage 11, the boss behind the doors props 20 and 21 (not from the story: with levels and things given)
+level 24
+do give:6
+do give:204
+do weapon:204
+do give:51:20
+do give:301
+ring 1 301
+safe on
+use prop 20 item 6
+until flag11.28 = 1
+until free = 1 within 3000
+meet 6700 -900 60
+until free = 1 within 9000
+boss 19
+until flag11.32 = 2 within 9000
+until free = 1 within 9000
+now report
+walk 11100 1500 60
+stage 12
+save 0
+end

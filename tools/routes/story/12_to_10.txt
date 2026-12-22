@@ -1,0 +1,8 @@
+#! --frames 90000
+# Stage 8 to stage 10
+level 20
+safe on
+walk -7450 3900 60
+stage 10
+save 0
+end

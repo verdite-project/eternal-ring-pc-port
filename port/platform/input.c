@@ -23,6 +23,19 @@ enum { PUSH_NONE, PUSH_LOW, PUSH_HIGH }; /* not pushed; to 0 (left, up); to 0xFF
 
 static Press presses[MAX_PRESSES];
 static int press_count;
+static long long last_vblank = -1; /* the last one the pad was asked for */
+
+/* makes room: a --route's presses are many, and those that are over are never asked for again */
+static void forget_past_presses(void) {
+    int kept = 0;
+
+    for (int i = 0; i < press_count; i++) {
+        if (presses[i].from_vblank + presses[i].hold_vblanks > last_vblank) {
+            presses[kept++] = presses[i];
+        }
+    }
+    press_count = kept;
+}
 
 static const struct {
     const char *name;
@@ -108,7 +121,10 @@ int port_input_script_add(const char *spec) {
     const char *at = spec;
 
     if (press_count >= MAX_PRESSES) {
-        return 0;
+        forget_past_presses();
+        if (press_count >= MAX_PRESSES) {
+            return 0;
+        }
     }
     press.from_vblank = number_of(&at);
     if (press.from_vblank < 0 || *at != ':') {
@@ -170,6 +186,7 @@ PortPadState port_input_last(void) {
 PortPadState port_input_state(long long vblank) {
     PortPadState state = port_input_host_state();
 
+    last_vblank = vblank;
     for (int i = 0; i < press_count; i++) {
         if (vblank >= presses[i].from_vblank && vblank - presses[i].from_vblank < presses[i].hold_vblanks) {
             uint8_t *axes[STICK_AXES] = {&state.lx, &state.ly, &state.rx, &state.ry};

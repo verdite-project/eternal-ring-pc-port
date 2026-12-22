@@ -1,0 +1,32 @@
+#! --frames 90000
+# Stage 10, lifts and cable cars, and on to stage 11
+level 22
+safe on
+walk 7800 650 40
+use prop 13
+until flag10.1 = 2 within 1500
+walk 8450 2400 40
+use prop 14
+until flag10.4 = 2 within 1500
+walk 5400 550 40
+use prop 15
+until flag10.6 = 2 within 1500
+walk -10800 -1750 40 1170
+use prop 17
+until flag10.10 = 2 within 3000
+walk -13200 50 40 1120
+use prop 19
+until flag10.14 = 2 within 3000
+walk -12600 -4150 40 1770
+use prop 21
+until flag10.18 = 2 within 1500
+walk -10800 -4150 40 1170
+use prop 18
+until flag10.12 = 2 within 1500
+walk -4200 -1100 40 600
+use prop 16
+until flag10.8 = 2 within 1500
+walk -2700 -3650 60
+stage 11
+save 0
+end

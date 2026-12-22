@@ -237,7 +237,10 @@ void dev_floors_gather(void) {
     }
     for (s32 i = 0; i < stage_control->prop_count; i++) {
         if (on_this_side(&stage_prop_model_slots[i]) && !(stage_prop_model_slots[i].flags & 1)) {
-            gather_model(&stage_prop_model_slots[i], i, 1);
+            const ActorInfo *info = stage_prop_model_slots[i].info;
+
+            /* (what can neither be touched nor take an item is no door) */
+            gather_model(&stage_prop_model_slots[i], i, info->interaction_script_id != 0 || info->flags.fields.script_id != 0);
         }
     }
 }
