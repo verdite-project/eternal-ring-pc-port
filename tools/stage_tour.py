@@ -134,6 +134,7 @@ def plan_things(stage, info, ids):
         s = Script(f"things {stage} {first}")
         s.advance(2)
         for thing in things[first:first + 25]:
+            s.do("home", 30)  # (a door may have led to another stage)
             s.do(f"near:{thing}", 20)
             s.do(f"touch:{thing}", 30)
             s.advance(3)
@@ -170,7 +171,7 @@ PLANS = {"walk": plan_walk, "views": plan_views, "actors": plan_actors, "things"
 
 def list_stages(options):
     out = subprocess.run([options.exe, "--headless", "--disc", options.disc, "--list-stages"], capture_output=True,
-                         text=True, timeout=120)
+                         text=True, timeout=120, env={**os.environ, "ER_DATA_DIR": str(pathlib.Path(options.out) / "data")})
     if out.returncode != 0:
         sys.exit(f"--list-stages: {out.stderr}")
     names = ["stage", "models", "props", "actors", "items", "script", "entrances"]

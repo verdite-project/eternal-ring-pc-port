@@ -31,7 +31,7 @@ static long long vblank_now, passed_at;
 static PortPlayMove current;
 
 /* ---- A script's actions (developers) --------------------------------------------------------------------------- */
-#define MAX_ACTS 1024
+#define MAX_ACTS 16384
 
 typedef struct {
     long long from, hold;

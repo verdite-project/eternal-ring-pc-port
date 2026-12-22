@@ -1,8 +1,37 @@
 diff --git a/src/game/gfx/anim_clip_bind.c b/src/game/gfx/anim_clip_bind.c
-index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8bba2704c 100644
+index 42f506918155c31968ee9657ecc997ed144ef851..4dde2f2c8f87367d81ffd6e4bfb469bdb6907f63 100644
 --- a/src/game/gfx/anim_clip_bind.c
 +++ b/src/game/gfx/anim_clip_bind.c
-@@ -31,10 +31,9 @@ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
+@@ -3,6 +3,28 @@
+ #include "game/core.h"
+ #include "game/gfx.h"
+ 
++/* PC: a few keyframes on the disc have a rotation that is no angle at all (7.4e33 on one axis of the last key of an
++   enemy's death, say) or no length though another key follows, which divides by zero. The PS2 turned the bone
++   some way and went on; here the numbers would become NaN and stay. Such an axis keeps the angle of the key before
++   (or 0), such a key lasts until the next. */
++void ModelAnim_RepairKeyframes(AnimTrack *track) {
++    AnimKeyframe *key = EE_PTR(AnimKeyframe *, track->keyframes);
++    s32 i;
++    s32 axis;
++
++    for (i = 0; i < track->keyframe_count; i++) {
++        for (axis = 0; axis < 3; axis++) {
++            if (!(-10000.0f < key[i].rot[axis] && key[i].rot[axis] < 10000.0f)) {
++                key[i].rot[axis] = i > 0 ? key[i - 1].rot[axis] : 0.0f;
++            }
++        }
++
++        if (key[i].duration == 0 && i + 1 < track->keyframe_count) {
++            key[i].duration = key[i + 1].frame_time > key[i].frame_time ? key[i + 1].frame_time - key[i].frame_time : 1;
++        }
++    }
++}
++
+ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
+     AnimBank *bank;
+     AnimClipCursor cursor;
+@@ -31,10 +53,9 @@ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
          bones = model->bones;
          bones[i].keyframe_idx = 0;
          if (relocate != 0) {
@@ -16,7 +45,7 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
              }
          }
  
-@@ -54,9 +53,13 @@ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
+@@ -54,9 +75,14 @@ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate) {
              bones[i].sibling = NULL;
          }
  
@@ -25,6 +54,7 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
 -        VEC4_COPY(bones[i].scale, bank->tracks[bank->active_slot][i].keyframes->scale);
 +        /* PC: a track with no keyframes has none to copy (the PS2 read from address 0) */
 +        if (bank->tracks[bank->active_slot][i].keyframes != 0) {
++            ModelAnim_RepairKeyframes(&bank->tracks[bank->active_slot][i]);
 +            VEC4_COPY(bones[i].local_pos, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->pos);
 +            VEC4_COPY(bones[i].rot, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->rot);
 +            VEC4_COPY(bones[i].scale, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->scale);
@@ -33,7 +63,7 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
          cursor.byte += bank->tracks[bank->active_slot][i].keyframe_count * sizeof(AnimKeyframe);
          bones[i].unk_7A = model->anim_bank->tracks[bank->active_slot][i].unk_06;
      }
-@@ -94,7 +97,7 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
+@@ -94,7 +120,7 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
      u16 part;
  
      tail = *arena;
@@ -42,7 +72,7 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
      if (misalign != 0) {
          *arena = tail + (0x10 - misalign);
      }
-@@ -117,10 +120,9 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
+@@ -117,10 +143,9 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
      for (i = 0; i < model->part_count; i++) {
          bones = model->bones;
          bones[i].keyframe_idx = 0;
@@ -56,7 +86,7 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
          }
  
          if (bank->tracks[bank->active_slot][i].child_offset != 0) {
-@@ -139,9 +141,13 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
+@@ -139,9 +164,14 @@ u8 *ModelAnim_BindClipToNewBank(u8 *data, ModelInstance *model, u8 **arena) {
              bones[i].sibling = NULL;
          }
  
@@ -65,6 +95,7 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
 -        VEC4_COPY(bones[i].scale, bank->tracks[bank->active_slot][i].keyframes->scale);
 +        /* PC: a track with no keyframes has none to copy (the PS2 read from address 0) */
 +        if (bank->tracks[bank->active_slot][i].keyframes != 0) {
++            ModelAnim_RepairKeyframes(&bank->tracks[bank->active_slot][i]);
 +            VEC4_COPY(bones[i].local_pos, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->pos);
 +            VEC4_COPY(bones[i].rot, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->rot);
 +            VEC4_COPY(bones[i].scale, EE_PTR(AnimKeyframe *, bank->tracks[bank->active_slot][i].keyframes)->scale);
@@ -74,10 +105,10 @@ index 42f506918155c31968ee9657ecc997ed144ef851..d3cc252242b1189f05fecefdeb4394f8
          bones[i].unk_7A = model->anim_bank->tracks[bank->active_slot][i].unk_06;
      }
 diff --git a/src/game/gfx/anim_pack_bind.c b/src/game/gfx/anim_pack_bind.c
-index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bfc2edc050 100644
+index 282010da46e37fcab1e5144c710f502b0e72b34c..1bd8c52cfae4cdddd9c0fac2934d560099a31471 100644
 --- a/src/game/gfx/anim_pack_bind.c
 +++ b/src/game/gfx/anim_pack_bind.c
-@@ -68,16 +68,15 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
+@@ -68,16 +68,16 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
      for (i = 0; i < model->part_count; i++) {
          bone = &static_clip_bones[i];
          bone->keyframe_idx = 0;
@@ -88,6 +119,7 @@ index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bf
 +        keys.offset = model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes;
 +        if (keys.offset != 0) {
 +            model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes = EE_WORD(data) + keys.offset;
++            ModelAnim_RepairKeyframes(&model->anim_bank->tracks[model->anim_bank->active_slot][i]);
              VEC4_COPY(bone->local_pos,
 -                    model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes->pos);
 +                    EE_PTR(AnimKeyframe *, model->anim_bank->tracks[model->anim_bank->active_slot][i].keyframes)->pos);
@@ -100,7 +132,7 @@ index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bf
          }
  
          if (model->anim_bank->tracks[model->anim_bank->active_slot][i].child_offset != 0) {
-@@ -87,7 +86,7 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
+@@ -87,7 +87,7 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
                                                 sizeof(AnimClip)) /
                                         sizeof(AnimTrack)];
              model->anim_bank->tracks[model->anim_bank->active_slot][i].child_offset =
@@ -109,7 +141,7 @@ index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bf
                      model->anim_bank->tracks[model->anim_bank->active_slot][i].child_offset;
          }
  
-@@ -98,7 +97,7 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
+@@ -98,7 +98,7 @@ u8 *ModelAnim_BindStaticClip(u8 *data, ModelInstance *model) {
                                                 sizeof(AnimClip)) /
                                         sizeof(AnimTrack)];
              model->anim_bank->tracks[model->anim_bank->active_slot][i].sibling_offset =
