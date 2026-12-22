@@ -286,7 +286,7 @@ static void do_action(const DevAction *action) {
         give(action->number, action->count);
         break;
     case DEV_GAIN:
-        Player_GainExp(action->number, 0);
+        Player_GainExp(action->number, 1); /* (as a kill does: it is said) */
         break;
     case DEV_WEAPON:
         CdArchive_WaitAll();

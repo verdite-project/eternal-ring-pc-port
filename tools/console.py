@@ -140,7 +140,7 @@ class Game:
     def names(self):
         """the disc's tables: things by number, each as a dictionary; the shops as [kind, number, price]"""
         n = json.loads(self.ask("names"))
-        keys = {"items": ("name", "text", "use"), "weapons": ("name", "text"),
+        keys = {"items": ("name", "text", "use", "amount", "amount2", "keep"), "weapons": ("name", "text"),
                 "rings": ("name", "text", "mp", "worn_only", "load"), "gems": ("name", "text", "level", "kind")}
         for table, names in keys.items():
             n[table] = [dict(zip(names, row)) for row in n[table]]

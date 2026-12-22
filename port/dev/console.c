@@ -9,6 +9,8 @@
      key NAME           a key of the port's own (--keys), act ACTION[=AMOUNT][:HOLD] a play action (--act)
      state              numbers of the game, as JSON
      set NAME[.I] N     changes one of them
+     flag N             world flag N (stage * 64 + number)
+     card FAULT         the memory card is bad in this way from now on, as --card-fault has it; "ok": no more
      texts              what the last whole frame wrote: x, y, where it ended, y of its end, the letters it has no picture for,
                         and the text with its colours (JSON strings, a byte a letter)
      names              the names and descriptions of the game's things, and the texts of its lists, as JSON
@@ -109,7 +111,7 @@ typedef struct {
 } Number;
 
 static int stage_now, list_rows, list_at, list_top, forge_state, forge_step, forge_ring, forge_slot;
-static int hour_now, day_now, forge_gems[6];
+static int hour_now, day_now, facing, forge_gems[6];
 
 static const Number numbers[] = {
     {"level", &game_work_state.level, -2, 1},
@@ -143,6 +145,8 @@ static const Number numbers[] = {
     {"paused", &game_work_state.clock_pause_b, -1, 1},
     {"scene", &game_work_state.cam_anchor_flag_b, 1, 1},
     {"message", &game_work_state.message_result, -4, 1},
+    {"half_cost", &player_render_work.unk_1BE, -2, 1},
+    {"floor_kind", &player_render_work.floor_kind, 1, 1},
     {"death", &player_render_work.death_frames, 2, 1},
     {"weapon", &player_render_work.accessory_id, 1, 1},
     {"bought", &player_render_work.items_bought, -4, 1},
@@ -167,6 +171,7 @@ static const Number numbers[] = {
     {"forge_gems", forge_gems, -4, 6},
     {"hour", &hour_now, -4, 1},
     {"day", &day_now, -4, 1},
+    {"facing", &facing, -4, 1},
 };
 #define NUMBER_COUNT (sizeof(numbers) / sizeof(numbers[0]))
 
@@ -174,6 +179,10 @@ static void look(void) {
     stage_now = current_stage_id;
     hour_now = game_clock_state.hour;
     day_now = game_clock_state.day;
+    facing = 0; /* (the script of what the player could act on) */
+    if (player_render_work.interaction_target != NULL && player_render_work.interaction_target->info != NULL) {
+        facing = player_render_work.interaction_target->info->flags.fields.script_id;
+    }
     if (ring_menu_buffer != NULL) {
         list_rows = ring_menu_buffer->name_list.item_count;
         list_at = ring_menu_buffer->name_list.selected;
@@ -263,7 +272,8 @@ static void print_names(void) {
         put_string(item_info_table[i].name);
         putchar(',');
         put_string(item_info_table[i].desc);
-        printf(",%d]", item_info_table[i].use_kind);
+        printf(",%d,%d,%d,%d]", item_info_table[i].use_kind, item_info_table[i].amount, item_info_table[i].amount2,
+               item_info_table[i].consume_mode);
     }
     printf("],\"weapons\":[");
     for (int i = 0; i < 16; i++) {
@@ -318,6 +328,12 @@ static void print_names(void) {
         printf("%s", i ? "," : "");
         put_string(area_names[i]);
     }
+    printf("],\"props\":[");
+    for (int i = 0; i < stage_control->prop_count; i++) {
+        const ModelInstance *prop = &stage_prop_model_slots[i];
+
+        printf("%s%d", i ? "," : "", prop->info != NULL ? prop->info->flags.fields.script_id : 0);
+    }
     printf("],\"stage\":");
     put_string(stage_names[current_stage_id]);
     printf("}\n");
@@ -362,6 +378,13 @@ static int command(char *line, long long vblank) {
     }
     if (strcmp(line, "state") == 0) {
         print_state();
+        return 1;
+    }
+    if (strcmp(line, "flag") == 0) {
+        long long number = -1;
+
+        (void)sscanf(rest, "%lld", &number);
+        printf("> %d\n", number >= 0 && number < 6400 ? stage_world_flags[number] : -1);
         return 1;
     }
     if (strcmp(line, "texts") == 0) {

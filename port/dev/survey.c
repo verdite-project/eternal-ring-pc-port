@@ -53,8 +53,27 @@ static int on_this_side(ModelInstance *model) {
     return (model->info->stage_layer & 1) == game_work_state.active_stage_layer;
 }
 
+/* the floors of one kind: how many triangles, and the middle of the largest */
+typedef struct {
+    u32 count;
+    f32 area, at[3];
+} FloorKind;
+
+static void note_kind(FloorKind *kind, f32 corner[3][4]) {
+    f32 area = fabsf((corner[1][0] - corner[0][0]) * (corner[2][2] - corner[0][2]) -
+                     (corner[2][0] - corner[0][0]) * (corner[1][2] - corner[0][2]));
+
+    kind->count++;
+    if (area >= kind->area) {
+        kind->area = area;
+        for (int a = 0; a < 3; a++) {
+            kind->at[a] = (corner[0][a] + corner[1][a] + corner[2][a]) / 3.0f;
+        }
+    }
+}
+
 /* the floors of one model; kinds counts its floor triangles by what they do when given */
-static void search_model(ModelInstance *model, int index, int prop, f32 x, f32 feet, f32 z, DevFloor *best, u32 *kinds) {
+static void search_model(ModelInstance *model, int index, int prop, f32 x, f32 feet, f32 z, DevFloor *best, FloorKind *kinds) {
     ModelHmdHeader *hmd = model->hmd_data;
     ModelHmdCursor p;
     sceVu0FVECTOR *vertices;
@@ -74,13 +93,13 @@ static void search_model(ModelInstance *model, int index, int prop, f32 x, f32 f
             if (entry[i].color[0] == 0xFF || entry[i].color[1] != 0xFF) {
                 continue; /* (a wall, or neither) */
             }
-            if (kinds != NULL) {
-                kinds[entry[i].color[2]]++;
-                continue;
-            }
             for (int c = 0; c < 3; c++) {
                 /* (the corners are named by their places on the scratchpad, where Collision puts them) */
                 to_world(model, vertices[EE_PTR(sceVu0FVECTOR *, entry[i + c].target) - COLLISION_VERTS], corner[c]);
+            }
+            if (kinds != NULL) {
+                note_kind(&kinds[entry[i].color[2]], corner);
+                continue;
             }
             if (height_at(corner, x, z, &y) && y >= feet - STEP_UP && y <= feet - STEP_UP + FARTHEST &&
                 (!best->found || y < best->height)) {
@@ -272,7 +291,9 @@ int dev_gathered_wall_between(const f32 *eye, const f32 *feet) {
 void dev_survey(void) {
     const DevStageInfo *stage = &dev_stage_list()[current_stage_id];
     const StageSettings *set = &stage_control->settings;
-    u32 kinds[256] = {0};
+    static FloorKind kinds[256];
+
+    memset(kinds, 0, sizeof(kinds));
 
     port_log("survey %d: clear %.0f,%.0f,%.0f; lights %.2f,%.2f,%.2f %.2f,%.2f,%.2f %.2f,%.2f,%.2f; ambient (%d) "
              "%.2f,%.2f,%.2f; by the hour %d; fog %.0f to %.0f of %u,%u,%u; seen to %d steps (%d)",
@@ -288,9 +309,10 @@ void dev_survey(void) {
         search_model(&stage_model_slots[i], i, 0, 0, 0, 0, NULL, kinds);
     }
     for (int i = 0; i < 256; i++) {
-        if (kinds[i] != 0) {
-            port_log("survey %d: %u floor triangles of kind %d%s", current_stage_id, kinds[i], i,
-                     i == 1 || i == 2 ? " (deadly)" : "");
+        if (kinds[i].count != 0) {
+            port_log("survey %d: %u floor triangles of kind %d%s, the largest at %.0f,%.0f,%.0f", current_stage_id,
+                     kinds[i].count, i, i == 1 || i == 2 ? " (deadly)" : "", kinds[i].at[0], kinds[i].at[1],
+                     kinds[i].at[2]);
         }
     }
     for (int i = 0; i < stage->entrance_count; i++) {

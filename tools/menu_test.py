@@ -29,6 +29,34 @@ def flag(stage, number):
     return stage * 64 + number
 
 
+def world_flag(g, number):
+    return int(g.ask(f"flag {number}"))
+
+
+def scene_over(g):
+    """through whatever a script says, until the player may move"""
+    for _ in range(200):
+        if g.state["paused"] == 0:
+            break
+        g.press("cross", then=30)
+
+
+def face(g, what, script, place=None, look=0):
+    """near an actor or prop (or at a place in front of it), then a step at a time until the player could act on it"""
+    if place:
+        g.do(f"goto:{place}", 40)
+        scene_over(g)
+        g.do(f"goto:{place}", 10)
+        g.do(f"look:{look}", 10)
+    else:
+        g.do(f"near:{what}", 40)
+    for _ in range(16):
+        if g.state["facing"] == script:
+            return True
+        g.press("up", hold=3, then=6)
+    return False
+
+
 class Case:
     def __init__(self, args, name):
         self.args, self.name, self.wrong, self.pages, self.games = args, name, [], 0, []
@@ -1113,6 +1141,264 @@ def card_faults(c):
         after = g.state
         c.same([after[k] for k in ("level", "items", "rings", "gems", "stage")],
                [before[k] for k in ("level", "items", "rings", "gems", "stage")], "what the player has")
+
+
+# ---- What the menu's things do, ailments, levels and deaths ------------------------------------------------------------
+POISON, PARALYSIS, SEAL, CURSE = range(4)
+
+
+def use_by_menu(c, g, item, play=True):
+    """the item, the only one in the bag, by the pause menu"""
+    for i, n in enumerate(g.state["items"]):
+        if n and i != item:
+            g.set(f"items.{i}", 0)
+    pause(c, g)
+    choose(g, 0, 0)
+    c.same(g.state["page"], ITEMS, "the items")
+    g.press("cross", then=20)
+    texts = c.texts(g, f"use{item}", overlap=None)
+    g.press("cross", then=10)
+    if play:
+        c.check(g.until(lambda s: s["paused"] == 0, 300), "back in play")
+    g.run(30)
+    return texts
+
+
+@case
+def use_items(c):
+    """each item by the menu, away from everything: what it does, and that one is gone"""
+    with c.game("--start-stage", 90) as g:
+        g.begin()
+        names = g.names
+        uses = {0x33: ("hp",), 0x34: ("hp",), 0x35: ("hp",), 0x36: ("mp",), 0x37: ("mp",), 0x38: ("mp",), 0x39: ("hp", "mp"),
+                0x3A: ("hp", "mp"), 0x3B: SEAL, 0x3C: CURSE, 0x3D: POISON, 0x3E: PARALYSIS}
+        seen = set()
+        for item, thing in enumerate(names["items"]):
+            if not thing["name"] or not thing["name"].isascii():
+                continue
+            seen.add(thing["use"])
+            for count, hp in ((2, 100), (1, 895)):
+                g.until(lambda s: s["use_wait"] == 0, 200)
+                g.set(f"items.{item}", count)
+                for name, value in (("hp", hp), ("max_hp", 900), ("mp", hp), ("max_mp", 900), ("half_cost", 0)):
+                    g.set(name, value)
+                for k in range(4):
+                    g.set(f"ill.{k}", 3000 if uses.get(thing["use"]) == k else 0)
+                for k in range(7):
+                    g.set(f"levels.{k}", 10 if count == 2 else 250)
+                before = g.state
+                use_by_menu(c, g, item)
+                after, does = g.state, uses.get(thing["use"], ())
+                what = f"item {item}, {count} of it"
+                c.same(after["items"][item], count - (thing["keep"] == 0), f"{what}: left")
+                for name, amount in (("hp", thing["amount"]), ("mp", thing["amount2"] if thing["use"] == 0x39 else thing["amount"])):
+                    want = before[name]
+                    if isinstance(does, tuple) and name in does:
+                        want = 900 if thing["use"] == 0x3A else min(900, want + amount)
+                    if does != POISON:
+                        c.same(after[name], want, f"{what}: {name}")
+                if not isinstance(does, tuple):
+                    c.same(after["ill"][:4], [0] * 4, f"{what}: ailments")
+                c.same(after["half_cost"], thing["amount"] if thing["use"] == 0x3F else 0, f"{what}: half the magic")
+                grown = {0x46: range(7)}.get(thing["use"], [thing["use"] - 0x40] if 0x40 <= thing["use"] < 0x46 else [])
+                c.same(after["levels"][:7], [min(255, n + thing["amount"]) if k in grown else n
+                                             for k, n in enumerate(before["levels"][:7])], f"{what}: attributes")
+        c.same(sorted(set(range(0x33, 0x47)) - seen), [], "uses that no item has")
+
+
+@case
+def shortcut(c):
+    """an item made the ready one in the menu, used by its button in play until none is left"""
+    with c.game("--start-stage", 90, "--give", "51:2") as g:
+        g.begin()
+        names = g.names
+        g.set("items.1", 0)
+        pause(c, g)
+        choose(g, 0, 0)
+        g.press("select", then=20)
+        c.same(g.state["active_item"], 51, "the ready item")
+        c.texts(g, "ready", names["items"][51]["name"])
+        g.press("select", then=20)
+        c.same(g.state["active_item"], 0, "not ready any more")
+        g.press("select", then=20)
+        resume(c, g)
+        g.set("max_hp", 900)
+        for left in (1, 0):
+            g.set("hp", 10)
+            g.press("select", then=60)
+            s = g.state
+            c.same((s["items"][51], s["hp"] > 10), (left, True), "used by its button")
+        c.same(g.state["active_item"], 0, "none left, none ready")
+        g.press("select", then=60)
+        c.same(g.state["items"][51], 0, "none left")
+
+
+@case
+def item_on_somebody(c):
+    """the smith of stage 70 takes what is shown to them from the menu"""
+    with c.game("--start-stage", 70, "--give", "2:1") as g:
+        g.begin()
+        names = g.names
+        g.do("script:76", 100)  # (in by the door, which puts the smith in place)
+        scene_over(g)
+        g.do(f"flag:{flag(70, 2)}:1")
+        c.check(face(g, "actor:3", 1000), "the smith is not faced")
+        use_by_menu(c, g, 2, play=False)
+        for _ in range(600):
+            if g.state["menu"] == 20:
+                break
+            g.press("cross", then=6)
+        c.same(g.state["menu"], 20, "the shop opens after it")
+        g.run(30)
+        c.texts(g, "shop", names["items"][51]["name"])
+        g.press("circle", then=60)
+        for _ in range(60):
+            s = g.state
+            if s["paused"] == 0 and s["items"][2] == 0:
+                break
+            g.press("cross", then=40)
+        c.same(s["items"][2], 0, "the item is given")
+        c.check(sum(s["weapons"]) == 2, f"a weapon for it: {s['weapons']}")
+
+
+@case
+def item_on_prop(c):
+    """each place of the disc that takes a thing out of the bag: used there, the stage remembers it; elsewhere it stays"""
+    for stage, script, item, number, place, look in (
+            (2, 1000, 4, flag(2, 45), None, 0), (2, 1001, 6, flag(2, 48), None, 0), (2, 1002, 6, flag(2, 48), None, 0),
+            (2, 1003, 6, flag(2, 48), None, 0), (11, 1000, 6, flag(11, 28), None, 0),
+            (13, 1000, 8, flag(13, 2), "300,-150,1950", 0), (13, 1010, 6, flag(13, 2), "2550,-150,-300", 90),
+            (13, 1020, 7, flag(13, 2), "300,-150,-2550", 180), (13, 1030, 4, flag(13, 2), "-1950,-150,-300", 270),
+            (18, 1000, 7, flag(18, 2), "-1200,-150,-1850", 0), (18, 1010, 8, flag(18, 3), "1200,-150,-1850", 0),
+            (73, 1000, 4, flag(73, 14), "4800,-450,9850", 90),
+            (82, 1000, 7, flag(18, 2), "-1200,-150,-1850", 0), (82, 1010, 8, flag(18, 3), "1200,-150,-1850", 0)):
+        what = f"stage {stage}, item {item} at {script}"
+        with c.game("--start-stage", stage, "--give", f"{item}:1", part=f"{stage}-{script}") as g:
+            g.begin()
+            scene_over(g)
+            for name in ("max_hp", "hp"):
+                g.set(name, 9000)  # (some are guarded)
+            props = [i for i, s in enumerate(g.names["props"]) if s == script]
+            if not c.check(any(face(g, f"prop:{prop}", script, place, look) for prop in props), f"{what}: not faced ({props})"):
+                continue
+            before = world_flag(g, number)
+            use_by_menu(c, g, item, play=False)
+            g.run(500)
+            c.check(world_flag(g, number) != before, f"{what}: nothing came of it")
+
+
+@case
+def levels(c):
+    """from level 1 to 99 one at a time: it is said, everything grows, and the menu has the new numbers"""
+    with c.game("--start-stage", 90) as g:
+        g.begin()
+        s = g.state
+        for level in range(2, 100):
+            before = s
+            g.do(f"gain:{before['next_exp']}", 6)
+            s = g.state
+            c.same(s["level"], level, "the level")
+            if level in (2, 3, 41, 91, 99):
+                c.texts(g, f"level{level}", "Level up!", overlap=None)
+                pause(c, g)
+                c.texts(g, f"menu{level}", str(level), str(s["max_hp"]), str(s["max_mp"]),
+                        *([str(s["next_exp"])] if level < 99 else []))
+                resume(c, g)
+            c.check(s["max_hp"] >= before["max_hp"] and s["max_mp"] >= before["max_mp"] and
+                    all(a >= b for a, b in zip(s["levels"], before["levels"])), f"level {level}: something shrank")
+            c.check(s["next_exp"] > 0, f"level {level}: {s['next_exp']} to the next")
+        c.check(s["max_hp"] <= 999 and s["max_mp"] <= 999, "more than 999")
+        g.do("gain:99999999", 6)
+        c.same(g.state["level"], 99, "no level after 99")
+        pause(c, g)
+        c.texts(g, "at99")
+        resume(c, g)
+
+
+@case
+def ailments(c):
+    """each of the four: what it does, that it passes, and what the menu says"""
+    with c.game("--start-stage", 90, *give({301: 1, 311: 1})) as g:
+        g.begin()
+        for name, value in (("max_hp", 900), ("hp", 900), ("max_mp", 900), ("mp", 900), ("worn.0", 1), ("worn_count", 1), ("ring_slot", 0)):
+            g.set(name, value)
+        pause(c, g)
+        choose(g, 1, 1)  # (the page of the rings counts the attributes)
+        resume(c, g)
+        well = g.state
+        for k in range(4):
+            g.set(f"ill.{k}", 260)
+            g.run(20)
+            c.check(g.state["ill"][k] < 260, f"ailment {k} does not pass")
+            if c.args.pictures:
+                g.picture(f"ill{k}")
+            if k == CURSE:
+                c.same(g.state["power"][6], well["power"][6] * 7 // 10, "strength while cursed")
+            pause(c, g)
+            c.texts(g, f"menu-ill{k}")
+            left = g.state["ill"][k]
+            g.run(60)
+            c.same(g.state["ill"][k], left, f"ailment {k} stands still in the menu")
+            resume(c, g)
+            c.check(g.until(lambda s: s["ill"][k] == 0, 900), f"ailment {k} ends")
+            g.run(10)
+            s = g.state
+            if k == POISON:
+                c.check(well["hp"] - 10 <= s["hp"] <= well["hp"] - 6, f"poison took {well['hp'] - s['hp']}")
+                g.set("hp", 900)
+            else:
+                c.same(s["hp"], 900, f"health after ailment {k}")
+            c.same(s["power"], well["power"], f"attributes after ailment {k}")
+
+
+def new_game_after(c, g, what):
+    """the way from the end to a new game: everything is as at the first start"""
+    c.check(g.until(lambda s: s["death"] > 0, 3000, 2), f"{what}: death")
+    c.same(g.state["hp"], 0, f"{what}: health")
+    if c.args.pictures:
+        g.run(60)
+        g.picture("end")
+    g.run(900)
+    c.same(g.shown(), [], f"{what}: something is still written")
+    g.press("up", then=60)  # (the bar is on Continue)
+    for _ in range(200):
+        if g.state["death"] == 0 and g.state["hp"] == 64:
+            break
+        g.press("cross", then=30)
+    s = g.state
+    c.same((s["hp"], s["max_hp"], s["level"], s["death"], s["ill"][:4], sum(s["items"])), (64, 64, 1, 0, [0] * 4, 1),
+           f"{what}: a new game after it")
+
+
+@case
+def deaths(c):
+    """the ways to die: poison, a blow, lava, deep water, a fall; and the ring that takes one death"""
+    for name, stage, how in (("poison", 90, [("set", "hp", 1), ("set", "ill.0", 600)]), ("blow", 90, [("do", "hurt:9999")]),
+                             ("lava", 12, [("do", "goto:10400,150,11800", 60)] * 2), ("water", 2, [("do", "goto:5967,650,-1722", 60)] * 2),
+                             ("fall", 12, [("do", "goto:-4500,-2200,-6700"), ("press", "up", 1, 20)])):
+        with c.game("--start-stage", stage, part=name) as g:
+            g.begin()
+            g.set("level", 7)
+            for what, *more in how:
+                getattr(g, what)(*more)
+            kind = {"lava": 1, "water": 2}.get(name, 0)
+            c.check(g.until(lambda s: s["death"] > 0, 3000, 2), f"{name}: death")
+            c.same(g.state["floor_kind"], kind, f"{name}: the kind of floor")
+            new_game_after(c, g, name)
+    with c.game("--start-stage", 90, "--give", "340:1", part="ring") as g:
+        g.begin()
+        pause(c, g)
+        choose(g, 1, 1)
+        g.press("cross", then=30)
+        to_row(g, 1)
+        g.press("cross", then=60)
+        c.same(g.state["worn"][5], 40, "the ring is worn")
+        resume(c, g)
+        g.do("hurt:9999", 60)
+        s = g.state
+        c.same((s["hp"], s["death"], s["worn"][5], s["rings"][40]), (64, 0, 0, 0), "the ring took the death")
+        g.do("hurt:9999", 4)
+        new_game_after(c, g, "without the ring")
 
 
 def main():
