@@ -14,6 +14,7 @@
 #include "game/collision.h"
 #include "game/core.h"
 #include "game/gfx.h"
+#include "game/item.h"
 #include "game/math.h"
 #include "game/player.h"
 #include "port/dev_options.h"
@@ -498,11 +499,28 @@ static int walk(f32 x, f32 z, f32 near) {
     return 0;
 }
 
+/* for port/dev/story.c */
+int dev_route_steer(const float *target, int go, int look) {
+    return steer(target, go, look);
+}
+
+int dev_route_go(float x, float z, float near) {
+    return walk(x, z, near);
+}
+
+int dev_route_tap(const char *button) {
+    long long last = tapped;
+
+    tap(button);
+    return tapped != last;
+}
+
 static long long free_since;
 static int aimed_line = -1;
 static long long aimed_since;
 
-static int use(const char *kind, int index) {
+/* (`item` is one the player has, used on it from the item page, which asks for it as here when it closes; 0 is a touch) */
+static int use(const char *kind, int index, int item) {
     ModelInstance *model = strcmp(kind, "prop") == 0    ? &stage_prop_model_slots[index]
                            : strcmp(kind, "actor") == 0 ? &stage_actor_model_slots[index]
                                                         : &stage_item_model_slots[index];
@@ -514,7 +532,15 @@ static int use(const char *kind, int index) {
         /* once more when nothing came of it: the player may have turned on */
         if ((long long)port_vblank_count() > used_since + 40) {
             used_since = (long long)port_vblank_count();
-            tap("cross");
+            if (item == 0) {
+                tap("cross");
+            } else if (item_icon_flags[item] <= 0) {
+                PORT_FATAL("--route: line %d: the player has no item %d", lines[line_at].line, item);
+            } else {
+                item_use_request.item_id = item;
+                item_use_request.pending = 1;
+                uses = 3; /* (once: it may be used up) */
+            }
             uses++;
         }
         /* (presses that follow are for the menu it opens, which keeps this from being asked again) */
@@ -542,7 +568,7 @@ void dev_route_frame(void) {
     long long now = (long long)port_vblank_count();
     char word[32] = "", kind[32] = "";
     f32 a = 0.0f, b = 0.0f, c = 150.0f;
-    int number = 0, done = 0;
+    int number = 0, done = 0, extra;
     const char *text;
 
     if (line_at >= line_count) {
@@ -599,6 +625,8 @@ void dev_route_frame(void) {
             free_since = line_began;
         }
         done = now - free_since > 60;
+    } else if ((extra = dev_story_word(word, text, line_began, now)) >= 0) {
+        done = extra;
     } else if (strcmp(word, "fight") == 0) {
         fighting = sscanf(text, "%*s %31s", kind) == 1 && strcmp(kind, "on") == 0;
         done = 1;
@@ -620,7 +648,9 @@ void dev_route_frame(void) {
 
         done = sscanf(text, "%*s %f %f", &target[0], &target[2]) == 2 && steer(target, 0, 0);
     } else if (strcmp(word, "use") == 0) {
-        done = sscanf(text, "%*s %31s %d", kind, &number) == 2 && use(kind, number);
+        extra = 0;
+        done = sscanf(text, "%*s %31s %d item %d", kind, &number, &extra) >= 2 && extra >= 0 && extra < 128 &&
+               use(kind, number, extra);
     } else {
         PORT_FATAL("--route: line %d not understood: %s", lines[line_at].line, text);
     }

@@ -24,6 +24,10 @@ int port_window_is_open(void) {
     return 0;
 }
 
+void port_window_pixels(int *width, int *height) {
+    *width = *height = 0;
+}
+
 void port_window_present(const PortGsFrame *frame) {
     (void)frame;
 }
