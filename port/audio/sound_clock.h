@@ -22,6 +22,8 @@ typedef void (*SoundSink)(const int16_t *frames, int count);
 
 /* After sound_init. with_device: the device's clock, from now. */
 void sound_clock_start(int with_device, SoundSink sink);
+/* A device came later: its clock is the one in use from its first pull on */
+void sound_clock_device(void);
 /* The game's time, in frames since it started: each vblank */
 void sound_clock_vblank(uint64_t game_frame);
 /* Round a call to the driver, or anything else that uses sound.h: brings the sound up to the game's time (on the
@@ -41,11 +43,14 @@ typedef struct {
     uint64_t pulls;      /* times the device asked */
     uint64_t frames;     /* and the frames it got */
     double busiest;      /* the longest a pull took, as a part of the time its frames last */
+    unsigned late;       /* pulls that took longer than their frames last: the device ran dry */
+    double longest_gap;  /* the longest between two pulls' starts, in seconds */
     unsigned fallbacks;  /* times the game's clock took over */
 } SoundClockStats;
 void sound_clock_stats(SoundClockStats *stats);
 /* The sound's state while a save state is loaded, in place of sound_clock_enter and _leave: nothing is made up to the
-   game's new time, and at the end the two times are lined up anew. */
+   game's new time, and at the end the two times are lined up anew. The sound before runs over into the one after in a
+   hundredth of a second, so that the step between them is no click. */
 void sound_clock_load_enter(void);
 void sound_clock_load_leave(uint64_t game_frame);
 

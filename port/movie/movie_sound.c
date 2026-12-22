@@ -70,6 +70,7 @@ static void put(MovieSound *s, uint32_t size) {
             }
             memset(to + got, 0, run - got);
         }
+        port_iop_written(s->ring + at, run);
         for (uint32_t i = 0; i < got; i += MOVIE_SOUND_BLOCK) {
             uint32_t heard = heard_until(to + i);
 

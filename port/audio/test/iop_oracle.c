@@ -18,6 +18,7 @@
 
 int iop_oracle_errors;
 uint64_t iop_oracle_instructions;
+uint32_t iop_oracle_half_ring;
 uint16_t oracle_registers[0x400];
 
 static const SoundHost *host;
@@ -641,7 +642,13 @@ static void host_call(int library, int number) {
     case LIB_THBASE: result = thread_call(number, a); break;
     case LIB_CDVDMAN:
         if (number == 6) { /* sceCdRead: sector, count, buffer */
-            result = (uint32_t)host->disc_read(a[0], a[1], ram + (a[2] & RAM_MASK));
+            uint32_t sectors = a[1];
+
+            if (iop_oracle_half_ring != 0 && sectors > iop_oracle_half_ring && sectors % iop_oracle_half_ring == 1) {
+                sectors--;
+            }
+
+            result = (uint32_t)host->disc_read(a[0], sectors, ram + (a[2] & RAM_MASK));
         } else if (number == 13) {
             result = 2; /* SCECdComplete */
         } else if (number != 11) {

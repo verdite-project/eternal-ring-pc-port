@@ -64,3 +64,5 @@ int port_sd_remote(int command, const int32_t args[6]) {
     (void)args;
     return 0;
 }
+
+void (*port_sound_describe)(void (*line)(const char *text));

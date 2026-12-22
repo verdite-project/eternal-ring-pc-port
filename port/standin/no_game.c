@@ -10,6 +10,10 @@ int er_game_main(void) {
     }
 }
 
+void port_dev_describe_sounds(void (*line)(const char *text)) {
+    (void)line;
+}
+
 int port_dev_list_stages(void) {
     return 1;
 }

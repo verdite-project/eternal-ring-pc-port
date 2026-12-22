@@ -535,6 +535,7 @@ int main(int argc, char **argv) {
         }
     }
     /* a headless run is silent */
+    port_sound_describe = port_dev_describe_sounds;
     port_sound_init(!port_options.headless && !port_options.no_audio);
     if (!port_options.headless) {
         port_play_process();

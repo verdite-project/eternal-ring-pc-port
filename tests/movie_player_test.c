@@ -51,6 +51,10 @@ uint8_t *port_iop_ram(void) {
     return iop_ram;
 }
 
+void port_iop_written(uint32_t iop_address, uint32_t size) {
+    CHECK(iop_address + size <= sizeof(iop_ram));
+}
+
 int sceSifAllocIopHeap(int size);
 int sceSifFreeIopHeap(int address);
 
