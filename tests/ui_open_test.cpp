@@ -5,8 +5,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
 #include <vector>
 
+#include "card_saves.hpp"
 #include "settings_rows.hpp"
 
 extern "C" {
@@ -15,6 +20,7 @@ extern "C" {
 #include "port/notice.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
+#include "port/save_data.h"
 #include "port/settings.h"
 #include "port/ui.h"
 }
@@ -231,6 +237,60 @@ void drawn() {
     CHECK(!port_ui_is_open());
 }
 
+// Saves from an emulator's memory card: chosen, listed, imported once, and never over one
+void card_saves() {
+    namespace fs = std::filesystem;
+    const fs::path here = "ui_open_test_files", card = here / "Mcd001.ps2";
+    fs::remove_all(here);
+    fs::create_directories(card / "BISLUS-2001502");
+    fs::create_directories(card / "BESLES-00000");
+    std::string data(PORT_SAVE_BYTES, 1), title(976, 0);
+    title[0xC0 + 0x27] = 0x50;
+    title[0xC0 + 0x29] = 0x51;
+    std::ofstream(card / "BISLUS-2001502" / "BISLUS-2001502", std::ios::binary) << data;
+    std::ofstream(card / "BISLUS-2001502" / "icon.sys", std::ios::binary) << title;
+    const std::string saves = (here / "saves").string();
+    port_options.saves = saves.c_str();
+
+    const ui::SettingsRows rows;
+    const int tab = rows.tab_of("gameplay");
+    const auto row_of = [&](std::string_view label) {
+        for (int row = 0; row < rows.row_count(tab); row++) {
+            if (label == rows.row(tab, row).label) {
+                return row;
+            }
+        }
+        return -1;
+    };
+    CHECK(row_of("Import To") < 0);
+    rows.row(tab, row_of("Choose a Card File")).act(); // (without a window: no chooser, and it says so)
+    CHECK(rows.row(tab, row_of("Choose a Card File")).note()[0] != 0 && row_of("Import To") < 0);
+    ui::card_saves_take(card.string());
+    CHECK(std::strstr(rows.row(tab, row_of("Choose a Card Folder")).note(), "BESLES-00000") != nullptr);
+    CHECK(row_of("Save 3, Level 12") > 0 && rows.value_text(tab, row_of("Save 3, Level 12")) == "Import as save 1");
+    CHECK(port_ui_input("page.gameplay"));
+    show();
+    port_ui_toggle();
+    rows.row(tab, row_of("Save 3, Level 12")).act();
+    CHECK(rows.value_text(tab, row_of("Save 3, Level 12")) == "Imported as save 1");
+    CHECK(!rows.shape(tab, row_of("Save 3, Level 12")).enabled);
+    CHECK(fs::file_size(here / "saves/mc0/BISLUS-2001500/BISLUS-2001500") == PORT_SAVE_BYTES);
+    ui::card_saves_take(card.string());
+    CHECK(rows.value_text(tab, row_of("Save 3, Level 12")) == "Already there as save 1");
+    ui::card_saves_set_target(1);
+    for (int line = 0; line < 8; line++) {
+        fs::create_directories(here / "saves/mc1" / ("BISLUS-200150" + std::to_string(line)));
+    }
+    ui::card_saves_menu_opened();
+    CHECK(rows.value_text(tab, row_of("Save 3, Level 12")) == "No free save");
+    ui::card_saves_set_target(0);
+    ui::card_saves_take((here / "nothing.ps2").string());
+    CHECK(std::strstr(rows.row(tab, row_of("Choose a Card File")).note(), "cannot be read") != nullptr);
+    CHECK(row_of("Save 3, Level 12") > 0); // (the card before is listed still)
+    port_options.saves = nullptr;
+    fs::remove_all(here);
+}
+
 void names() {
     CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("page.quit") &&
           port_ui_input_known("click.10.20"));
@@ -263,6 +323,7 @@ int main() {
     quit_asks();
     counter();
     drawn();
+    card_saves();
     notice();
     port_ui_shutdown();
     std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);

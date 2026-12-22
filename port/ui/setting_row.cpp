@@ -95,6 +95,10 @@ std::string row_value_text(const SettingRow &r) {
         }
         return text;
     case RowKind::action:
+        if (r.describe != nullptr) {
+            r.describe(0, text, sizeof(text));
+        }
+        return text;
     case RowKind::heading:
     case RowKind::binding:
         break;
