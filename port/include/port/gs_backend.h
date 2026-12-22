@@ -60,6 +60,9 @@ typedef struct PortGsRenderer {
     /* Save states (port/include/port/savestate.h): the GS written into a state or read back from one, between
        vblanks. NULL: the renderer takes none. */
     void (*state)(struct PortStateIo *io);
+    /* Take primitives without drawing them until told otherwise: no picture is wanted soon (--draw-for-dumps). NULL:
+       it always draws. */
+    void (*skip_drawing)(int skip);
 } PortGsRenderer;
 
 #ifdef __cplusplus
