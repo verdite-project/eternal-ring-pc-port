@@ -332,6 +332,9 @@ target_link_libraries(er_audio PUBLIC er_port)
 target_link_libraries(er_data PUBLIC er_port)
 target_link_libraries(er_port PUBLIC er_audio er_data)
 
+# the movies
+add_subdirectory(port/movie)
+
 # ---- The program --------------------------------------------------------------------------------
 set(ER_OBJECTS)
 if(ER_BUILD_GAME)
@@ -377,6 +380,7 @@ er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
 er_test(log_ring port/platform/log_ring.c)
 er_test(mc_path port/sdk/mc_path.c)
+er_test(movie LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
