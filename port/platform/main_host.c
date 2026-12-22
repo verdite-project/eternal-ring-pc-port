@@ -11,10 +11,12 @@
 #include "port/dev_options.h"
 #include "port/game_data.h"
 #include "port/host.h"
+#include "port/host_keys.h"
 #include "port/input.h"
 #include "port/log_ring.h"
 #include "port/native.h"
 #include "port/platform.h"
+#include "port/quicksave.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
@@ -73,6 +75,9 @@ static void usage(FILE *out) {
         "  --saves DIR        the memory card is the folder DIR/mc0 (the data folder's saves/mc0)\n"
         "  --settings FILE    this run's settings, in place of the data folder's settings.json (docs/SETTINGS.md)\n"
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
+        "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
+        "  --quick-load [V:]SLOT,...  quick load, the same way; or a quick save's file (docs/QUICK_SAVES.md)\n"
+        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
@@ -122,6 +127,9 @@ static int parse_clock(const char *text) {
 static const char *sets[MOST_SETS];
 static int set_count;
 
+/* --quick-save-at and --quick-load */
+static const char *quick_save_at, *quick_load;
+
 static void bad_option(const char *option, const char *wants, const char *got) {
     fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
     exit(2);
@@ -158,7 +166,8 @@ static void parse_options(int argc, char **argv) {
         {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
-        {"--settings", &port_options.settings},
+        {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
+        {"--quick-load", &quick_load},
         {"--record-gs", &port_options.record_gs},
     };
     static const struct {
@@ -227,6 +236,11 @@ static void parse_options(int argc, char **argv) {
             } else if (strcmp(arg, "--do") == 0) {
                 if (!dev_option_do(value)) {
                     bad_option(arg, "WHEN:WHAT or @FILE (docs/STAGES.md)", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--keys") == 0) {
+                if (!port_host_keys_script(value)) {
+                    bad_option(arg, "VBLANK:KEY,... in order (player_menu, game_save, game_load, ...)", value);
                 }
                 known = 1;
             } else if (strcmp(arg, "--press") == 0) {
@@ -367,6 +381,9 @@ int main(int argc, char **argv) {
     if (bad_set != NULL) {
         bad_option("--set", "NAME=VALUE, a setting and a value it can have (docs/SETTINGS.md)", bad_set);
     }
+    if (!port_quick_options(quick_save_at, quick_load)) {
+        bad_option("--quick-save-at", "V[:SLOT],... and --quick-load [V:]SLOT|FILE,..., slots 0 to 9, in order", "this");
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
@@ -378,6 +395,7 @@ int main(int argc, char **argv) {
         return port_dev_list_stages();
     }
     port_gs_init();
+    port_host_keys_start();
     if (!port_options.headless && !port_window_open(port_native_on)) {
         port_log("no window: running headless");
         port_options.headless = 1;

@@ -366,28 +366,40 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..65e0a8b8515ae0b4ff7ff67dbf320e78a08cf00e 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc148065741075 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
-@@ -21,6 +21,7 @@
+@@ -21,6 +21,8 @@
  #include "game/save.h"
  #include "game/sound.h"
  #include "game/ui.h"
 +#include "port/dev_game.h"
++#include "port/quick_game.h"
  
  s32 main(void) {
      s32 from_ending;
-@@ -116,7 +117,8 @@ card_check:
+@@ -116,7 +118,19 @@ card_check:
  title:
      Texture_PreloadArea();
  menu:
 -    result = func_00101F20(from_ending);
 +    /* PC: --start-stage goes past the title */
 +    result = port_dev_skip_title() ? 0 : func_00101F20(from_ending);
++    if (result == 2) { /* PC: a quick load from the title */
++        System_ClearWorkBuffers();
++        from_ending = 1;
++        if (!port_quick_load_from_title()) {
++            goto menu;
++        }
++
++        core_w44_b_init_stage_resources();
++        goto load_stage;
++    }
++
      if (result != 1) {
          System_ClearWorkBuffers();
          Movie_PlayText0();
-@@ -153,6 +155,7 @@ new_game:
+@@ -153,6 +167,7 @@ new_game:
      save_camera_anchor.vec1[2] = 0.0f;
      save_camera_anchor.vec1[3] = 1.0f;
      Player_UpdateElemPower();
@@ -395,7 +407,15 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..65e0a8b8515ae0b4ff7ff67dbf320e78
  load_stage:
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
-@@ -215,6 +218,7 @@ load_stage:
+@@ -198,6 +213,7 @@ load_stage:
+         GamePad_Update();
+         pad_buttons_held = PAD_REPORT_HELD(pad_report);
+         pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
++        port_quick_play_frame(); /* PC: quick saves; a load ends the loop below */
+         if (game_work_state.cam_anchor_flag_b == 4) {
+             break;
+         }
+@@ -215,6 +231,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();
@@ -452,6 +472,26 @@ index ae6a52317e84031d5b2254e96d9358d20f76ecd9..ae8186beade11e840c33f4a7e804734d
      Sound_ResetSpuAndReinit();
  
      return 0;
+diff --git a/src/game/core/ring_menu_loop.c b/src/game/core/ring_menu_loop.c
+index 46f48084212558b16e5be8115a6fa18fde3851ea..b988b269fa234e3d7400ae87f09248200da0a4f2 100644
+--- a/src/game/core/ring_menu_loop.c
++++ b/src/game/core/ring_menu_loop.c
+@@ -8,6 +8,7 @@
+ #include "game/item.h"
+ #include "game/ring.h"
+ #include "game/ui.h"
++#include "port/quick_game.h"
+ 
+ s32 RingMenu_Run(s32 mode) {
+     s32 fbp0; /* the frame buffer pages of the two display environments, put back after the menu */
+@@ -29,6 +30,7 @@ s32 RingMenu_Run(s32 mode) {
+         /* retail calls the pad poll with no prototype in scope (implicit int) */
+         CALL_UNPROTOTYPED(s32, GamePad_Update, (void))();
+         PAD_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_report);
++        port_quick_menu_frame(); /* PC: quick saves are not for the menu */
+         core_w44_b_draw_menu_overlay();
+         sceGsSyncPath(0, 0);
+         CdArchive_UpdateRead();
 diff --git a/src/game/core/stage_shadows.c b/src/game/core/stage_shadows.c
 index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a5c8cd5bc 100644
 --- a/src/game/core/stage_shadows.c
@@ -514,7 +554,7 @@ index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b9308
      Player_InitStats();
      Memory_ZeroWords(&item_use_request, 0x10);
 diff --git a/src/game/core/title_sequence.c b/src/game/core/title_sequence.c
-index 871c1610ad99e7f03b67b6e881f2871ebade3260..4cb84aebc9dcdd070dac8000f20a03ac0f566294 100644
+index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0dae6ecd8f3 100644
 --- a/src/game/core/title_sequence.c
 +++ b/src/game/core/title_sequence.c
 @@ -1,4 +1,7 @@
@@ -525,11 +565,12 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..4cb84aebc9dcdd070dac8000f20a03ac
  #include "sdk/eekernel.h"
  #include "sdk/eeregs.h"
  #include "sdk/libgraph.h"
-@@ -11,7 +14,516 @@
+@@ -10,8 +13,530 @@
+ #include "game/save.h"
  #include "game/ui.h"
  #include "include_asm.h"
- 
--INCLUDE_ASM(func_00101F20);
++#include "port/quick_game.h"
++
 +/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_00101F20.md) */
 +enum {
 +    TITLE_IDLE = 0,
@@ -587,6 +628,12 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..4cb84aebc9dcdd070dac8000f20a03ac
 +        Display_SwapBuffers();
 +        Pad_Update();
 +        GamePad_Update();
++        if (port_quick_title_frame()) { /* PC: a quick load (main.c goes on with it) */
++            choice = 2;
++            frames = 0;
++            goto prompt_done;
++        }
++
 +        pad_buttons_pressed = ~pad_buttons_held;
 +        pad_debug_buttons_pressed = ~pad_debug_buttons_held;
 +        PAD_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_report);
@@ -675,6 +722,12 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..4cb84aebc9dcdd070dac8000f20a03ac
 +        Display_SwapBuffers();
 +        Pad_Update();
 +        GamePad_Update();
++        if (port_quick_title_frame()) { /* PC: a quick load (main.c goes on with it) */
++            choice = 2;
++            frames = 0;
++            goto prompt_done;
++        }
++
 +        pad_buttons_pressed = ~pad_buttons_held;
 +        pad_debug_buttons_pressed = ~pad_debug_buttons_held;
 +        PAD_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_report);
@@ -1039,7 +1092,8 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..4cb84aebc9dcdd070dac8000f20a03ac
 +
 +    return choice;
 +}
-+
+ 
+-INCLUDE_ASM(func_00101F20);
  
  s32 CdArchive_RunLoadingScreen(void) {
      u8 unused[0xA0]; /* Retail leaves this part of the loading screen frame unused. */
