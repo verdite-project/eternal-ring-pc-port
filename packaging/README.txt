@@ -29,7 +29,7 @@ KEYS (all can be changed in the menu that F1 opens)
   Escape or Tab      The game's menu
   In menus           W A S D or the arrows, F or Enter for yes, Escape for back
   F2, F4             Quick save, quick load
-  F11                Full screen
+  F11, Alt+Enter     Full screen
 
 CONTROLLER
   Left stick walks, right stick turns and looks (pressed: levels the view). Right trigger attacks, left trigger casts,
