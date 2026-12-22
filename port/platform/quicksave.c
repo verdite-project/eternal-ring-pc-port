@@ -284,7 +284,9 @@ static int write_file(const char *path, const uint8_t *header, const uint8_t *in
     FILE *file;
     int ok;
 
-    snprintf(temp, sizeof(temp), "%s.part", path);
+    if (!port_temp_name(temp, sizeof(temp), path, ".part")) { /* (its own for a second copy of the game) */
+        return 0;
+    }
     file = fopen(temp, "wb");
     if (file == NULL) {
         return 0;
