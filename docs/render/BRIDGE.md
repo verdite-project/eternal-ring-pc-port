@@ -76,6 +76,12 @@ picture drawn in 150 vblanks), and
 from New Game to the first fight in real time at 240 pictures a second. A turn beside six enemies at 240 a second (stages 0,
 17, 61 and 62): each part of a close one comes and goes once, nothing goes on, off and on again.
 
+As a new player gets it (4 samples, stages drawn twice as far, textures with depth, here at twice the size), against soft
+runs of the walk and turn plans in every stage: 47 of 1,584 pictures had more than 5% of their 40x28 cells off. All were
+looked at: walls and water next to the eye, textures with depth, and 11 menus that the reference had drawn wrongly
+(`--draw-for-dumps` leaves out the frame a menu keeps; drawn in full, they agree). With `--pictures` a dumped picture is
+one step newer than the reference's: a step is shown without waiting for its vblank.
+
 What is left, and named:
 
 - **Mipmaps.** A quarter of the models' strips read smaller copies of their textures from the disc when more than about 1,000
