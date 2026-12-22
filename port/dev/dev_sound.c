@@ -11,7 +11,7 @@
 #include "port/dev_options.h"
 
 /* Each frame, before its list of effects goes to the driver. An effect is told of in its first frame, and one that
-   moves with its owner each half second. */
+   moves with its owner each half second. The game keeps the range of the latter only (-1: not known). */
 void port_dev_describe_sounds(void (*line)(const char *text)) {
     static s32 stage = -2;
     static BgmDriverState music;
@@ -60,7 +60,7 @@ void port_dev_describe_sounds(void (*line)(const char *text)) {
                      "effect %d state %d loop %d bank %d program %d key %d asked %d volume %d pan %d bend %d at %.0f %.0f %.0f "
                      "range %.0f from %.0f %.0f %.0f yaw %.3f",
                      i, s->state, s->flags, s->pitch, s->channel, s->program, s->sound_id, s->volume, s->pan, s->bend, at[0],
-                     at[1], at[2], s->range, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], game_camera.rot[1]);
+                     at[1], at[2], s->state == 2 ? s->range : -1.0f, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], game_camera.rot[1]);
         }
         line(text);
     }

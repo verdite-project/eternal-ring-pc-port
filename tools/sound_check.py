@@ -347,7 +347,8 @@ def samples(folder, vblanks, voices, faults, notes, counts, when):
     if len(different):
         faults.append(f"samples: the dump is not what the requests make, from {when(int(different[0]))} "
                       f"({len(different)} frames)")
-    clipped = ((heard == 32767) | (heard == -32768)).any(axis=1)
+    # (what the last volume of 0x3FFF of 0x4000 leaves of 32767)
+    clipped = (np.abs(heard.astype(np.int32)) >= 32764).any(axis=1)
     counts["clipped"] = int(clipped.sum())
     if clipped.any():
         where = np.nonzero(clipped)[0]

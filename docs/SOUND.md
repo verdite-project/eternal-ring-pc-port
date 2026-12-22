@@ -117,7 +117,8 @@ effects port 5 of the synthesizer (G).
 
 Environment, for developers: `ER_AUDIO_DUMP=file.wav` writes the sound to a file, with no device; `ER_AUDIO_STATS=1`
 logs the device's buffer and, at the end, how often it asked and how close the answers came to being late;
-`SDL_AUDIO_DEVICE_SAMPLE_FRAMES` asks for another buffer size.
+`SDL_AUDIO_DEVICE_SAMPLE_FRAMES` asks for another buffer size; `ER_AUDIO_DUMMY=1` runs the device's path, without a window
+too, on SDL's driver that plays nothing.
 
 `ER_AUDIO_RECORD=file` writes down everything the game asks of the sound, with the sound's time (`sound_record.h`): each
 call and its answer, what was put in the IOP's memory, the vblanks, and what the game knows about its effects and music.
@@ -162,8 +163,9 @@ everything and prints the levels. What it writes is the game's: keep it out of t
 
 `tools/sound_check.py --exe EXE --disc DISC --out DIR [--disc-driver]` runs the game in some thirty scenes and looks for
 what was asked for and not heard, heard late, on the wrong side, or never ended; for silence between pieces of music; for
-voice lines that end early; for jumps and clipping. What was found with it (D: 1,034 seconds of the story's first six
-steps, 684 of the first hour, the attract loop with the movies, 23 stages, menus, death, a quick save and a save state):
+voice lines that end early; for jumps and clipping. `--volumes` plays the start of a game with each volume row by itself.
+What was found with it (D: 1,034 seconds of the story's first six steps, 684 of the first hour, the attract loop with the
+movies, a walk in every stage, fights in seven, 127 spells, 60 items, menus, death, a quick save and a save state):
 
 - **No effect was ever heard in the running game**, though each sounded in the tests. `SoundDriver_Init` stores two
   numbers through pointer types, which on the PC are twice as wide, and so put 0 over the address the list of effects is
@@ -173,6 +175,14 @@ steps, 684 of the first hour, the attract loop with the movies, 23 stages, menus
 - An effect begins within a tick of the driver (4.2 ms) of its frame. Music that repeats, or goes on with another piece,
   is silent between for 0 to 16 ms, as the game looks once a frame whether it is over. A voice line sounds 50 ms after
   it was asked for: the game waits three frames for its buffer.
+- The game itself goes past what the SPU2 can give: a spell that starts its sound every 16 frames while the last one still
+  rings is cut off at the limit in 14% of a second's samples. The disc's driver makes the same.
+- In real time on SDL's dummy device, with 240 pictures a second by the native renderer and every core of the machine
+  busy, no answer to the device was late in two and a half minutes (the slowest took 3% of its time). The notes come at
+  the same times as with `--fast`. A call is heard one to two of the device's buffers later (21 to 43 ms), and the
+  system's own on top.
+- Each volume row changes its own part only. (The parts do not add up to the whole to the bit: music and effects together
+  drive the reverb to its limit more often than either alone.)
 - After a save state is loaded the sound goes on as it did when it was saved, to the bit.
 
 The oracle has the port's `sd.c` and SPU2 under both sides, so it proves the driver, the sequencer, the synthesizer and
