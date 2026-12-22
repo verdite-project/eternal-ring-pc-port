@@ -55,7 +55,8 @@ void port_dmac_state(PortStateIo *io);
 void port_vif1_state(PortStateIo *io);
 void port_vu1_state(PortStateIo *io);
 void port_gs_state(PortStateIo *io);      /* the renderer's GS: its memory, registers, a transfer under way */
-void port_pad_state(PortStateIo *io);
+void port_pad_state(PortStateIo *io);     /* the pad, and port_play_state */
+void port_play_state(PortStateIo *io);    /* the play actions (play_input.c) */
 void port_cdvd_state(PortStateIo *io);
 void port_sif_state(PortStateIo *io);     /* the IOP's memory and heap */
 void port_sifdev_state(PortStateIo *io);  /* the files the game has open on the disc */

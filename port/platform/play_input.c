@@ -9,6 +9,7 @@
 #include "port/input.h"
 #include "port/pacing.h"
 #include "port/play_controls.h"
+#include "port/savestate.h"
 
 #define OUT_OF_PLAY_VBLANKS 15 /* no pass of the game's loop for this long: it is loading, or in a menu's own loop */
 #define MOST_VBLANKS 8         /* turning kept for the game's next pass: a pause of the host is no turn */
@@ -300,4 +301,27 @@ int port_play_frame(int playing, unsigned *buttons) {
 int port_play_move(PortPlayMove *move) {
     *move = current;
     return ours();
+}
+
+/* (the vblanks go back with a load, so the time of the last pass has to as well) */
+void port_play_state(PortStateIo *io) {
+    const unsigned held_now = down | blocked;
+
+    PORT_STATE(io, amounts);
+    PORT_STATE(io, turned);
+    PORT_STATE(io, looked);
+    PORT_STATE(io, turn_vblanks);
+    PORT_STATE(io, mouse_x);
+    PORT_STATE(io, mouse_y);
+    PORT_STATE(io, down);
+    PORT_STATE(io, tapped);
+    PORT_STATE(io, blocked);
+    PORT_STATE(io, before);
+    PORT_STATE(io, in_play);
+    PORT_STATE(io, vblank_now);
+    PORT_STATE(io, passed_at);
+    PORT_STATE(io, current);
+    if (io->loading) {
+        blocked |= held_now & ~down; /* (the button that chose Load State in the player's menu is not play's) */
+    }
 }
