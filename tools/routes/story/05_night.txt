@@ -1,0 +1,12 @@
+# Back through stage 2 to the town, now stage 73: its scene, then the dragon at the gate (enemy 50)
+level 8
+do near:prop:6
+use prop 6
+stage 2
+do goto:5300,-150,-8400,1.57
+walk 5900 -8400
+stage 73
+until flag73.7 = 15 within 30000
+until free = 1
+save 0
+end

@@ -36,6 +36,14 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   the port's own actions and the mouse, as `--act` and `--mouse`); `#` starts a comment. It stops the
   program when there is no way on or the player dies. Each press is in the log; `tools/route_presses.py` makes a file
   of them for `--press @FILE`, which plays them again without any of these options.
+  `use KIND N item ID` uses an item of the bag on it instead, as the menu's item page does when it closes.
+- A route also takes these, for longer chains (port/dev/story.c): `do VERB...` (any action of `--do`, once the player is
+  free) and `now VERB...` (at once), `check NAME OP N`, `until NAME OP N [within V]` (presses cross through what is said
+  meanwhile), `boss ACTOR [spells] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low),
+  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has), `level N` (gives the experience for it),
+  `crossing on|off`, `save SLOT` (a quick save), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
+  `awakeI`, `statusI` of actor I, `stage`, `free`, `level`, `hp`, `menu`, `message`. What does not come true in time
+  stops the program with the state it was in.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and
   what is in their unused lanes counts too.
@@ -50,6 +58,12 @@ did not end, logged an error or drew black. Its plans: `walk` (walks, fights, ca
 (stands before things all over the stage), `actors` (goes to each enemy, fights and kills it), `things` (uses each prop and item, talks), `rings`, `items`. `--stages`, `--part K/N`,
 `--entrances` choose. The pictures and logs are the game's and stay on your machine. `--renderer none` is quicker, for
 everything but the pictures.
+
+## The story
+
+`tools/story_test.py --exe EXE --disc DISC --out DIR [--steps A-B]` plays the files of tools/routes/story in order, each
+from the quick save the one before made, and says which did not come to its end. [STORY_PATH.md](STORY_PATH.md) says what
+they go through. After a change that quick saves do not survive, run it from step 1.
 
 ## What was run
 
@@ -83,8 +97,10 @@ everything but the pictures.
   loads the save.
 - The 85 entrances that the scripts of the stages use, with `survey`: 80 stand exactly on a floor. Of the others 0:1,
   0:2, 16:1 and 52:1 stand on a part that is not shown when the survey is made; starting there works. Entrance 2 of
-  stage 21 (from 23) is 605 above a floor that kills, and starting there does: probably a scene that starts there and
-  never lets the player go. All this is inferred, not compared with a PS2.
+  stage 21 (from 23) is 605 above a floor that kills, and starting there does, as it is no place to stand: it is the
+  ending. Stage 23 sets world flag 1478 (its own flag 6) before it leads there, and with that flag the stage's script
+  holds the player, moves the camera itself and ends the game. `--do +60:flag:1478:1` before `stage:21:2` shows it. The
+  rest is inferred, not compared with a PS2.
 
 Not run yet: `things` for the other stages, `rings` and `items`; bosses, the ending; the ring menu's own pages.
 
