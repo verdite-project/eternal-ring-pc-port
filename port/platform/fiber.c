@@ -62,7 +62,7 @@ void port_fiber_trampoline(void);
 #ifdef __APPLE__
 __attribute__((used))
 #endif
-void port_fiber_start(PortFiber *fiber);
+__attribute__((used)) void port_fiber_start(PortFiber *fiber); /* called from the assembly only */
 
 /* ---- The switch ------------------------------------------------------------------------------
    Windows x64 keeps rbx, rbp, rdi, rsi, r12..r15 and xmm6..xmm15 across a call, and a thread's

@@ -37,6 +37,48 @@ index 6641bc2d605f4637c55cf7fc4f1054c5262883ef..55db65bc491d41b511ad192fbf35ffe5
  } GuardianEntityCtrl;
  
  void bone_fx_release_all(BoneFxSetCtrl *ctrl);
+diff --git a/src/game/collision/collision_ops7.c b/src/game/collision/collision_ops7.c
+index 1c01f82dd888c057a8de6985ff2a162ed49711e8..ca1ae5c93e6ce5ee9ca81c47baa7a5d759341777 100644
+--- a/src/game/collision/collision_ops7.c
++++ b/src/game/collision/collision_ops7.c
+@@ -1,6 +1,7 @@
+ /* Colossus callbacks and bone transform helpers (0x00143EB8 - 0x001440A0). */
+ #include "common.h"
+ #include "collision/collision_ops.h"
++#include "collision/collision_ai.h"
+ #include "sdk/libvu0.h"
+ #include "actor.h"
+ #include "game/collision.h"
+@@ -10,8 +11,7 @@
+ #include "game/effect.h"
+ 
+ extern void map_w47_j_colossus_update_bone_fx(void *actor, s32 *timer, s32 bone_idx, f32 *offset);
+-// match: caller forwards implicit $a0 ctrl into bone_fx_release_all
+-extern void bone_fx_release_all(void);
++/* PC: retail's calls name no argument; $a0 still holds the controller */
+ 
+ void colossus_update(ActorCtrl *ctrl, ModelInstance *actor) {
+     entity_act_c_step_ctrl(ctrl, actor);
+@@ -20,8 +20,8 @@ void colossus_update(ActorCtrl *ctrl, ModelInstance *actor) {
+     }
+ }
+ 
+-void colossus_on_die_fx(void) {
+-    bone_fx_release_all();
++void colossus_on_die_fx(ActorCtrl *ctrl) {
++    bone_fx_release_all((BoneFxSetCtrl *)ctrl);
+ }
+ 
+ void colossus_on_push(ActorCtrl *ctrl, ModelInstance *actor) {
+@@ -40,7 +40,7 @@ void colossus_on_wake(ActorCtrl *ctrl) {
+ 
+ void colossus_on_death(ActorCtrl *ctrl, ModelInstance *actor) {
+     if (ctrl->step_state == 0) {
+-        bone_fx_release_all();
++        bone_fx_release_all((BoneFxSetCtrl *)ctrl);
+     }
+ 
+     effect_burst_run(ctrl, actor);
 diff --git a/src/game/collision/collision_queries.c b/src/game/collision/collision_queries.c
 index 9114867d442481744f6ff981c7373568bdede126..df733c01dc9ed91d12f6f9e790a5100a17b9c388 100644
 --- a/src/game/collision/collision_queries.c
