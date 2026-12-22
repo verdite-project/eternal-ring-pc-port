@@ -936,6 +936,14 @@ static void test_wide(void) {
     corner(v[0], -16, 20);
     corner(v[1], 16, 36);
     native_sprite("half out", green, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    /* the HUD as it is, half faded, and gone */
+    for (int i = 0; i < 3; i++) {
+        corner(v[0], 200 + i * 40, 80);
+        corner(v[1], 220 + i * 40, 90);
+        native_fade(1.0f - 0.5f * (float)i);
+        native_sprite("hud", white, (const int32_t(*)[4])v, 0, NULL, (PRIM_SPRITE | PRIM_BLEND) << 15, 1);
+    }
+    native_fade(1.0f);
     native_frame_end();
     wide.width = 1280;
     wide.height = 224;
@@ -955,6 +963,9 @@ static void test_wide(void) {
     WIDE(980, 60, 0x302010); /* the quad at 660 */
     WIDE(310, 28, 0x00C800);
     WIDE(330, 28, 0x00C800);
+    WIDE(530, 85, 0x808080);
+    WIDE(570, 85, 0x585048);
+    WIDE(610, 85, 0x302010);
 #undef WIDE
 }
 

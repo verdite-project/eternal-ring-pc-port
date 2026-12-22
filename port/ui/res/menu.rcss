@@ -227,6 +227,12 @@ row.binding label {
 	overflow: hidden;
 }
 
+/* (not its default any more) */
+row.binding.changed {
+	border-left: 3dp #dcbc7c;
+	padding-left: 11dp;
+}
+
 value.slots {
 	flex: 1 1 auto;
 	display: flex;

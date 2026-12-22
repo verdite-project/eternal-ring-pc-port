@@ -1,0 +1,46 @@
+/* The page after a crash (stopped.rml), over disc.rcss */
+#page {
+	top: 26dp;
+	width: 1160dp;
+	margin-left: -580dp;
+}
+
+#head {
+	font-size: 34dp;
+	letter-spacing: 2dp;
+	color: #e59a6c;
+}
+
+#why {
+	font-size: 18dp;
+	color: #cfcbbd;
+	margin: 4dp 0 12dp 0;
+}
+
+#log {
+	height: 410dp;
+	padding: 10dp 14dp;
+	text-align: left;
+	font-size: 15dp;
+	line-height: 1.3;
+	color: #a9a698;
+	background-color: #05090ae0;
+	border: 1dp #4a4a38;
+	overflow-y: auto;
+}
+
+line {
+	display: block;
+	word-break: break-word;
+}
+
+#says {
+	font-size: 17dp;
+	color: #cfcbbd;
+	margin: 10dp 0 12dp 0;
+}
+
+#page button {
+	margin-bottom: 7dp;
+	padding: 6dp 0;
+}
