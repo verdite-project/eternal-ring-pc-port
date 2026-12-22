@@ -1,0 +1,8 @@
+# Stage 20: up to its door
+stage 20
+safe on
+use prop 2
+until stage = 21 within 3000
+until free = 1 within 3000
+save 0
+end

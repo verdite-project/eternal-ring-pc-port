@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """The game's story from New Game to the ending, by its own scripts (docs/STORY_PATH.md).
 
-  python tools/story_test.py --exe EXE --disc DISC --out DIR [--steps 5-9] [--again] [--jobs 4] [-- OPTION...]
+  python tools/story_test.py --exe EXE --disc DISC --out DIR [--steps 5-9] [--routes finale]
+      [--again] [--jobs 4] [-- OPTION...]
 
-Each file of tools/routes/story is a step: it starts from the quick save the step before left, and leaves its own. The
-first time the steps run one after the other. With --again each starts from the save an earlier run left in DIR, so they
-run side by side. What follows -- goes to the program (e.g. -- --renderer native --dump-frames ...; {step} in it is the
-step's name). A line `#! OPTIONS` in a step's file gives the step options of its own. The saves and logs are the game's
-and stay on your machine."""
+Each file of tools/routes/story is a step: it starts from the quick save the step before left, and leaves its own. (With
+--routes, another folder there: finale is the end of the game.) The first time the steps run one after the other. With
+--again each starts from the save an earlier run left in DIR, so they run side by side. What follows -- goes to the
+program (e.g. -- --renderer native --dump-frames ...; {step} in it is the step's name). A line `#! OPTIONS` in a step's
+file gives the step options of its own (with --start-stage it needs no save). A line `#> TEXT` is for a step that leaves
+the stages, where a route has no more to do: the log must say TEXT, and the step then need not come to its end. The
+saves and logs are the game's and stay on your machine."""
 import argparse
 import os
 import re
@@ -18,7 +21,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-STEPS = Path(__file__).resolve().parent / 'routes' / 'story'
+ROUTES = Path(__file__).resolve().parent / 'routes'
 BAD = re.compile(r'\bERROR\b|runtime error|AddressSanitizer|--float-check:|\bNaN\b|script faults [0-9]*[1-9]|FATAL')
 NEW_GAME = ['--press', '330:up', '--press', '400:cross']
 
@@ -44,7 +47,9 @@ def run(args, path, before):
         command += ['--renderer', 'none']
     if not any(o == '--frames' for o in options_of(path)):
         command += ['--frames', str(args.frames)]
-    if before is None:
+    if '--start-stage' in options_of(path):
+        pass
+    elif before is None:
         command += NEW_GAME
     else:
         start = args.out / 'states' / f'{before.stem}.erquick'
@@ -63,7 +68,11 @@ def run(args, path, before):
     bad = sorted({line.strip()[:200] for line in text.splitlines() if BAD.search(line)})
     made = sorted((folder / 'data' / 'quicksaves').glob('quick0.erquick'))
     why = None
-    if 'route: done' not in text:
+    wanted = [line[2:].strip() for line in path.read_text(encoding='utf-8').splitlines() if line.startswith('#>')]
+    missing = [line for line in wanted if line not in text]
+    if missing:
+        why = f'not in the log: {missing[0]} (exit {code})'
+    elif not wanted and 'route: done' not in text:
         why = f'did not reach its end (exit {code})'
     elif code != 0:
         why = f'exit {code}'
@@ -88,6 +97,7 @@ def main():
     parser.add_argument('--disc', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--steps', help='A or A-B, by the number the file names start with')
+    parser.add_argument('--routes', default='story', help='the folder of tools/routes with the steps (story)')
     parser.add_argument('--again', action='store_true', help='from the saves of an earlier run, side by side')
     parser.add_argument('--jobs', type=int, default=4)
     parser.add_argument('--frames', type=int, default=30000, help='vblanks a step may take')
@@ -96,7 +106,7 @@ def main():
     args.options = options
     args.out = args.out.resolve()
     args.exe = args.exe.resolve()
-    steps = sorted(STEPS.glob('[0-9]*.txt'))
+    steps = sorted((ROUTES / args.routes).glob('[0-9]*.txt'))
     first, last = 0, 999
     if args.steps:
         first, _, last = args.steps.partition('-')
