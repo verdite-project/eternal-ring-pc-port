@@ -251,6 +251,14 @@ static void report(void) {
              D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places(),
              game_work_state.ring_slot + 1, player_render_work.swings_left, feet, floor.height,
              floor.found ? "" : " (none)", floor.prop ? "prop" : "model", floor.model, floor.kind);
+    for (s32 i = 0; i < 128; i++) {
+        const ModelInstance *model = item_drops[i].model;
+
+        if (item_drops[i].active) {
+            port_log("dev: dropped: thing %d at %.0f,%.0f,%.0f", model->info->item_id, model->pos[0], model->pos[1],
+                     model->pos[2]);
+        }
+    }
     Player_FindInteractionTarget(); /* (the frame does it later, and forgot the last frame's) */
     if (player_render_work.interaction_target != NULL) {
         ModelInstance *model = player_render_work.interaction_target;
@@ -264,6 +272,36 @@ static void report(void) {
             }
         }
     }
+}
+
+/* The disc's spells are numbered below 0xB0 in the enemies' own code. */
+#define ENEMY_SPELLS 0xB0
+
+/* Actor `index` casts a spell from its middle at the player's, with its first attack: for the spells that only one enemy
+   has, and which chance would have to bring. */
+static void enemy_cast(s32 index, s32 number) {
+    ActorCtrl *ctrl = &active_actor_slots[index];
+    f32 from[4], to[4], way[4];
+
+    if (index < 0) {
+        for (s32 i = 0; i < ENEMY_SPELLS; i++) {
+            const SpellParams *params = &spell_def_table[i];
+
+            port_log("dev: spell %d (%x) is of kind %d, range %.0f, speed %.1f", i, i, params->spell_id, params->range,
+                     params->speed);
+        }
+        return;
+    }
+    if (index >= stage_control->active_slots || !ctrl->active || ctrl->actor == NULL || number >= ENEMY_SPELLS) {
+        port_log("dev: actor %d cannot cast spell %d", index, number);
+        return;
+    }
+    Vector_Copy(from, ctrl->actor->pos);
+    from[1] -= 100.0f;
+    Vector_Copy(to, game_camera.pos);
+    Vector_Subtract(way, to, from);
+    port_log("dev: actor %d casts spell %d, of kind %d%s", index, number, spell_def_table[number].spell_id,
+             Actor_SpawnSpellInDirection(ctrl, (u16)number, 0, from, way) == NULL ? ": no" : "");
 }
 
 static void do_action(const DevAction *action) {
@@ -344,6 +382,9 @@ static void do_action(const DevAction *action) {
         break;
     case DEV_HURT:
         game_work_state.pending_damage += action->number;
+        break;
+    case DEV_ENEMY:
+        enemy_cast(action->number, action->count);
         break;
     case DEV_REPORT:
         report();
