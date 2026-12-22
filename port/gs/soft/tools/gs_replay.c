@@ -30,7 +30,8 @@ static int usage(void) {
             "  --dump DIR        the pictures as DIR/frame_NNNNNN_NAME.png\n"
             "  --from V --to V --every N\n"
             "                    which vblanks are looked at: V counts from 0; all when not said\n"
-            "  --memory          with --compare: the 4 MB of GS memory is compared too\n"
+            "  --memory          with --compare: the 4 MB of GS memory is compared too (and with --dump written as\n"
+            "                    DIR/memory_NNNNNN_NAME.png, 1024 by 1024 of PSMCT32, alpha left out)\n"
             "  --threads N       the software renderer's\n"
             "  --hash            prints a number made of all the pictures and the memory at the end (soft only)\n"
             "  --trim OUT        writes --from to --to as a recording of its own (soft only; no picture is made)\n"
@@ -58,13 +59,17 @@ static const PortGsRenderer *by_name(const char *name) {
     exit(2);
 }
 
-static void dump(const char *dir, long long v, const char *name, const PortGsFrame *f) {
+static void dump_as(const char *dir, const char *what, long long v, const char *name, const PortGsFrame *f) {
     char path[4096];
 
-    snprintf(path, sizeof(path), "%s/frame_%06lld_%s.png", dir, v, name);
+    snprintf(path, sizeof(path), "%s/%s_%06lld_%s.png", dir, what, v, name);
     if (!port_png_write(path, f->rgba, f->width, f->height)) {
         fprintf(stderr, "gs_replay: %s not written\n", path);
     }
+}
+
+static void dump(const char *dir, long long v, const char *name, const PortGsFrame *f) {
+    dump_as(dir, "frame", v, name, f);
 }
 
 static void compare(long long v, const char *what, const uint32_t *a, const uint32_t *b, size_t pixels, int channels) {
@@ -337,6 +342,11 @@ int main(int argc, char **argv) {
         if (looked && other != NULL && memory) {
             if (read_memory(r, f.rgba) && read_memory(other, g.rgba)) {
                 compare(v, "memory", f.rgba, g.rgba, GS_SOFT_VRAM_BYTES / 4, 4);
+                f.width = f.height = g.width = g.height = 1024;
+                if (dir != NULL) {
+                    dump_as(dir, "memory", v, r->name, &f);
+                    dump_as(dir, "memory", v, other->name, &g);
+                }
             } else {
                 fprintf(stderr, "gs_replay: a renderer's memory cannot be read\n");
                 failed = 1;

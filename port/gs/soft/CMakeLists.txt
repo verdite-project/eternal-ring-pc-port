@@ -31,6 +31,10 @@ add_executable(gs_replay tools/gs_replay.c ${ER_ROOT}/port/platform/png.c)
 target_link_libraries(gs_replay PRIVATE er_gs_soft er_gs_stream)
 target_compile_options(gs_replay PRIVATE ${ER_SOFT_FLAGS})
 set_target_properties(gs_replay PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
+add_executable(gs_compare tools/gs_compare.c tools/png_read.c ${ER_ROOT}/port/platform/png.c)
+target_include_directories(gs_compare PRIVATE ${ER_ROOT}/port/include)
+target_compile_options(gs_compare PRIVATE ${ER_SOFT_FLAGS})
+set_target_properties(gs_compare PROPERTIES C_STANDARD 11 C_EXTENSIONS ON)
 
 # paraLLEl-GS as gs_replay's second renderer (tools/gs_parallel.cpp says what it is): not fetched, not in CI
 set(ER_GS_PARALLEL_DIR "" CACHE PATH "A checkout of paraLLEl-GS with its submodules, for gs_replay --compare gs")
