@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "port/controls.h"
+#include "port/fps.h"
 #include "port/host.h"
 #include "port/input.h"
 #include "port/platform.h"
@@ -193,6 +194,37 @@ void port_window_set_fullscreen(int on) {
     if (window != NULL && size_count == 0 && port_window_fullscreen() != (on != 0) && !SDL_SetWindowFullscreen(window, on != 0)) {
         port_log("window: %s", SDL_GetError());
     }
+}
+
+void port_window_size(int *width, int *height) {
+    *width = window != NULL ? size_now.width : 0;
+    *height = window != NULL ? size_now.height : 0;
+}
+
+void port_window_resize(int width, int height) {
+    SDL_Rect room = {0, 0, 0, 0};
+    int top = 0, left = 0, bottom = 0, right = 0;
+    PortWindowSize size;
+
+    if (window == NULL || size_count > 0 || port_window_fullscreen()) {
+        return;
+    }
+    if (!SDL_GetDisplayUsableBounds(SDL_GetDisplayForWindow(window), &room)) {
+        port_log("window: the screen's size: %s", SDL_GetError());
+    }
+    (void)SDL_GetWindowBordersSize(window, &top, &left, &bottom, &right); /* (not every system says) */
+    size = port_window_fitting_size(room.w > 0 ? room.w - left - right : 0, room.h > 0 ? room.h - top - bottom : 0, width,
+                                    height);
+    if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MAXIMIZED) != 0) {
+        (void)SDL_RestoreWindow(window);
+    }
+    if (!SDL_SetWindowSize(window, size.width, size.height)) {
+        port_log("window: %s", SDL_GetError());
+        return;
+    }
+    (void)SDL_SetWindowPosition(window, room.x + left + (room.w - left - right - size.width) / 2,
+                                room.y + top + (room.h - top - bottom - size.height) / 2); /* (Wayland's place is its own) */
+    size_now = size; /* (the menu shows it at once; the event that follows says what it became) */
 }
 
 void port_window_quit(void) {
@@ -470,6 +502,7 @@ void port_window_present(const PortGsFrame *frame) {
     }
     if (frame->width != 0 && frame->height != 0) {
         upload(frame);
+        port_fps_picture();
     }
     rect = picture_rect();
     if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer) ||

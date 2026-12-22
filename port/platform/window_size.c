@@ -35,6 +35,21 @@ PortWindowSize port_window_first_size(int room_width, int room_height, float sca
     return size;
 }
 
+PortWindowSize port_window_fitting_size(int room_width, int room_height, int width, int height) {
+    PortWindowSize size = {width, height, 0};
+    double fit = 1.0;
+
+    if (room_width > 0 && fit * width > room_width) {
+        fit = (double)room_width / width;
+    }
+    if (room_height > 0 && fit * height > room_height) {
+        fit = (double)room_height / height;
+    }
+    size.width = (int)(fit * width + 0.5);
+    size.height = (int)(fit * height + 0.5);
+    return size;
+}
+
 static int number_of(const cJSON *object, const char *name) {
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(object, name);
 

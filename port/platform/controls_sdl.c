@@ -56,6 +56,7 @@ static const struct {
     [ACTION_GAME_LOAD] = {"game_load", "Quick load", 0, STICK_NONE, 0, {KEY(F4)}},
     [ACTION_STATE_SAVE] = {"state_save", "Save state", 0, STICK_NONE, 0, {KEY(F5)}},
     [ACTION_STATE_LOAD] = {"state_load", "Load state", 0, STICK_NONE, 0, {KEY(F7)}},
+    [ACTION_SHOW_FPS] = {"show_fps", "Frame rate counter", 0, STICK_NONE, 0, {KEY(F3)}},
     [ACTION_FULLSCREEN] = {"fullscreen", "Fullscreen", 0, STICK_NONE, 0, {KEY(F11)}},
     /* the play actions: their defaults are a preset's (port_controls_apply_preset) */
     [ACTION_WALK_FORWARD] = {"walk_forward", "Walk forward", 0, STICK_NONE, 0, {0}},

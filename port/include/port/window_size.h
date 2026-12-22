@@ -13,6 +13,9 @@ typedef struct {
    a room not known (0) cuts nothing. */
 PortWindowSize port_window_first_size(int room_width, int room_height, float scale, PortWindowSize kept);
 
+/* A size the player asks for, or in the same shape the largest that fits this room, borders apart (0: not known). */
+PortWindowSize port_window_fitting_size(int room_width, int room_height, int width, int height);
+
 /* settings.json's, and back. A size that makes no sense there is none. */
 PortWindowSize port_window_kept_size(void);
 void port_window_keep_size(PortWindowSize size);

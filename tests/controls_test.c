@@ -186,6 +186,7 @@ static void host_actions(void) {
         int action;
     } keys[] = {
         {SDL_SCANCODE_F1, ACTION_PLAYER_MENU}, {SDL_SCANCODE_F2, ACTION_GAME_SAVE},  {SDL_SCANCODE_F4, ACTION_GAME_LOAD},
+        {SDL_SCANCODE_F3, ACTION_SHOW_FPS},
         {SDL_SCANCODE_F5, ACTION_STATE_SAVE},  {SDL_SCANCODE_F7, ACTION_STATE_LOAD}, {SDL_SCANCODE_F11, ACTION_FULLSCREEN},
         {SDL_SCANCODE_W, -1}, /* (a play action's: not the port's) */
     };

@@ -44,6 +44,11 @@ static float window_shape(int width, int height) {
     return shape < least ? least : shape > most ? most : shape;
 }
 
+/* A setting in percent: 100 is 1 */
+static float share(PortSetting setting) {
+    return (float)port_setting(setting) / 100.0f;
+}
+
 /* The player's picture settings (port/platform/settings_table.c). The window's size; or, without a window, that of the
    window whose picture is asked for (0: none, and the PS2's 448 lines). */
 static RenderSettings settings_for(int width, int height, int is_window) {
@@ -78,6 +83,34 @@ static RenderSettings settings_for(int width, int height, int is_window) {
     s.samples = port_setting(SETTING_ANTIALIASING);
     s.anisotropy = port_setting(SETTING_ANISOTROPY);
     s.bent_textures = port_setting(SETTING_BENT_TEXTURES) != 0;
+    s.adaptive_sync = port_setting(SETTING_ADAPTIVE_SYNC) != 0;
+    s.sharpening = share(SETTING_SHARPENING);
+    s.screen.shader = port_setting(SETTING_SCREEN_SHADER);
+    s.screen.mask = port_setting(SETTING_CRT_MASK);
+    s.screen.curvature = port_setting(SETTING_CRT_CURVATURE);
+    s.screen.scanlines = share(SETTING_CRT_SCANLINES);
+    s.screen.brightness = share(SETTING_CRT_BRIGHTNESS);
+    s.screen.retro = (PortRetroLook){
+        .pixels = (float)port_setting(SETTING_RETRO_PIXELS),
+        .bits = (float)port_setting(SETTING_RETRO_BITS),
+        .dither = (float)port_setting(SETTING_RETRO_DITHER),
+        .dither_amount = share(SETTING_RETRO_DITHER_AMOUNT),
+        .gray = (float)port_setting(SETTING_RETRO_GRAY),
+        .tint = (float)port_setting(SETTING_RETRO_TINT),
+        .gamma = share(SETTING_RETRO_GAMMA),
+        .contrast = share(SETTING_RETRO_CONTRAST),
+        .saturation = share(SETTING_RETRO_SATURATION),
+        .scanlines = share(SETTING_RETRO_SCANLINES),
+        .curvature = (float)port_setting(SETTING_RETRO_CURVATURE),
+        .vignette = share(SETTING_RETRO_VIGNETTE),
+        .brightness = share(SETTING_RETRO_BRIGHTNESS),
+        .vhs_chroma = (float)port_setting(SETTING_RETRO_VHS_CHROMA),
+        .vhs_wobble = share(SETTING_RETRO_VHS_WOBBLE),
+        .vhs_noise = share(SETTING_RETRO_VHS_NOISE),
+        .vhs_cut = share(SETTING_RETRO_VHS_CUT),
+        .vhs_slip = share(SETTING_RETRO_VHS_SLIP),
+        .vhs_bars = share(SETTING_RETRO_VHS_BARS),
+    };
     return s;
 }
 

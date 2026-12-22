@@ -253,6 +253,7 @@ add_library(er_port STATIC
     port/platform/gs.c
     port/platform/hold.c
     port/platform/host_keys.c
+    port/platform/fps.c
     port/platform/host_time.c
     port/platform/input.c
     port/platform/int_divide.c
@@ -471,7 +472,7 @@ if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
-        port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c port/platform/input.c port/platform/window_size.c
+        port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c port/platform/input.c port/platform/window_size.c port/platform/fps.c
         LIBS SDL3::SDL3 er_cjson ${ER_CLOCK_LIBS} m)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
@@ -486,6 +487,7 @@ er_test(disc port/platform/disc.c port/platform/disc_image.c port/platform/iso96
     ARGS ${CMAKE_BINARY_DIR}/disc_test.iso)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
+er_test(fps port/platform/fps.c)
 er_test(input port/platform/input.c)
 er_test(libc_ps2 LIBS er_port m)
 er_test(log_ring port/platform/log_ring.c)
@@ -512,6 +514,7 @@ er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
 er_test(quick_history port/platform/quick_history_rules.c)
 er_test(quick_info port/platform/quick_info.c)
+er_test(refresh_clock port/platform/refresh_clock.c LIBS m)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(state_file port/platform/state_file.c port/platform/lz4_block.c port/platform/file_replace.c
