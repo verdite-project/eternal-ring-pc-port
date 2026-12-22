@@ -1,0 +1,216 @@
+diff --git a/src/game/ring/aura_spell.c b/src/game/ring/aura_spell.c
+index 63602196dd68745ecea7bd87082249ae1c366f21..41ea484e8a30cfe86f8764f61fc8d57e38088e7b 100644
+--- a/src/game/ring/aura_spell.c
++++ b/src/game/ring/aura_spell.c
+@@ -31,7 +31,28 @@ void AuraSpell_Init(Spell *spell) {
+     spell->state = 0;
+ }
+ 
+-INCLUDE_ASM(func_0019B6D0);
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0019B6D0.md) */
++void func_0019B6D0(Spell *spell) {
++    AuraTimerSlot slot = AURA_ORBITER;
++    f32 angle;
++    s32 i;
++
++    for (i = 0; i < 6; i++) {
++        const PlayerRenderWork *render_work = &player_render_work;
++
++        /* Pointer addition keeps the per-frame phase read separate from the final timer test. */
++        angle = PI - (f32)(*(render_work->aura_timers + slot) & 0xFF) * TWO_PI * (1.0f / 256.0f);
++        angle += (f32)i / 6.0f * TWO_PI;
++        angle -= (angle > PI) ? TWO_PI : ((angle < -PI) ? -TWO_PI : 0.0f);
++
++        AuraSpell_SpawnGlow(spell, angle, 1.0f);
++    }
++
++    if (player_render_work.aura_timers[AURA_ORBITER] > 0) {
++        spell->timer = 2;
++    }
++}
++
+ 
+ void AuraSpell_SpawnGlow(Spell *spell, f32 angle, f32 alpha) {
+     f32 pos[4];
+diff --git a/src/game/ring/ring_act5.c b/src/game/ring/ring_act5.c
+index 9621c253925e0952d57126c8881bf54d3f61330c..a1c0eb153ad7d6fce5463e4319191f084a958670 100644
+--- a/src/game/ring/ring_act5.c
++++ b/src/game/ring/ring_act5.c
+@@ -8,7 +8,7 @@
+ #include "game/ring.h"
+ 
+ /* retail calls it without arguments and without a prototype */
+-extern f32 effect_w29_b_calc_launch_pitch();
++extern f32 effect_w29_b_calc_launch_pitch(Spell *spell);
+ 
+ void ring_act_seal_hold(Spell *spell) {
+     RingSeal_EmitSideGlows(spell, spell->timer);
+@@ -32,7 +32,7 @@ void ring_act_seal_fade(Spell *spell) {
+ void ring_act_set_xy_velocity(Spell *spell) {
+     f32 angle;
+ 
+-    angle = effect_w29_b_calc_launch_pitch();
++    angle = effect_w29_b_calc_launch_pitch(spell); /* PC: retail left the argument out; $a0 still had it */
+     SPELL_WORK(spell, SpellWorkVel)->vel[1] = -spell->meta->speed * sinf(angle);
+     SPELL_WORK(spell, SpellWorkVel)->vel[0] = spell->meta->speed * cosf(angle);
+ }
+diff --git a/src/game/ring/ring_cast_b.h b/src/game/ring/ring_cast_b.h
+index 99af1331b2a642f09ddbc400dc5199534c931339..f427ce77b8dedfa37b371905433bc695c67d4422 100644
+--- a/src/game/ring/ring_cast_b.h
++++ b/src/game/ring/ring_cast_b.h
+@@ -14,11 +14,15 @@ typedef struct {
+     u16 pad_02; /* 0x02 */
+     u32 timer; /* 0x04 */
+     u8 pad_08[0x18]; /* 0x08 */
+-    ActorCtrl *target_actor; /* 0x20 */
++    u32 pc_20; /* 0x20 */
+     u8 pad_24[0x2C]; /* 0x24 */
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
+     u8 pad_70[0x30]; /* 0x70 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_20[0x40];
++    ActorCtrl *target_actor;
+ } __attribute__((aligned(8))) RingCastBSpell;
+ 
+ extern const Vec4 effect_scale_one_vec4;
+diff --git a/src/game/ring/ring_cast_e.h b/src/game/ring/ring_cast_e.h
+index 5dc6f8e275ab4355c8e9e17d9f06559c622c6b5e..aa1df5925d2f57b3bde5cbcd56e5c0c678ac0918 100644
+--- a/src/game/ring/ring_cast_e.h
++++ b/src/game/ring/ring_cast_e.h
+@@ -16,14 +16,22 @@ typedef struct {
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
+     u8 pad_70[0x04]; /* 0x70 */
+-    SpellParams *meta; /* 0x74 */
++    u32 pc_74; /* 0x74 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_74[0x110];
++    SpellParams *meta;
+ } RingCastETargetSpell;
+ 
+ typedef struct {
+-    ModelInstance *actor; /* 0x00 */
++    u32 pc_00; /* 0x00 */
+     u8 pad_04[0x4C]; /* 0x04 */
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_00[0x110];
++    ModelInstance *actor;
+ } RingCastETarget;
+ 
+ extern f32 sin_cos_table[];
+diff --git a/src/game/ring/ring_cast_k.h b/src/game/ring/ring_cast_k.h
+index 7f09061b91f3bca8523861b08bb348ff8ea5ccdf..a17dbf497e985e0aafc66a45abdc188b2b7811bb 100644
+--- a/src/game/ring/ring_cast_k.h
++++ b/src/game/ring/ring_cast_k.h
+@@ -10,17 +10,24 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 pad_02; /* 0x02 */
+     u32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+     s32 state; /* 0x18 */
+     s32 phase_timer; /* 0x1C */
+-    ActorCtrl *target_actor; /* 0x20 */
+-    Particle *active_slot; /* 0x24 */
++    u32 pc_20; /* 0x20 */
++    u32 pc_24; /* 0x24 */
+     u8 pad_28[0x28]; /* 0x28 */
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x40];
++    void *owner;
++    u8 pc_gap_20[0x28];
++    ActorCtrl *target_actor;
++    Particle *active_slot;
+ } __attribute__((aligned(8))) RingCastKSpell;
+ 
+ typedef void (*RingCastKStateFunc)(RingCastKSpell *spell);
+diff --git a/src/game/ring/ring_ops.c b/src/game/ring/ring_ops.c
+index 084440647378716a092c1a5cb850f4d411d77fb7..7a44b3b856692171100109b2554105f1cddafecf 100644
+--- a/src/game/ring/ring_ops.c
++++ b/src/game/ring/ring_ops.c
+@@ -11,11 +11,11 @@ void ring_update_prompt_param(s32 slot_idx, s32 item_id, f32 scale) {
+         slot = &se_voice_slots[slot_idx];
+         if (slot->active != 0) {
+             if (item_id != -1) {
+-                slot->item_id = item_id;
++                slot->sound_id = item_id;
+             }
+ 
+             if (scale > 0.0f) {
+-                slot->scale = scale;
++                slot->range = scale;
+             }
+         }
+     }
+diff --git a/src/game/ring/ring_ops.h b/src/game/ring/ring_ops.h
+index 34d4ec9d252f2429f29859ce6873aeda72f6b30d..d131e0927853daa896871950eeead497a933ce6b 100644
+--- a/src/game/ring/ring_ops.h
++++ b/src/game/ring/ring_ops.h
+@@ -4,28 +4,12 @@
+ 
+ #include "common.h"
+ #include "game/item.h"
++#include "game/sound.h"
+ #include "core/game.h"
+ 
+-typedef struct {
+-    s8 active; /* 0x00 */
+-    s8 kind; /* 0x01 */
+-    u8 pad_02; /* 0x02 */
+-    s8 mode; /* 0x03 */
+-    s32 param; /* 0x04 */
+-    f32 scale; /* 0x08 */
+-    s16 item_id; /* 0x0C */
+-    u8 pad_0E[2]; /* 0x0E */
+-    f32 pos_x; /* 0x10 */
+-    f32 pos_y; /* 0x14 */
+-    f32 pos_z; /* 0x18 */
+-    u8 pad_1C[16]; /* 0x1C */
+-    s32 msg_id; /* 0x2C */
+-    u8 pad_30[8]; /* 0x30 */
+-    s16 duration; /* 0x38 */
+-    u8 pad_3A[70]; /* 0x3A */
+-} RingPromptSlot;
++/* PC: the slots are SeVoiceSlot (game/sound.h), which has a pointer in it */
++typedef SeVoiceSlot RingPromptSlot;
+ 
+-extern RingPromptSlot se_voice_slots[64];
+ extern u8 D_00348140[];
+ extern const s8 D_0035C1D8[];
+ extern const s8 D_0035C1E0[];
+diff --git a/src/game/ring/ring_w49_b.h b/src/game/ring/ring_w49_b.h
+index 598abed8a8f1e165ec8402964e1d91acebc01f83..6c250d86dec42b576dabcd7ace3acb4a12ce4259 100644
+--- a/src/game/ring/ring_w49_b.h
++++ b/src/game/ring/ring_w49_b.h
+@@ -12,7 +12,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 pad_02; /* 0x02 */
+     u32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+@@ -21,6 +21,10 @@ typedef struct {
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
+     u8 pad_70[0x30]; /* 0x70 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
+ } __attribute__((aligned(8))) RingW49BSpell;
+ 
+ extern const Vec4 D_00356020;

@@ -1,0 +1,59 @@
+diff --git a/src/game/item/item_act_h.h b/src/game/item/item_act_h.h
+index a2dd62685bb36b754eb8e442d4b9c6a367ed6fd7..e6507d8f71ce86b6c01a29aa6fe9a2736ff395b3 100644
+--- a/src/game/item/item_act_h.h
++++ b/src/game/item/item_act_h.h
+@@ -28,5 +28,5 @@ extern char item_format_text_buf[];
+ void item_act_h_step_particle_lerp(ItemActHParticle *particle);
+ void item_act_h_step_particle_fall(ItemActHParticle *particle);
+ void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b);
+-void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b);
++void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
+ #endif
+diff --git a/src/game/item/item_act_h3.c b/src/game/item/item_act_h3.c
+index ced432a79cce480bc94eedef213a7dd5011e66b2..b928c5ccd2c3308e4e345628c0cbf50cf4c87793 100644
+--- a/src/game/item/item_act_h3.c
++++ b/src/game/item/item_act_h3.c
+@@ -10,8 +10,9 @@ void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b) {
+     Hud_DrawText(pos_x, pos_y, item_format_text_buf);
+ }
+ 
+-void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b) {
+-    sprintf(item_format_text_buf, D_0035C348, val_a, val_b);
++/* PC: a pointer, as every caller passes it; the last argument, which only two give, is not used by the format */
++void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...) {
++    sprintf(item_format_text_buf, D_0035C348, text);
+     Hud_DrawText(pos_x, pos_y, item_format_text_buf);
+ }
+ 
+diff --git a/src/game/item/item_ops3.c b/src/game/item/item_ops3.c
+index ced6c9b3bdc1a1021576fa0ace7b087d7a270c08..c9511bcf144eb7699f0d385503cb124059632f8b 100644
+--- a/src/game/item/item_ops3.c
++++ b/src/game/item/item_ops3.c
+@@ -4,7 +4,7 @@
+ 
+ void Sound_StepAndPollBgm(void) {
+     Sound_UpdateBgm();
+-    SoundDriver_Remote(1, 0x81020, D_01B7BA00);
++    SoundDriver_Remote(1, 0x81020, EE_WORD(D_01B7BA00));
+     Sound_UpdateSeVoices();
+     SoundDriver_FlushCommands();
+     bgm_driver_state->bgm_counter++;
+diff --git a/src/game/item/item_w29_c.c b/src/game/item/item_w29_c.c
+index bc66eb88c5b16a44a09ec3a4517b44b171c0948f..84eeead2e29ecfb702e52df275e77ad526d1a06d 100644
+--- a/src/game/item/item_w29_c.c
++++ b/src/game/item/item_w29_c.c
+@@ -39,11 +39,11 @@ void Sound_LoadEffectVoiceBank(void) {
+     ItemW29CVoicePack *pack;
+ 
+     (void)reserved;
+-    pack = (ItemW29CVoicePack *)(((uptr)memory_main_pool_addr & 0xFFFFFF00U) + 0x100);
++    pack = (ItemW29CVoicePack *)(((uptr)memory_main_pool_addr & ~(uptr)0xFF) + 0x100);
+     CdArchive_ReadEntry(2, pack, 0, 1);
+     FlushCache(0);
+-    bgm_driver_state->se_voice = SoundDriver_LoadVoice(4, (s32)((u8 *)pack + pack->header_offset),
+-            pack->header_size, (s32)((u8 *)pack + pack->sample_offset), pack->sample_size, 0);
++    bgm_driver_state->se_voice = SoundDriver_LoadVoice(4, (s32)EE_WORD((u8 *)pack + pack->header_offset),
++            pack->header_size, (s32)EE_WORD((u8 *)pack + pack->sample_offset), pack->sample_size, 0);
+     while (SoundDriver_StepUpload() == 0) {
+     }
+ 

@@ -166,7 +166,10 @@ endforeach()
 
 # ---- The game, one object library per folder of src/game ------------------------------------------
 # Off: the program without the game's code (port/standin/no_game.c), for work on the platform alone.
-option(ER_BUILD_GAME "Compile and link the game's code" OFF)
+option(ER_BUILD_GAME "Compile and link the game's code" ON)
+# The game's movie player, which nothing outside these files uses but Movie_PlayFile (port/sdk/movie.c stands in): it
+# talks to the IPU and packs addresses into 32 bits throughout. A host player will take its place.
+set(ER_MOVIE_FILES "/(gfx/movie_[a-z0-9_]+|save/save_ops[678])\\.c$")
 set(ER_GAME_TARGETS)
 set(ER_SDK_TARGETS)
 if(ER_BUILD_GAME)
@@ -175,6 +178,7 @@ if(ER_BUILD_GAME)
     foreach(folder ${ER_GAME_FOLDERS})
         if(IS_DIRECTORY ${ER_SRC}/src/game/${folder})
             file(GLOB sources CONFIGURE_DEPENDS ${ER_SRC}/src/game/${folder}/*.c)
+            list(FILTER sources EXCLUDE REGEX ${ER_MOVIE_FILES})
             if(sources)
                 add_library(game_${folder} OBJECT ${sources})
                 list(APPEND ER_GAME_TARGETS game_${folder})
@@ -189,6 +193,13 @@ if(ER_BUILD_GAME)
         target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     endforeach()
     add_custom_target(game_code DEPENDS ${ER_GAME_TARGETS})
+
+    # static asserts on the records the game lays over one another (docs/MEMORY_LAYOUT.md)
+    add_library(record_views OBJECT ${CMAKE_SOURCE_DIR}/tests/record_views.c)
+    target_compile_options(record_views PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(record_views PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include
+        ${ER_SRC}/src/game)
 
     # ---- The SDK libraries built from the decomp's own C (patches/sce/) -----------------------------
     foreach(lib ${ER_SCE_LIBS})
@@ -232,6 +243,7 @@ add_library(er_port STATIC
     port/sdk/libpad.c
     port/sdk/libsdr.c
     port/sdk/mc_path.c
+    port/sdk/movie.c
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c

@@ -16,9 +16,7 @@
 #ifndef PORT_VU_FLOAT_H
 #define PORT_VU_FLOAT_H
 
-#include <math.h>
 #include <stdint.h>
-#include <string.h>
 
 #define VU_FLOAT_MAX 0x7FFFFFFFu
 #define VU_FLOAT_SIGN 0x80000000u
@@ -35,7 +33,7 @@ static inline double vu_float_value(uint32_t bits) {
         d = ((uint64_t)(bits & VU_FLOAT_SIGN) << 32) | ((uint64_t)(e + 896) << 52) |
             ((uint64_t)(bits & 0x007FFFFFu) << 29);
     }
-    memcpy(&v, &d, 8);
+    __builtin_memcpy(&v, &d, 8);
     return v;
 }
 
@@ -47,7 +45,7 @@ static inline uint32_t vu_float_round(double v) {
     uint32_t sign;
     int e;
 
-    memcpy(&d, &v, 8);
+    __builtin_memcpy(&d, &v, 8);
     sign = (uint32_t)(d >> 32) & VU_FLOAT_SIGN;
     e = (int)((d >> 52) & 0x7FF) - 896;
     if (v == 0.0 || e <= 0) {
@@ -150,14 +148,14 @@ static inline uint32_t vu_float_itof(int32_t v, int shift) {
 static inline uint32_t vu_float_bits(float f) {
     uint32_t bits;
 
-    memcpy(&bits, &f, 4);
+    __builtin_memcpy(&bits, &f, 4);
     return bits;
 }
 
 static inline float vu_float_from_bits(uint32_t bits) {
     float f;
 
-    memcpy(&f, &bits, 4);
+    __builtin_memcpy(&f, &bits, 4);
     return f;
 }
 

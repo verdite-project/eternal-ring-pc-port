@@ -1,0 +1,13 @@
+diff --git a/src/game/input/pad.c b/src/game/input/pad.c
+index 4d7adf1b5bfc83c349fdde4e80aed08aafd1b810..cd459ebb739bad012538bcd7c1396d253762c02b 100644
+--- a/src/game/input/pad.c
++++ b/src/game/input/pad.c
+@@ -99,7 +99,7 @@ s32 Pad_Init(s32 mode) {
+         pad->mode_request = PAD_MODE_NONE;
+         pad->mode_lock = 0;
+         pad++;
+-    } while ((s32)pad < (s32)&pad_system.slots[8]);
++    } while (pad < &pad_system.slots[8]);
+ 
+     return scePadInit(mode);
+ }

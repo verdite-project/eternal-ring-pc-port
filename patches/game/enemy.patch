@@ -1,0 +1,168 @@
+diff --git a/src/game/enemy/enemy_act_b.h b/src/game/enemy/enemy_act_b.h
+index 318a80057760542f9093e46a2f87a5f77d2af6bd..2e9dc193c9d343d4a1015f92072ae7098b559b82 100644
+--- a/src/game/enemy/enemy_act_b.h
++++ b/src/game/enemy/enemy_act_b.h
+@@ -8,7 +8,7 @@ typedef struct {
+     s16 active_id; /* 0x00 */
+     u8 sub_state; /* 0x02 */
+     u8 flags; /* 0x03 */
+-    struct ModelInstance *model; /* 0x04 */
++    u32 pc_04; /* 0x04 */
+     u8 pad_08[4]; /* 0x08 */
+     u32 timer; /* 0x0C */
+     f32 pos[4]; /* 0x10 */
+@@ -33,6 +33,10 @@ typedef struct {
+     f32 vel[3]; /* 0x74 */
+     f32 drag; /* 0x80 */
+     f32 color_step[3]; /* 0x84 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_04[0x8];
++    struct ModelInstance *model;
+ } EnemyActBEffect; /* 0x90 */
+ 
+ void enemy_act_b_part_track_init(EnemyActBEffect *effect);
+diff --git a/src/game/enemy/enemy_w48_j.h b/src/game/enemy/enemy_w48_j.h
+index bb22c4739c094cc44cd08f897dbeefd419a61cf1..950817343c76bf38f25ba006249a0874402d1dcf 100644
+--- a/src/game/enemy/enemy_w48_j.h
++++ b/src/game/enemy/enemy_w48_j.h
+@@ -9,7 +9,7 @@ typedef struct {
+     s16 active_id; /* 0x00 */
+     u8 active; /* 0x02 */
+     u8 flags; /* 0x03 */
+-    void *model; /* 0x04 */
++    u32 pc_04; /* 0x04 */
+     s32 type; /* 0x08 */
+     s32 timer; /* 0x0C */
+     f32 pos[4]; /* 0x10 */
+@@ -21,6 +21,10 @@ typedef struct {
+         f32 origin[3]; /* 0x70 */
+     } work; /* 0x70 */
+     u8 pad_7C[0x14]; /* 0x7C */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_04[0x8];
++    void *model;
+ } EnemyW48JParticle; /* 0x90 */
+ 
+ void enemy_w48_j_scatter_init(EnemyW48JParticle *particle);
+diff --git a/src/game/enemy/patrol_boss.c b/src/game/enemy/patrol_boss.c
+index 89aeb7171910d7aa9ae9b53e0e60295adaa94d24..0c2a8d292e7fd15f97c4c344a8c6d26e413eb1e3 100644
+--- a/src/game/enemy/patrol_boss.c
++++ b/src/game/enemy/patrol_boss.c
+@@ -1,4 +1,5 @@
+ #include "common.h"
++#include "sdk/math.h"
+ #include "actor.h"
+ #include "game/math.h"
+ #include "game/collision.h"
+@@ -351,7 +352,108 @@ void PatrolBoss_WaitForModeChange(ActorCtrl *ctrl, ModelInstance *actor) {
+     }
+ }
+ 
+-INCLUDE_ASM(func_0013D088);
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0013D088.md) */
++void func_0013D088(ActorCtrl *ctrl, ModelInstance *actor) {
++    ActorWorkPatrolBoss *work = ACTOR_WORK(ctrl, ActorWorkPatrolBoss);
++    s8 requested_mode;
++    s32 band;
++    s32 restart;
++    s32 next_phase;
++    f32 angle;
++    f32 delta;
++    f32 limit;
++    f32 abs_delta;
++
++    switch (work->move_phase) {
++    case 0:
++        requested_mode = work->requested_mode;
++        if (requested_mode != PATROL_BOSS_CHARGE) {
++            PatrolBoss_SetMode(ctrl, requested_mode);
++
++            return;
++        }
++
++        band = entity_ctrl_get_target_band(ctrl);
++        if (band == 0) {
++            restart = 0;
++            break;
++        }
++
++        if (band == 4 && entity_w31_d_get_step_handler(ctrl) != PatrolBoss_Patrol) {
++            return;
++        }
++
++        angle = entity_calc_xz_yaw(actor->pos, ctrl->target_pos) + TWO_PI;
++        angle = angle - (s32)(angle / TWO_PI) * TWO_PI;
++        delta = entity_act_h_wrap_angle_diff(angle - PI, actor->rot[1]);
++        abs_delta = (f32)fabs(delta);
++        next_phase = 3;
++        if (!(abs_delta <= DEG_TO_RAD(30.0f))) {
++            limit = patrol_boss_max_turn_deg * PI / 180.0f;
++            if (limit <= abs_delta) {
++                if (!(delta > 0.0f)) {
++                    limit = -limit;
++                }
++
++                delta = limit;
++            }
++
++            work->turn_frames = 46;
++            work->start_yaw = actor->rot[1];
++            work->turn_delta = delta;
++            PatrolBoss_PlayChargeAnimation(ctrl);
++            entity_w44_e_set_forward_velocity(ctrl, patrol_boss_charge_start_speed);
++            next_phase = work->move_phase + 1;
++        }
++
++        work->move_phase = next_phase;
++        work->move_timer = 0;
++
++        return;
++    case 1:
++        actor->rot[1] = work->start_yaw;
++        actor->rot[1] += work->turn_delta *
++                         entity_act_d_sin_quarter_turn(work->move_timer, work->turn_frames);
++        entity_w31_d_move_forward_xz_velocity(
++                ctrl, patrol_boss_charge_accel, patrol_boss_charge_max_speed);
++        if (work->move_timer >= work->turn_frames) {
++            actor->rot[1] = work->start_yaw + work->turn_delta;
++            work->move_phase = 5;
++        }
++
++        return;
++    case 3:
++        entity_w44_e_set_forward_velocity(ctrl, patrol_boss_charge_start_speed);
++        PatrolBoss_PlayChargeAnimation(ctrl);
++        work->move_timer = 0;
++        work->move_phase++;
++
++        return;
++    case 4:
++        entity_w31_d_turn_toward_target(ctrl, patrol_boss_tracking_rate);
++        entity_w31_d_move_forward_xz_velocity(
++                ctrl, patrol_boss_charge_accel, patrol_boss_charge_max_speed);
++        if (work->move_timer >= 46) {
++            work->move_phase++;
++        }
++
++        return;
++    case 5:
++        Actor_PlaySfx(ctrl, 2);
++        work->move_phase++;
++    /* fall through */
++    case 6:
++        restart = PatrolBoss_IsMovementAnimationFinished(ctrl);
++        break;
++    default:
++        return;
++    }
++
++    if (restart) {
++        work->move_phase = 0;
++    }
++}
++
+ 
+ void PatrolBoss_UpdateHeadAim(ActorCtrl *ctrl, ModelInstance *actor) {
+     /* The aim update reserves one unused vector in its stack frame. */

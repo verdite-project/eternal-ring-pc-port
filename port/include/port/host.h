@@ -109,6 +109,12 @@ void port_todo(const char *what, const char *file, int line);
 void port_spin(void);
 #define PORT_SPIN() port_spin()
 
+/* ---- Starting a DMA channel ------------------------------------------------------------------
+   The game stores STR into a channel's CHCR. The patches call this right after: the controller
+   (port/platform/dmac.c) runs the transfer whole, so the game's waits on CHCR and GIF_STAT that
+   follow find it done. */
+void port_dmac_wake(void);
+
 /* Stops the game with a message: for states the PC port cannot go on from. */
 void port_fatal(const char *file, int line, const char *fmt, ...) __attribute__((noreturn, format(printf, 3, 4)));
 #define PORT_FATAL(...) port_fatal(__FILE__, __LINE__, __VA_ARGS__)
