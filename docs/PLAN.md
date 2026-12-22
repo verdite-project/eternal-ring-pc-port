@@ -59,4 +59,4 @@ Kept current by each pull request.
 | Quick saves | F2 and F4, anywhere in play, in the game's own save ([QUICK_SAVES.md](QUICK_SAVES.md)); save states are not there yet |
 | Movies | done: all six play with picture and sound, in the software reference and the native renderer ([MOVIES.md](MOVIES.md)); the sound not judged by ear yet |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
-| Software reference renderer | complete; checked against paraLLEl-GS on another game's recordings, not yet on Eternal Ring's; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |
+| Software reference renderer | complete; checked against paraLLEl-GS on recordings of Eternal Ring (title, boat, 17 stages, spells, menu, movie): what differs is rounding and ties, none shown to be its fault; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |

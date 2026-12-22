@@ -42,7 +42,9 @@ In the port: `--renderer soft`, or `--renderer native --compare soft`.
 ## Recordings: gs_replay
 
 `--record-gs FILE` in the port writes every GIF packet and every vblank's registers (`port/include/port/gs_stream.h`).
-Recordings hold the game's textures: never commit or share them.
+Recordings hold the game's textures: never commit or share them. Record with `--renderer soft`: the game reads textures
+back from the GS as a stage loads, and with `--renderer none` it gets zeros and sends them on, so the recording's
+surfaces are black. A recording begun late (`--record-from`) lacks what was sent before; use `--trim`.
 
 ```sh
 gs_replay run.er --dump out --from 600 --every 60       # pictures as PNG
@@ -86,8 +88,42 @@ its own mipmaps, and `ER_SOFT_ALL_PALETTES=1` makes every indexed texture load i
 `gs_replay short.er --compare gs --memory`. It is a Vulkan renderer with approximations of its own, not the hardware, so
 agreeing with it is evidence and not proof.
 
-Used were recordings of Shadow Tower Abyss (from Citadel): titles, option menus, a movie, a cave with creatures and
-effects, a corridor walked through with full-screen distortion, the item menu. Each difference was traced by giving the
+**Eternal Ring's own recordings**, 25 from vblank 0 on: title and load screen, the boat scene, 17 stages, spells (20
+rings), the game's menu, the opening movie. They were compared every 40 or 60 vblanks, about 300 in all, and
+sheets of the pictures looked at. The worst vblank of each group, as a share of the 4 MB of memory:
+
+| recording | as it is: any / by more than 2 / 8 | with paraLLEl-GS's choices |
+| --- | --- | --- |
+| title, load screen | 0.19% / 0.05% / 0.02% | 0.004% / 0.004% / 0.004% |
+| boat scene | 26% / 1.4% / 0.14% | 1.4% / 0.002% / 0.001% |
+| 17 stages | 32% / 4.0% / 0.50% | 1.1% / 0.026% / 0.026% |
+| spells | 31% / 16% / 3.7% | 0.12% / 0 / 0 |
+| the game's menu | 39% / 2.4% / 0.10% | 1.2% / 0.015% / 0.013% |
+| movie | 0 | 0 |
+
+Nothing was found in which this renderer is shown to be wrong, and nothing in it was changed. What the differences are:
+
+- **Rounding**, nearly all of it: the bilinear filter, fog, the depth between vertices and the level of detail, each
+  listed below. Alone they are one step; many transparent layers over each other add them up. The most is a spell with a
+  whirlwind of fogged, additive layers (3.7% by more than 8, never by more than 32 but for depth's low byte). So a
+  native renderer that rounds instead of cutting may differ from this one by that much in such a scene and be right.
+- **Surfaces in one plane**, which the depth test decides by one unit of depth: two of a stage's walls, up to
+  70 steps in a dotted pattern. Both renderers show the pattern, with other dots. It goes away with
+  paraLLEl-GS's rounding of depth, but for 16 pixels.
+- **A column or row of texels** in frames and corners of the menus. The game draws them as sprites with the nearest
+  texel and S from 0 to 0.3749, so the first pixels land just under a whole texel: 0.99967, 1.99935, 2.99902. Here that
+  is the texel below. paraLLEl-GS adds 1/64 of a sixteenth, which lifts the first two into the next texel; the third is
+  exactly that much short, so its float's last bit decides. With 0.98/64 instead, the title's last 45 pixels agree and
+  more of the menu's differ.
+- In the last column, "by more than 2" in the stages is the low byte of a depth that is one unit off (FF against 00).
+
+Which of the two is right cannot be told from these: it takes a console. The picture (`gs_soft_scanout`) agrees as well:
+its 224 lines are those of the matching field in paraLLEl-GS's woven 448, but for at most 0.05% of the pixels by more
+than 2 (nine recordings, with its choices).
+
+**Another game's.** Used were recordings of Shadow Tower Abyss (from Citadel): titles, option menus, a
+movie, a cave with creatures and effects, a corridor walked through with full-screen distortion, the item menu. In both
+sets each difference was traced by giving the
 software renderer paraLLEl-GS's choice for a moment (never kept) and seeing it go away. Share of the 4 MB of memory
 that differs at one vblank:
 
@@ -114,8 +150,8 @@ follows from it.
 | Between two mipmap levels | cut | paraLLEl-GS rounds | as above |
 | Level of detail | cut to a sixteenth; a fixed level (LCM 1) keeps K's fraction | paraLLEl-GS rounds up, and drops a fixed level's fraction | the manual gives K four bits of fraction. The cave's last differences are its mipmapped floor |
 | Depth between vertices | cut | paraLLEl-GS rounds to the nearest | off by one unit of depth; seen only where surfaces meet |
-| Low bits of S, T, Q | dropped by each vertex's own exponent | PCSX2 the same; paraLLEl-GS by the largest of the primitive's | the tests both quote are of single vertices. At most a sixteenth of a texel |
-| A texel coordinate just under a sixteenth | moved up by 1/65536 of one | paraLLEl-GS by 1/64 | theirs also hides their own rounding. Seen on edges of small text drawn with S and T, up to 13 steps |
+| Low bits of S, T, Q | dropped by each vertex's own exponent | PCSX2 the same; paraLLEl-GS by the largest of the primitive's | the tests both quote are of single vertices. At most a sixteenth of a texel, which picks another texel for some of Eternal Ring's menu sprites |
+| A texel coordinate just under a sixteenth | moved up by 1/65536 of one | paraLLEl-GS by 1/64 | theirs also hides their own rounding. Seen on edges of small text drawn with S and T, up to 13 steps, and as a column of other texels in Eternal Ring's menu frames |
 | Texture coordinates of sprites | exact | paraLLEl-GS nudges some by 1/64 pixel and may turn filtering off | theirs are guesses that help some games |
 | A texture drawn to, used again with no TEXFLUSH | read as it is when the state is next set up | paraLLEl-GS keeps what it read until TEXFLUSH; PCSX2 as here | the GS's texture buffer is thought to hold one page, so over a whole screen it is read anew. This is most of the corridor's difference. A game that relies on the stale page would differ here |
 | Lines | a pixel for each step of the longer axis, the nearest across it; ends by the "diamond" rule | PCSX2 the same, from hardware tests; paraLLEl-GS draws thin quads | about 3% of a random line's pixels, all near ties |
