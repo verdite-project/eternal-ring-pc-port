@@ -1,0 +1,45 @@
+/* Who makes the sound move on: one of two clocks. After Holyland's port/audio/output.c.
+
+   The game's clock (headless, --no-audio, --fast, a WAV dump, or no sound device): the sound is made up to the game's
+   present time at each vblank and before each call to the driver. The same input gives the same sound to the byte.
+
+   The sound device's clock: the device's thread makes the frames it asks for, the driver's timer between them, so the
+   music, the envelopes and the streams run at their own speed whatever the game's thread does: a load, a slow picture,
+   another tick rate. The game's calls happen at the device's present frame. If the device stops asking (it was taken
+   away, or the machine slept), the game's clock takes over until it asks again.
+
+   Both sides may be on threads of their own: everything here takes the lock. No sound library is used here, so a test
+   can be the device. */
+#ifndef PORT_AUDIO_SOUND_CLOCK_H
+#define PORT_AUDIO_SOUND_CLOCK_H
+
+#include <stdint.h>
+
+#include "sound.h"
+
+/* Frames the game's clock makes go here (a WAV file); NULL: nowhere */
+typedef void (*SoundSink)(const int16_t *frames, int count);
+
+/* After sound_init. with_device: the device's clock, from now. */
+void sound_clock_start(int with_device, SoundSink sink);
+/* The game's time, in frames since it started: each vblank */
+void sound_clock_vblank(uint64_t game_frame);
+/* Round a call to the driver, or anything else that uses sound.h: brings the sound up to the game's time (on the
+   game's clock) and keeps the device's thread out */
+void sound_clock_enter(uint64_t game_frame);
+void sound_clock_leave(void);
+/* The device's thread: the next frames */
+void sound_clock_pull(int16_t *out, int frames);
+
+typedef struct {
+    int device_clock;    /* the device's clock is the one in use */
+    uint64_t pulls;      /* times the device asked */
+    uint64_t frames;     /* and the frames it got */
+    double busiest;      /* the longest a pull took, as a part of the time its frames last */
+    unsigned fallbacks;  /* times the game's clock took over */
+} SoundClockStats;
+void sound_clock_stats(SoundClockStats *stats);
+/* After a save state was loaded: the game's time and the sound's are lined up anew */
+void sound_clock_realign(uint64_t game_frame);
+
+#endif
