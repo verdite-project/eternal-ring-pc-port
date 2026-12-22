@@ -20,7 +20,7 @@ typedef struct {
     int headless;            /* --headless: no window */
     int no_audio;            /* --no-audio: no sound device is opened */
     int trace_kernel;        /* --trace-kernel: log thread and semaphore calls */
-    const char *renderer;    /* --renderer: none, or one of port/platform/gs.c's table */
+    const char *renderer;    /* --renderer: native, or one of port/platform/gs.c's table */
     const char *compare;     /* --compare NAME: a second renderer given the same packets, its pictures compared */
     const char *dump_frames; /* --dump-frames DIR: the scanned-out pictures as PNG files there */
     long long dump_every;    /* --dump-every N: every Nth vblank's picture (1) */

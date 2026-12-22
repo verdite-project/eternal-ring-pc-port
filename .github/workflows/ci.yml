@@ -28,13 +28,21 @@ jobs:
         with:
           submodules: true
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build gcc g++ clang glslang-tools \
+            libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
       - name: Build
         run: cmake --build out/${{ matrix.preset }}
       - name: Unit tests
-        run: ctest --test-dir out/${{ matrix.preset }} --output-on-failure --timeout 120
+        run: ctest --test-dir out/${{ matrix.preset }} --output-on-failure --timeout 120 -E '^render_'
+      # (on lavapipe, Mesa's Vulkan on the CPU; the window's group says it is skipped, as there is no SDL3 here)
+      - name: The native renderer's tests
+        env:
+          ER_RENDER_NEEDS_GPU: 1
+        run: ctest --test-dir out/${{ matrix.preset }} -R '^render_' --no-tests=error -V --timeout 300
 
   windows:
     runs-on: windows-latest
@@ -71,8 +79,12 @@ jobs:
           which clang cmake ninja
           clang --version
           cmake --version
+      - name: Install glslang (the build makes the native renderer's shaders)
+        run: |
+          /c/msys64/usr/bin/pacman -Sy --noconfirm mingw-w64-x86_64-glslang
+          echo "GLSLANG=C:/msys64/mingw64/bin/glslangValidator.exe" >> "$GITHUB_ENV"
       - name: Configure
-        run: cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR"
+        run: cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR" -DER_GLSLANG="$GLSLANG"
       - name: Build
         run: cmake --build out/windows-clang
       - name: Unit tests

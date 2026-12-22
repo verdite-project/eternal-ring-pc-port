@@ -15,23 +15,36 @@
 #define TRIGGER_PRESSED 8000   /* of 32767 */
 
 static SDL_Window *window;
-static SDL_Renderer *renderer;
+static SDL_Renderer *renderer; /* NULL: the native renderer draws in the window */
 static SDL_Texture *texture;
 static int texture_width, texture_height;
 static SDL_Gamepad *gamepad;
 
-int port_window_open(void) {
+int port_window_open(int for_vulkan) {
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         port_log("window: SDL did not start: %s", SDL_GetError());
         return 0;
     }
-    if (!SDL_CreateWindowAndRenderer("Eternal Ring", WINDOW_WIDTH, WINDOW_HEIGHT, SDL_WINDOW_RESIZABLE, &window,
-                                     &renderer)) {
+    window = SDL_CreateWindow("Eternal Ring", WINDOW_WIDTH, WINDOW_HEIGHT,
+                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
+                                  (for_vulkan ? SDL_WINDOW_VULKAN : 0));
+    if (window != NULL && !for_vulkan) {
+        renderer = SDL_CreateRenderer(window, NULL);
+    }
+    if (window == NULL || (!for_vulkan && renderer == NULL)) {
         port_log("window: no window: %s", SDL_GetError());
+        if (window != NULL) {
+            SDL_DestroyWindow(window);
+            window = NULL;
+        }
         SDL_Quit();
         return 0;
     }
     return 1;
+}
+
+void *port_window_handle(void) {
+    return window;
 }
 
 int port_window_is_open(void) {
@@ -50,7 +63,9 @@ void port_window_close(void) {
         SDL_DestroyTexture(texture);
         texture = NULL;
     }
-    SDL_DestroyRenderer(renderer);
+    if (renderer != NULL) {
+        SDL_DestroyRenderer(renderer);
+    }
     SDL_DestroyWindow(window);
     renderer = NULL;
     window = NULL;
@@ -137,6 +152,9 @@ void port_window_present(const PortGsFrame *frame) {
         return;
     }
     handle_events();
+    if (renderer == NULL) {
+        return;
+    }
     if (frame->width != 0 && frame->height != 0) {
         upload(frame);
     }

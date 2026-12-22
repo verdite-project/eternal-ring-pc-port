@@ -13,6 +13,7 @@
 #include "port/host.h"
 #include "port/input.h"
 #include "port/log_ring.h"
+#include "port/native.h"
 #include "port/platform.h"
 #include "port/sanitize.h"
 #include "port/sound_iop.h"
@@ -58,9 +59,9 @@ static void usage(FILE *out) {
         "  --fast             do not hold the game to 59.94 vblanks a second\n"
         "  --headless         no window, and no sound device\n"
         "  --no-audio         no sound device\n"
-        "  --renderer NAME    native, soft (the reference), gs (paraLLEl-GS) or none, as far as built in; the first\n"
-        "                     of these that is there by default\n"
-        "  --compare NAME     a second renderer draws too; --dump-frames writes both pictures and says how they\n"
+        "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
+        "                     or none; soft by default for now\n"
+        "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
@@ -333,9 +334,12 @@ int main(int argc, char **argv) {
         PORT_FATAL("the game's data: %s", port_data_error());
     }
     port_gs_init();
-    if (!port_options.headless && !port_window_open()) {
+    if (!port_options.headless && !port_window_open(port_native_on)) {
         port_log("no window: running headless");
         port_options.headless = 1;
+    }
+    if (port_native_on && !port_native_open(port_window_handle())) {
+        PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
     }
     /* a headless run is silent */
     port_sound_init(!port_options.headless && !port_options.no_audio);
