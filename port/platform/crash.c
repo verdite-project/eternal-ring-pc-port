@@ -25,7 +25,13 @@ static int page_on;
 static int page_shown;           /* taken by the first who starts it */
 static char why_now[WHY_BYTES] = "it crashed, and could not say where";
 
+static char words[WHY_BYTES];    /* port_crash_words */
+
 static void say(const char *format, ...);
+
+void port_crash_words(const char *text) {
+    snprintf(words, sizeof(words), "%s", text);
+}
 
 void port_crash_page_on(void) {
     page_on = 1;
@@ -55,6 +61,7 @@ static const char *take_why(void) {
 #ifdef _WIN32
 #include <io.h>
 #include <process.h>
+#include <signal.h>
 #include <windows.h>
 
 static void write_stderr(const char *text, int length) {
@@ -62,7 +69,7 @@ static void write_stderr(const char *text, int length) {
 }
 
 static int start_page(const char *why) {
-    static wchar_t program[4096], command[32768], words[WHY_BYTES];
+    static wchar_t program[4096], command[32768], wide_why[WHY_BYTES];
     STARTUPINFOW start = {.cb = sizeof(start)};
     PROCESS_INFORMATION process;
     DWORD length = GetModuleFileNameW(NULL, program, 4096);
@@ -70,11 +77,11 @@ static int start_page(const char *why) {
     if (length == 0 || length >= 4096 || !take_page()) {
         return 0;
     }
-    if (MultiByteToWideChar(CP_UTF8, 0, why, -1, words, WHY_BYTES) == 0) {
-        wcscpy(words, L"unknown");
+    if (MultiByteToWideChar(CP_UTF8, 0, why, -1, wide_why, WHY_BYTES) == 0) {
+        wcscpy(wide_why, L"unknown");
     }
     lstrcpynW(command, GetCommandLineW(), 32768);
-    if (!SetEnvironmentVariableW(L"" WHY, words) ||
+    if (!SetEnvironmentVariableW(L"" WHY, wide_why) ||
         !CreateProcessW(program, command, NULL, NULL, FALSE, 0, NULL, NULL, &start, &process)) {
         return 0;
     }
@@ -165,12 +172,21 @@ static void crash_callers(const CONTEXT *crashed) {
 #endif
 }
 
+#define GCC_THROW 0x20474343   /* a C++ exception on its way, by the compiler's own code (libunwind, libgcc) */
+#define GAVE_UP 0x40000015     /* STATUS_FATAL_APP_EXIT: ours, for abort() */
+
 static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
     static volatile LONG reporter; /* the thread whose crash is told of */
-    LONG self = (LONG)GetCurrentThreadId(), first = InterlockedCompareExchange(&reporter, self, 0);
+    LONG self = (LONG)GetCurrentThreadId(), first;
     const EXCEPTION_RECORD *r = e->ExceptionRecord;
     char where[MAX_PATH + 32];
 
+    /* nobody takes it: the throw returns and calls std::terminate, which knows what it is and comes back by abort() (as the
+       C runtime's own filter has it) */
+    if (r->ExceptionCode == GCC_THROW && (r->ExceptionFlags & EXCEPTION_NONCONTINUABLE) == 0) {
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    first = InterlockedCompareExchange(&reporter, self, 0);
     if (first == self) { /* the report itself crashed, or it is over and the system asks again */
         if (start_page(why_now) && !IsDebuggerPresent()) {
             TerminateProcess(GetCurrentProcess(), r->ExceptionCode);
@@ -186,8 +202,13 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
     }
     port_log_file_last_words();
     crash_where(r->ExceptionAddress, where, sizeof(where));
-    snprintf(why_now, sizeof(why_now), "exception 0x%08lX in %s", (unsigned long)r->ExceptionCode, where);
-    say("[port] crashed: exception 0x%08lx at %p (%s)\n", (unsigned long)r->ExceptionCode, r->ExceptionAddress, where);
+    if (r->ExceptionCode == GAVE_UP) {
+        snprintf(why_now, sizeof(why_now), "%s", words[0] != 0 ? words : "the program gave up");
+        say("[port] crashed: %s\n", why_now);
+    } else {
+        snprintf(why_now, sizeof(why_now), "exception 0x%08lX in %s", (unsigned long)r->ExceptionCode, where);
+        say("[port] crashed: exception 0x%08lx at %p (%s)\n", (unsigned long)r->ExceptionCode, r->ExceptionAddress, where);
+    }
     say("[port] on thread %lu%s%s\n", (unsigned long)self,
         port_crash_note()[0] ? ", which was " : " (no note of what it was doing)", port_crash_note());
     if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) {
@@ -236,6 +257,21 @@ static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* abort(), and with it std::terminate: no exception of the system's, so no filter hears of it, and the program was gone
+   without a word */
+static void gave_up(int number) {
+    CONTEXT context;
+    EXCEPTION_RECORD record = {.ExceptionCode = GAVE_UP, .ExceptionFlags = EXCEPTION_NONCONTINUABLE};
+    EXCEPTION_POINTERS e = {&record, &context};
+
+    (void)number;
+    RtlCaptureContext(&context);
+#if defined(_M_X64) || defined(__x86_64__)
+    record.ExceptionAddress = (void *)(uintptr_t)context.Rip;
+#endif
+    crash_report(&e);
+}
+
 static long crash_unhandled(void *exception_pointers) {
     return crash_report(exception_pointers);
 }
@@ -249,6 +285,8 @@ const char *port_crash_start(char **argv) {
     SetUnhandledExceptionFilter(crash_report);
     AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
     port_fiber_unhandled = crash_unhandled;
+    signal(SIGABRT, gave_up);
+    port_crash_exceptions();
     watch_reports();
     return take_why();
 }
@@ -361,8 +399,13 @@ static void crashed(int number, siginfo_t *info, void *context) {
             limit_the_report();
         }
         port_log_file_last_words();
-        snprintf(why_now, sizeof(why_now), "signal %d, %s", number, signal_name(number));
-        say("[port] crashed: signal %d (%s) at %p\n", number, signal_name(number), info->si_addr);
+        if (number == SIGABRT && words[0] != 0) {
+            snprintf(why_now, sizeof(why_now), "%s", words);
+            say("[port] crashed: %s\n", why_now);
+        } else {
+            snprintf(why_now, sizeof(why_now), "signal %d, %s", number, signal_name(number));
+            say("[port] crashed: signal %d (%s) at %p\n", number, signal_name(number), info->si_addr);
+        }
         if (port_crash_note()[0] != 0) {
             say("[port] on a thread which was %s\n", port_crash_note());
         }
@@ -418,6 +461,7 @@ const char *port_crash_start(char **argv) {
     const char *why = take_why();
 
     prepare_page(argv);
+    port_crash_exceptions();
 #if !PORT_ASAN /* (the sanitizer's own report says more) */
     static char stack[65536]; /* for a crash that is a full stack */
     const stack_t own = {.ss_sp = stack, .ss_size = sizeof(stack)};
