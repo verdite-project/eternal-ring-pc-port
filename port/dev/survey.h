@@ -36,6 +36,7 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
 /* As a player does in a fight: eats a herb when health is low; casts the worn ring when it is charged, 1 when it did */
 void dev_story_heal(void);
 extern int dev_story_safe; /* health is made full again each frame */
+extern int dev_story_died; /* the route wanted that; until the next game begins */
 int dev_story_cast(void);
 /* Puts a ring that casts something in slot 0 to 4, and changes nothing else; 0 when it casts nothing */
 int dev_wear_ring(int slot, int ring_id);

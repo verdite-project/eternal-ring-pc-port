@@ -27,7 +27,7 @@
 #define PATIENCE 6000       /* vblanks that `until` and `boss` wait, unless told otherwise */
 #define HEAL_BELOW 0.45f    /* of the health there can be */
 
-int dev_story_safe;
+int dev_story_safe, dev_story_died;
 static int crossing = 1; /* `until` presses cross through messages */
 static long long last_cross;
 
@@ -319,6 +319,18 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
     }
     if (strcmp(word, "hour") == 0) { /* hour N: as if the player had waited for it */
         game_clock_state.frames += (u32)((atoi(rest) + 24 - game_clock_state.hour) % 24) * 3600u;
+        return 1;
+    }
+    if (strcmp(word, "die") == 0) { /* die [within VBLANKS]: stand there until an enemy has killed the player */
+        if (sscanf(rest, "within %d", &patience) == 1 && now - began > patience) {
+            PORT_FATAL("--route: %s: the player lives, health %d", text, game_work_state.cur_hp);
+        }
+        if (player_render_work.death_frames == 0) {
+            return 0;
+        }
+        port_log("story: the player died at %.0f,%.0f,%.0f after %lld vblanks, on a floor of kind %d", game_camera.pos[0],
+                 game_camera.pos[1], game_camera.pos[2], now - began, player_render_work.floor_kind);
+        dev_story_died = 1;
         return 1;
     }
     if (strcmp(word, "end") == 0) { /* stop the program: a step is as short as it can be */

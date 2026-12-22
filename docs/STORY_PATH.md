@@ -45,10 +45,10 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 | 11 | 19 (66) | 1000 | script 14000 | |
 | 13 | 6 | 1000 | script 2 | |
 | 18 | 0 (61) | 1500 | script 5000 | |
-| 22 | 1 (71) | 3000 | script 10000 | won at level 41, ring 324, health held full |
-| 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full |
-| 52 | two of enemy 60 | | | |
-| 53 | enemy 159 | 20000 | | |
+| 22 | 1 (71) | 3000 | script 10000 | won at level 41, ring 324, health held full; without that at 41 won (lowest health 41 of 565), at 38 lost |
+| 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full; without that both won and lost at 42 |
+| 52 | 9, 13, 16, 17 (42), rooted where they are; two of enemy 60 | 1000 | none: they drop rings 320 and 427, the door to 53 is open | won at level 46 to 48, also without held health |
+| 53 | 0 (40), an extra: nothing of the story asks for it | 20000 | none: it drops ring 427 and weapon 208, the door to 75 is open | won at level 50, ring 324, health held full; two of its blows kill at level 50, and at 99 the test's player, who does not dodge, still loses |
 
 A boss's experience is worth one level. Killing each enemy on the way once gives about level 8 in stage 2, 10 in the
 town at night, 18 in 0, 25 in 11, 28 in 13, 34 in 18, 41 in 22 (reckoned from the enemy table, not played); the tests
