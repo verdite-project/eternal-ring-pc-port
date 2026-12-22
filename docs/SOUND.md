@@ -165,7 +165,7 @@ everything and prints the levels. What it writes is the game's: keep it out of t
 what was asked for and not heard, heard late, on the wrong side, or never ended; for silence between pieces of music; for
 voice lines that end early; for jumps and clipping. `--volumes` plays the start of a game with each volume row by itself.
 What was found with it (D: 1,034 seconds of the story's first six steps, 684 of the first hour, the attract loop with the
-movies, a walk in every stage, fights in seven, 127 rings and 60 items tried, menus, death, a quick save and a save state):
+movies, a walk in every stage, fights in eight, 127 rings and 60 items tried, menus, death, a quick save and a save state):
 
 - **No effect was ever heard in the running game**, though each sounded in the tests. `SoundDriver_Init` stores two
   numbers through pointer types, which on the PC are twice as wide, and so put 0 over the address the list of effects is
