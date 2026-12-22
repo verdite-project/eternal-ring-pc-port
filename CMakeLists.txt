@@ -400,6 +400,8 @@ endfunction()
 if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
+    er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
+        LIBS SDL3::SDL3 m)
 endif()
 er_test(data_dir port/platform/data_dir.c)
 er_test(ee_address LIBS er_port)
