@@ -58,6 +58,12 @@ The player's death in each of the last four fights gives the fall, the title and
 Sword and rings both hurt each of them. The winged boss of 22 can be struck only while it walks, before it takes off; the
 rings reach it in the air.
 
+The extra boss of 53 is not to be outlasted, only dodged. It strikes every 71 vblanks: about 500 health a blow at level 50,
+437 at 99, from a player who has 655 and 999, and its other hits add to that. Whoever stood before it lost some 16,000 a
+minute; a herb gives 80 or 150. It takes about 25 blows of weapon 208 (780 to 819 each). A blow of its lands 33 to 39
+vblanks after it begins and carries it about 80 forward; running goes about 370 in that time. So by the numbers a player who
+steps back at the first move and strikes once in each pause can win in a minute or two. Nobody has played it so.
+
 **At full speed.** Player, enemies, spells and scripts all take one step a frame, so nothing in a fight gets out of step when the
 frames never come late. The PS2 will have been late in the fights with many effects, and gave more time to react (not
 measured). Without that the shortest warnings are 14 vblanks (a quarter of a second) from the winged boss's shot or beam to the hit
