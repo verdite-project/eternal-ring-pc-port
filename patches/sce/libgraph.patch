@@ -225,10 +225,32 @@ index bb42b082a84804a54e8df50a25b413898e3c0ee7..bfa562ff5c571687ed97804413d2d664
  typedef unsigned int u128 __attribute__((mode(TI)));
  
 diff --git a/src/sce/libgraph/graph017.c b/src/sce/libgraph/graph017.c
-index 8688d8f7b46d352c396558b87eee8a1ab9df24a3..2756ded035d71ab9d89e93a32e20b820fb6c69f2 100644
+index 8688d8f7b46d352c396558b87eee8a1ab9df24a3..0ab13bc32a2d5c0c0eda9a6246d8308312ca3712 100644
 --- a/src/sce/libgraph/graph017.c
 +++ b/src/sce/libgraph/graph017.c
-@@ -14,13 +14,14 @@ int sceGsExecLoadImage(void *pkt, void *img) {
+@@ -1,9 +1,21 @@
+ /* libgraph.a member graph017.o */
+ #include "sdk/stdio.h"
+ #include "sdk/eeregs.h"
++#include "sdk/libgraph.h"
++#include "port/native_draw.h"
+ 
+ int sceGsExecLoadImage(void *pkt, void *img) {
+     unsigned int i = 0;
++    sceGsLoadImage *load = pkt;
++    unsigned long long to = load->bitbltbuf;
++    unsigned long long at = load->trxpos;
++
++    /* PC: the native renderer's copy of texture memory */
++    native_upload((to >> 32) & 0x3FFF, (to >> 48) & 0x3F, (to >> 56) & 0x3F, (at >> 32) & 0x7FF, (at >> 48) & 0x7FF,
++            load->trxreg & 0xFFF, (load->trxreg >> 32) & 0xFFF, img);
++    if (PORT_NATIVE_ONLY) {
++        return 0;
++    }
+ 
+     while (*D2_CHCR & 0x100) {
+         if (i++ > 0x1000000) {
+@@ -14,13 +26,14 @@ int sceGsExecLoadImage(void *pkt, void *img) {
      }
  
      *D2_QWC = 6;
@@ -246,7 +268,7 @@ index 8688d8f7b46d352c396558b87eee8a1ab9df24a3..2756ded035d71ab9d89e93a32e20b820
      while (*D2_CHCR & 0x100) {
          if (i++ > 0x1000000) {
              printf("sceGsExecLoadImage: DMA Ch.2 does not terminate\r\n");
-@@ -29,14 +30,15 @@ int sceGsExecLoadImage(void *pkt, void *img) {
+@@ -29,14 +42,15 @@ int sceGsExecLoadImage(void *pkt, void *img) {
          }
      }
  
@@ -267,15 +289,16 @@ index 8688d8f7b46d352c396558b87eee8a1ab9df24a3..2756ded035d71ab9d89e93a32e20b820
      return 0;
  }
 diff --git a/src/sce/libgraph/graph018.c b/src/sce/libgraph/graph018.c
-index d344d30bbaf567ff8a697e6a24130eb0ef5507d0..fcc222bac30ba64ae7cbade663bef6b0c513e04a 100644
+index d344d30bbaf567ff8a697e6a24130eb0ef5507d0..71ad82bb977da7cb106d56fd6b71d4d8f18c1081 100644
 --- a/src/sce/libgraph/graph018.c
 +++ b/src/sce/libgraph/graph018.c
-@@ -2,24 +2,12 @@
+@@ -2,24 +2,13 @@
  #include "sdk/eekernel.h"
  #include "sdk/libgraph.h"
  #include "sdk/eeregs.h"
 -#include "sdk/stdio.h"
 +#include "port/platform.h"
++#include "port/native_draw.h"
  
 -static Uint128 vif1_store_end = 0x06000000;
 -
@@ -297,7 +320,7 @@ index d344d30bbaf567ff8a697e6a24130eb0ef5507d0..fcc222bac30ba64ae7cbade663bef6b0
      int width;
      int height;
      int format;
-@@ -30,9 +18,6 @@ int sceGsExecStoreImage(void *pkt, void *img) {
+@@ -30,9 +19,6 @@ int sceGsExecStoreImage(void *pkt, void *img) {
      int rows;
      int bytes;
      int transfer_qwords;
@@ -307,7 +330,7 @@ index d344d30bbaf567ff8a697e6a24130eb0ef5507d0..fcc222bac30ba64ae7cbade663bef6b0
  
      width = transfer->trxreg & 0xFFF;
      height = ((unsigned long long)transfer->trxreg >> 32) & 0xFFF;
-@@ -124,116 +109,17 @@ int sceGsExecStoreImage(void *pkt, void *img) {
+@@ -124,116 +110,22 @@ int sceGsExecStoreImage(void *pkt, void *img) {
          break;
      }
  
@@ -429,6 +452,11 @@ index d344d30bbaf567ff8a697e6a24130eb0ef5507d0..fcc222bac30ba64ae7cbade663bef6b0
 +    port_dmac_wake();
 +    port_vif1_feed(unmask_path3, 4);
 +    port_gs_read_back(img, (size_t)(dma_qwords + fifo_qwords) * sizeof(Uint128) + tail_bytes);
++    /* with the native renderer texture memory is what it keeps, not a GS's */
++    native_download((unsigned long long)transfer->bitbltbuf & 0x3FFF,
++            ((unsigned long long)transfer->bitbltbuf >> 16) & 0x3F, format,
++            (unsigned long long)transfer->trxpos & 0x7FF, ((unsigned long long)transfer->trxpos >> 16) & 0x7FF, width,
++            height, img);
  
      return 0;
  }

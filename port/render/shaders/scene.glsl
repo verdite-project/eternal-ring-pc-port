@@ -25,7 +25,7 @@ struct Instance {
     mat4 projection;
     vec4 tint;
     vec4 point; // place, radius
-    vec4 point_colour;
+    vec4 point_colour; // w: 1 where the texture is laid without regard to depth
     vec4 fog; // F = x + y / W; what is added to z_scale and z_offset
     vec4 fog_colour;
     vec4 eye; // w: the tag's colour as r + 256 g + 65536 b when the tags are shown, else 0
@@ -73,6 +73,7 @@ const uint FLAG_BLED_LAYER = 2u;   // layer 1: the holes' colour filled from aro
 const uint FLAG_NEAREST = 4u;
 const uint FLAG_CLAMP = 8u;
 const uint FLAG_DECAL = 16u;       // the texture's colour in place of texture times colour
+const uint FLAG_SMOOTH = 32u;      // Catmull-Rom, not bilinear: RenderStyle2d.smooth
 
 const uint FOG_NONE = 0u, FOG_DISTANCE = 1u, FOG_VERTEX = 2u;
 

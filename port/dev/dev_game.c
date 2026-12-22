@@ -31,6 +31,7 @@ int port_input_script_add(const char *spec); /* port/include/port/input.h, whose
 #define WORLD_FLAGS (0x00201690 - 0x001FFD90) /* the PS2's addresses: stage_field_state_b is behind them */
 
 static long long play_began = -1;
+static int skip_movies_after; /* what --skip-movies said, while the prologue is left out */
 
 int port_dev_skip_title(void) {
     static int skipped;
@@ -39,6 +40,9 @@ int port_dev_skip_title(void) {
         return 0;
     }
     skipped = 1;
+    /* (the new game's prologue is a movie of nearly two minutes; later movies play) */
+    skip_movies_after = port_options.skip_movies;
+    port_options.skip_movies = 1;
     return 1;
 }
 
@@ -285,8 +289,6 @@ static void do_action(const DevAction *action) {
     case DEV_REPORT:
         report();
         break;
-    case DEV_PRESS: /* (schedule_presses has it) */
-        break;
     case DEV_SURVEY:
         dev_survey();
         break;
@@ -302,6 +304,14 @@ static void do_action(const DevAction *action) {
         game_camera.rot[0] = 0.0f;
         game_camera.rot[1] = DEG_TO_RAD((f32)(action->number % 360 > 180 ? action->number % 360 - 360 : action->number % 360));
         break;
+    case DEV_SAVE:
+        /* as a save point's script does (script_op_start_dialog) */
+        RingSelectBar_Hide();
+        game_work_state.ring_menu_open_timer = 1;
+        game_work_state.dialog_trigger = 1;
+        game_work_state.dialog_id = (u16)action->number;
+        break;
+    case DEV_PRESS:
     case DEV_VERBS:
         break;
     }
@@ -348,6 +358,9 @@ void port_dev_frame(void) {
     }
     if (play_began < 0) {
         play_began = now;
+        if (dev_options.start.stage >= 0) {
+            port_options.skip_movies = skip_movies_after;
+        }
         schedule_presses(0);
         schedule_presses(1);
     }

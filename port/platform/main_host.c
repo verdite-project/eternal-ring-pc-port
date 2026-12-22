@@ -13,6 +13,7 @@
 #include "port/host.h"
 #include "port/host_keys.h"
 #include "port/input.h"
+#include "port/mc_fault.h"
 #include "port/log_ring.h"
 #include "port/native.h"
 #include "port/platform.h"
@@ -73,7 +74,7 @@ static void usage(FILE *out) {
         "                     behind an open menu is wrong then\n"
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
-        "  --saves DIR        the memory card is the folder DIR/mc0 (the data folder's saves/mc0)\n"
+        "  --saves DIR        the memory cards are the folders DIR/mc0 and DIR/mc1 (the data folder's saves/mc0, mc1)\n"
         "  --settings FILE    this run's settings, in place of the data folder's settings.json (docs/SETTINGS.md)\n"
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
@@ -81,6 +82,9 @@ static void usage(FILE *out) {
         "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
+        "  --skip-movies      (developers) every movie ends at once\n"
+        "  --card-fault WHAT  (developers) a memory card that is not there (none), says it has little room (free:KB),\n"
+        "                     fails after some bytes more (write:BYTES), or when a file is closed (close)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
         "  --list-stages      (developers) the stages, and how many entrances each has\n"
         "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
@@ -157,6 +161,7 @@ static void parse_options(int argc, char **argv) {
         {"--no-audio", &port_options.no_audio},
         {"--trace-kernel", &port_options.trace_kernel},
         {"--draw-for-dumps", &port_options.draw_for_dumps},
+        {"--skip-movies", &port_options.skip_movies},
         {"--list-stages", &dev_options.list_stages},
         {"--invincible", &dev_options.invincible},
         {"--float-check", &dev_options.float_check},
@@ -228,6 +233,11 @@ static void parse_options(int argc, char **argv) {
             } else if (strcmp(arg, "--start-stage") == 0) {
                 if (!dev_option_start_stage(value)) {
                     bad_option(arg, "N[:ENTRANCE] or N:X,Y,Z[,YAW[,PITCH]]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--card-fault") == 0) {
+                if (!port_mc_fault_parse(value)) {
+                    bad_option(arg, "none, free:KB, write:BYTES or close", value);
                 }
                 known = 1;
             } else if (strcmp(arg, "--give") == 0) {

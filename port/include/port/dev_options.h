@@ -29,6 +29,7 @@ typedef enum {
     DEV_FLAG,   /* flag:N[:VALUE]    set one of the world's flags, which the scripts read and set (1 by default; -1 only logs it) */
     DEV_LOOK,   /* look:DEGREES      turn there, looking level */
     DEV_SURVEY, /* survey            log the stage's light, fog and floors, and the floor under each entrance */
+    DEV_SAVE,   /* save:PLACE        open the save screen, as the save point with that place's name does */
     DEV_REPORT, /* report            a line in the log: where the player is and how things are */
     DEV_VERBS
 } DevVerb;

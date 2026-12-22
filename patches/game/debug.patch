@@ -1,8 +1,16 @@
 diff --git a/src/game/debug/text_log.c b/src/game/debug/text_log.c
-index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85350e5d0c 100644
+index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..9e8220094cbac44becfcefa7e42ac48594d95797 100644
 --- a/src/game/debug/text_log.c
 +++ b/src/game/debug/text_log.c
-@@ -16491,7 +16491,7 @@ void TextLog_LoadFont(s32 font_base, s32 palette_base) {
+@@ -8,6 +8,7 @@
+ #include "sdk/string.h"
+ #include "sdk/stdarg.h"
+ #include "game/debug.h"
++#include "port/native_draw.h"
+ 
+ static u8 text_log_font_palette[0x40] = {
+     0x00,
+@@ -16491,7 +16492,7 @@ void TextLog_LoadFont(s32 font_base, s32 palette_base) {
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
      }
  
@@ -11,7 +19,7 @@ index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85
      *packet++ = 0x8001;
      *packet++ = 0x10004000;
      *packet++ = 0xE;
-@@ -16504,8 +16504,9 @@ void TextLog_LoadFont(s32 font_base, s32 palette_base) {
+@@ -16504,8 +16505,9 @@ void TextLog_LoadFont(s32 font_base, s32 palette_base) {
      }
  
      *D2_QWC = 2;
@@ -22,7 +30,7 @@ index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85
  }
  
  void TextLog_SetWindow(s32 window_x, s32 window_y, s32 width, s32 height, s32 offset_x,
-@@ -16566,7 +16567,7 @@ void TextLog_PutChar(char character, s32 pos_x, s32 pos_y, s32 pos_z) {
+@@ -16566,7 +16568,7 @@ void TextLog_PutChar(char character, s32 pos_x, s32 pos_y, s32 pos_z) {
  void TextLog_SendGsRegs(void) {
      s32 *packet;
  
@@ -31,7 +39,7 @@ index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85
      *packet++ = 0x8005;
      *packet++ = 0x10004000;
      *packet++ = 0xE;
-@@ -16596,11 +16597,12 @@ void TextLog_SendGsRegs(void) {
+@@ -16596,11 +16598,12 @@ void TextLog_SendGsRegs(void) {
      }
  
      *D2_QWC = 6;
@@ -46,7 +54,7 @@ index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85
      char line[0x400];
      TextLog *log;
      char *text;
-@@ -16608,7 +16610,7 @@ void TextLog_AppendV(char *format, char *args) {
+@@ -16608,7 +16611,7 @@ void TextLog_AppendV(char *format, char *args) {
      s32 used;
  
      vsprintf(line, format, args);
@@ -55,7 +63,7 @@ index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85
      log = &text_log;
      used = log->used;
      if (length + used >= 0x801) {
-@@ -16625,6 +16627,7 @@ void TextLog_Printf(char *format, ...) {
+@@ -16625,6 +16628,7 @@ void TextLog_Printf(char *format, ...) {
  
      va_start(args, format);
      TextLog_AppendV(format, args);
@@ -63,7 +71,42 @@ index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85
  }
  
  void TextLog_Flush(void) {
-@@ -16669,9 +16672,10 @@ void TextLog_Flush(void) {
+@@ -16659,7 +16663,33 @@ void TextLog_Flush(void) {
+         text++;
+     }
+ 
+-    if (vertex_count != 0) {
++    if (port_native_on) {
++        const u64 tex0 = (u64)text_log.font_base | ((u64)text_log.font_buffer_width << 14) | ((u64)0x14 << 20) |
++                         ((u64)8 << 26) | ((u64)7 << 30) | ((u64)1 << 34) | ((u64)text_log.palette_base << 37) |
++                         ((u64)4 << 61);
++        TextLogGlyph *glyph;
++
++        native_alpha(1, 0x44);
++        for (glyph = packet->glyphs; glyph != text_log.packet; glyph++) {
++            s32 color[4] = { glyph->corners[0].red, glyph->corners[0].green, glyph->corners[0].blue, 0x80 };
++            s32 verts[2][4];
++            f32 uv[4];
++            s32 i;
++
++            for (i = 0; i < 2; i++) {
++                verts[i][0] = glyph->corners[i].pos_x;
++                verts[i][1] = glyph->corners[i].pos_y;
++                verts[i][2] = glyph->corners[i].pos_z >> 4;
++                verts[i][3] = 0;
++                uv[i * 2] = glyph->corners[i].tex_u / (16.0f * 256.0f);
++                uv[i * 2 + 1] = glyph->corners[i].tex_v / (16.0f * 128.0f);
++            }
++
++            native_sprite("text log", color, (const s32(*)[4])verts, tex0, uv, 0x30AB4000, 0);
++        }
++    }
++
++    if (vertex_count != 0 && !PORT_NATIVE_ONLY) {
+         TextLog_SendGsRegs();
+         packet->tag[0] = vertex_count | GIF_TAG_EOP;
+         packet->tag[1] = 0x30AB4000;
+@@ -16669,9 +16699,10 @@ void TextLog_Flush(void) {
          while (*D2_CHCR & D_CHCR_STR) {
          }
  

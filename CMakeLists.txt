@@ -178,9 +178,9 @@ endforeach()
 # ---- The game, one object library per folder of src/game ------------------------------------------
 # Off: the program without the game's code (port/standin/no_game.c), for work on the platform alone.
 option(ER_BUILD_GAME "Compile and link the game's code" ON)
-# The game's movie player, which nothing outside these files uses but Movie_PlayFile (port/sdk/movie.c stands in): it
-# talks to the IPU and packs addresses into 32 bits throughout. A host player will take its place.
-set(ER_MOVIE_FILES "/(gfx/movie_[a-z0-9_]+|save/save_ops[678])\\.c$")
+# The game's movie player below Movie_PlayFile (save/save_ops6.c, whose patch calls port/movie instead): it drives the
+# IPU and the IOP with threads of its own. port/movie takes its place.
+set(ER_MOVIE_FILES "/(gfx/movie_[a-z0-9_]+|save/save_ops[78])\\.c$")
 set(ER_GAME_TARGETS)
 set(ER_SDK_TARGETS)
 if(ER_BUILD_GAME)
@@ -203,10 +203,10 @@ if(ER_BUILD_GAME)
         # the PS2 runtime's names, pointed at the port's (port/include/port/game_names.h)
         target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     endforeach()
-    # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game: the port's, on the
-    # game's headers
+    # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game, and the
+    # checks of its save data (port/include/port/save_data.h): the port's, on the game's headers
     add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c port/dev/route.c
-        port/game/quick_game.c)
+        port/game/quick_game.c port/game/save_data.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
@@ -273,8 +273,8 @@ add_library(er_port STATIC
     port/sdk/libmc.c
     port/sdk/libpad.c
     port/sdk/libsdr.c
+    port/sdk/mc_fault.c
     port/sdk/mc_path.c
-    port/sdk/movie.c
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c
@@ -373,6 +373,10 @@ target_link_libraries(er_audio PUBLIC er_port)
 target_link_libraries(er_data PUBLIC er_port)
 target_link_libraries(er_port PUBLIC er_audio er_data)
 
+# the movies (port/include/port/movie.h), which the game's code calls
+add_subdirectory(port/movie)
+target_link_libraries(er_port PUBLIC er_movie)
+
 # ---- The program --------------------------------------------------------------------------------
 set(ER_OBJECTS)
 if(ER_BUILD_GAME)
@@ -430,6 +434,11 @@ er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
 er_test(log_ring port/platform/log_ring.c)
 er_test(mc_path port/sdk/mc_path.c)
+er_test(memcard port/sdk/libmc.c port/sdk/mc_fault.c port/sdk/mc_path.c port/platform/file_replace.c
+    ARGS ${CMAKE_BINARY_DIR}/memcard_test.cards)
+target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
+er_test(movie LIBS er_movie_stream)
+er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
