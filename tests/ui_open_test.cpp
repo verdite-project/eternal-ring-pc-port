@@ -22,6 +22,7 @@ extern "C" {
 #include "port/platform.h"
 #include "port/play_controls.h"
 #include "port/save_data.h"
+#include "port/screen_look.h"
 #include "port/settings.h"
 #include "port/ui.h"
 #include "port/window.h"
@@ -143,7 +144,7 @@ void rows_changed() {
     port_setting_reset(SETTING_PAUSE_WHEN_OPEN);
 }
 
-// a changed binding is marked, and all go back to their preset at once
+// a changed binding is marked, and all go back to their preset, asked twice
 void bindings_reset() {
     PortControls c = *port_controls();
     port_controls_apply_preset(&c, c.play_preset == 0 ? 1 : 0);
@@ -158,9 +159,12 @@ void bindings_reset() {
           !port_controls_changed(port_controls(), ACTION_CIRCLE));
     CHECK(port_ui_input("page.bindings"));
     show();
-    for (int i = 0; i < 80; i++) { // (to the first row)
-        key(SDL_SCANCODE_UP);
+    for (int i = 0; i < 80; i++) { // (to the last row)
+        key(SDL_SCANCODE_DOWN);
     }
+    key(SDL_SCANCODE_RETURN); // (asks)
+    CHECK(port_controls_changed(port_controls(), ACTION_CROSS));
+    SDL_Delay(400);
     key(SDL_SCANCODE_RETURN);
     CHECK(!port_controls_listening(nullptr, nullptr));
     CHECK(port_controls_same(port_controls(), &c)); // (the preset and the mouse stay)
@@ -182,6 +186,84 @@ void quit_asks() {
     SDL_Delay(400);
     ui::row_activate(row);
     CHECK(row.note() == nullptr); // (it has quit; there is no window here)
+}
+
+const ui::SettingRow *find_row(const ui::SettingsRows &rows, const char *page, std::string_view label) {
+    const int tab = rows.tab_of(page);
+    for (int i = 0; i < rows.row_count(tab); i++) {
+        if (rows.row(tab, i).label == label) {
+            return &rows.row(tab, i);
+        }
+    }
+    return nullptr;
+}
+
+// Another row's press is no answer to the first one's question
+void resets_ask() {
+    const ui::SettingsRows rows;
+    const ui::SettingRow *reset = find_row(rows, "controls", "Reset All Controls");
+    const ui::SettingRow *quit = find_row(rows, "quit", "Quit to Desktop");
+    PortControls c = *port_controls();
+    c.mouse_sensitivity = 2.0;
+    port_controls_set(&c);
+    CHECK(reset != nullptr && quit != nullptr && reset->note() == nullptr);
+    ui::row_activate(*reset);
+    CHECK(reset->note() != nullptr && quit->note() == nullptr);
+    SDL_Delay(400);
+    ui::row_activate(*quit);
+    CHECK(reset->note() == nullptr && quit->note() != nullptr);
+    ui::row_activate(*reset);
+    CHECK(port_controls_same(port_controls(), &c));
+    SDL_Delay(400);
+    ui::row_activate(*reset);
+    CHECK(!port_controls_same(port_controls(), &c) && reset->note() == nullptr);
+}
+
+// The port opens the menu itself to hold the game, also where the player wants it to go on behind the menu
+void held_open() {
+    port_setting_choose(SETTING_PAUSE_WHEN_OPEN, 0);
+    port_ui_hold_at("report");
+    CHECK(port_ui_is_open() && port_ui_holds_game());
+    show();
+    port_ui_toggle();
+    CHECK(!port_ui_is_open() && !port_ui_holds_game());
+    port_ui_toggle();
+    CHECK(port_ui_is_open() && !port_ui_holds_game()); // (the player's own opening is as set)
+    port_ui_toggle();
+    port_setting_reset(SETTING_PAUSE_WHEN_OPEN);
+}
+
+// The tape's rows: one switch, which keeps what they were, and none of them goes while it is changed
+void video_tape() {
+    const ui::SettingsRows rows;
+    PortSetting faults[] = {SETTING_RETRO_VHS_CHROMA, SETTING_RETRO_VHS_WOBBLE, SETTING_RETRO_VHS_NOISE,
+                            SETTING_RETRO_VHS_CUT,    SETTING_RETRO_VHS_SLIP,   SETTING_RETRO_VHS_BARS};
+    const auto all = [&](auto is) { return std::all_of(std::begin(faults), std::end(faults), is); };
+    const int native = port_native_on;
+    port_native_on = 1;
+    port_setting_choose(SETTING_SCREEN_SHADER, PORT_SCREEN_RETRO);
+    const ui::SettingRow *tape = find_row(rows, "graphics", "Video Tape");
+    CHECK(tape != nullptr && tape->get() == 0 && find_row(rows, "graphics", "Wobble") == nullptr);
+    if (tape != nullptr) {
+        tape->set(1);
+        CHECK(all([](PortSetting s) { return port_setting(s) != 0; }) && find_row(rows, "graphics", "Wobble") != nullptr);
+        port_setting_choose(SETTING_RETRO_VHS_WOBBLE, 15);
+        tape->set(0);
+        CHECK(all([](PortSetting s) { return port_setting(s) == 0; }) && find_row(rows, "graphics", "Wobble") == nullptr);
+        tape->set(1);
+        CHECK(port_setting(SETTING_RETRO_VHS_WOBBLE) == 15);
+        for (PortSetting fault : faults) {
+            port_setting_choose(fault, 0);
+            CHECK(find_row(rows, "graphics", "Wobble") != nullptr);
+        }
+        find_row(rows, "graphics", "Preset")->set(0); // (one without a tape)
+        CHECK(find_row(rows, "graphics", "Wobble") == nullptr);
+    }
+    for (PortSetting fault : faults) {
+        port_setting_reset(fault);
+    }
+    port_setting_reset(SETTING_SCREEN_SHADER);
+    port_native_on = native;
 }
 
 // The counter shows without the menu, and only while its setting is on
@@ -317,7 +399,7 @@ void window_sizes() {
         row++;
     }
     const int count = rows.shape(tab, row).choice_count;
-    CHECK(count > 5);
+    CHECK(count == 5);
     rows.choose(tab, row, 0);
     for (int at = 1; at < count; at++) {
         CHECK(rows.shape(tab, row).current == at - 1);
@@ -393,6 +475,9 @@ int main() {
     rows_changed();
     bindings_reset();
     quit_asks();
+    resets_ask();
+    held_open();
+    video_tape();
     counter();
     drawn();
     card_saves();
