@@ -1,0 +1,23 @@
+#! --frames 27000
+#> STAFF.PSS
+# Through the door of 22 to 23 with 23.1: the scene, the last boss and the four about it, the scene after it, stage 21
+# with the ending, the two movies and the title
+stage 22
+use prop 2
+until stage = 23 within 3000
+ring 1 324
+safe on
+until free = 1 within 20000
+until awake2 = 1 within 3000
+boss 3
+boss 4
+boss 5
+boss 6
+boss 2 within 30000
+until flag23.4 = 1 within 20000
+until stage = 21 within 20000
+check flag23.6 = 1
+now report
+until flag21.5 = 9 within 30000
+# the movies and the title: no stage is played any more
+wait 3000

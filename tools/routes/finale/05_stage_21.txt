@@ -1,0 +1,8 @@
+# Stage 21: up to the person before the door, who speaks (21.1)
+stage 21
+safe on
+meet 5500 -5700 60
+until flag21.1 = 1 within 9000
+until free = 1 within 3000
+save 0
+end

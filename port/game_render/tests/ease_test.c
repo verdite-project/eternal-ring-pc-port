@@ -16,13 +16,17 @@ static int failures;
 static uint32_t picture;
 
 /* n pictures of so many milliseconds; how often it was too slow */
-static int see(Ease *e, int n, double ms) {
+static int see_at(Ease *e, int n, double ms, double rate) {
     int late = 0;
 
     while (n-- > 0) {
-        late += ease_see(e, ++picture, ms / 1000);
+        late += ease_see(e, ++picture, ms / 1000, rate);
     }
     return late;
+}
+
+static int see(Ease *e, int n, double ms) {
+    return see_at(e, n, ms, 60);
 }
 
 static RenderSettings size(int width, int height, int samples) {
@@ -41,8 +45,11 @@ int main(void) {
     CHECK(see(&e, 1000, 12) == 0);
     CHECK(see(&e, 40, 35) == 0 && see(&e, 140, 12) == 0); /* one heavy spell */
     CHECK(see(&e, 180, 28) == 2);
-    CHECK(!ease_see(&e, picture, 1)); /* (nothing new) */
+    CHECK(!ease_see(&e, picture, 1, 60)); /* (nothing new) */
     CHECK(see(&e, 1000, 0) == 0);     /* a GPU that cannot say */
+    e = (Ease){0};
+    CHECK(see_at(&e, 180, 20, 30) == 0 && see_at(&e, 180, 33, 30) == 2);   /* at 30 a second each has more time */
+    CHECK(see_at(&e, 180, 12, 240) == 0 && see_at(&e, 180, 16, 240) == 2); /* on a fast screen 60 are enough */
     ease_apply(&e, (s = k4, &s), 1, 1);
     CHECK(s.height == 2160 && s.samples == 4);
 

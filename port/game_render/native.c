@@ -89,6 +89,16 @@ static int is_free(PortSetting setting) {
 static Ease ease;
 static int easing; /* a processor's own GPU, whose pictures somebody waits for */
 
+/* How many pictures a second are asked for */
+static double rate_asked(void) {
+    const int rate = port_setting(SETTING_FRAME_RATE);
+
+    if (!port_window_is_open()) {
+        return (double)port_options.pictures;
+    }
+    return rate == PORT_FRAME_RATE_SCREEN ? port_window_refresh_rate() : rate == PORT_FRAME_RATE_GAME ? 60 : (double)rate;
+}
+
 /* Fewer lines or samples, where the GPU has been late for a while */
 static void keep_up(RenderSettings *s, int width, int height) {
     const int size = is_free(SETTING_RESOLUTION), samples = is_free(SETTING_ANTIALIASING);
@@ -110,7 +120,7 @@ static void keep_up(RenderSettings *s, int width, int height) {
     render_stats(&stats);
     before = as;
     ease_apply(&ease, &before, size, samples);
-    if (ease_see(&ease, stats.gpu_pictures, stats.gpu_seconds) && ease_down(&ease, &as, size, samples)) {
+    if (ease_see(&ease, stats.gpu_pictures, stats.gpu_seconds, rate_asked()) && ease_down(&ease, &as, size, samples)) {
         RenderSettings then = as;
 
         ease_apply(&ease, &then, size, samples);
@@ -275,6 +285,25 @@ static int draws(void) {
     return 1;
 }
 
+/* Copies: the renderer's own go with it, when it is started again or cannot be used and the software renderer draws */
+#define MOST_CARDS 8
+static char cards[MOST_CARDS][256];
+static int card_count;
+
+void port_native_know_gpus(const char *const *names, int count) {
+    card_count = count > MOST_CARDS ? MOST_CARDS : count;
+    for (int i = 0; i < card_count; i++) {
+        snprintf(cards[i], sizeof(cards[i]), "%s", names[i]);
+    }
+}
+
+int port_native_gpus(const char **names, int room) {
+    for (int i = 0; i < room && i < card_count; i++) {
+        names[i] = cards[i];
+    }
+    return card_count;
+}
+
 int port_native_open(void *sdl_window) {
     RenderConfig config = {0};
 
@@ -295,6 +324,12 @@ int port_native_open(void *sdl_window) {
         port_log("native: no graphics card that can draw this is called %s", config.gpu);
     }
     render_gpu(gpu, sizeof(gpu));
+    {
+        const char *names[MOST_CARDS];
+        const int count = (int)render_gpus(names, MOST_CARDS);
+
+        port_native_know_gpus(names, count < MOST_CARDS ? count : MOST_CARDS);
+    }
     if (port_settings_chose_renderer() && strcmp(port_setting_text(SETTING_NATIVE_FAILED), gpu) == 0) {
         port_log("native: it failed on %s before (graphics.native_failed_on)", gpu);
         refused = "The modern renderer failed on this graphics card before: using the software renderer";
@@ -348,10 +383,6 @@ void port_native_close(void) {
         native_say_changes();
         render_shutdown();
     }
-}
-
-int port_native_gpus(const char **names, int room) {
-    return started ? (int)render_gpus(names, (uint32_t)room) : 0;
 }
 
 const char *port_native_gpu(void) {
