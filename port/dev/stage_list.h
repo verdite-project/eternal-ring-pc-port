@@ -4,6 +4,7 @@
 
 #define DEV_STAGES 100 /* the game's tables have this many */
 #define DEV_MAX_ENTRANCES 32
+#define DEV_MAX_KINDS 64
 
 /* A place the event scripts send the player to */
 typedef struct {
@@ -15,6 +16,7 @@ typedef struct {
 typedef struct {
     int there; /* 0: no such stage on the disc */
     int models, props, actors, items, script_words;
+    int kind_count, kinds[DEV_MAX_KINDS]; /* the first actor of each kind */
     int entrance_count;
     DevEntrance entrances[DEV_MAX_ENTRANCES];
     unsigned char leads_to[DEV_STAGES]; /* the stages its script sends the player to */

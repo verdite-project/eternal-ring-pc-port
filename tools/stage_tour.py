@@ -8,14 +8,17 @@ no way to die, and plays a script made from the plan's name and the stage's numb
 
     walk    walks, turns, looks, swings the weapon, casts, and opens the menu (the default)
     views   stands before up to 24 things all over the stage: for looking at
+    turn    looks all round from the entrance and three places: for looking at
     actors  goes to each actor, waits, fights it and kills it
+    duel    half a minute with one of each kind of enemy
     things  goes to each prop and item and uses it, and reads what is said
     rings   casts every ring (one stage is enough)
     items   uses every item (one stage is enough)
 
 What counts as wrong: a crash, no end within --timeout, a line of the log that says so (WRONG below), a sanitizer's
-report, and a black picture. DIR/<run>/ keeps the log, the script and the pictures of each run; sheet.png has them all
-when the Python package Pillow is there. The pictures are the game's: they stay on your machine.
+report, a black picture, and with --renderer native "--also=--compare soft" a picture of which more than 1% differs
+(look at it: close to the camera the native renderer cuts triangles that the PS2 leaves out). DIR/<run>/ keeps the log,
+the script and the pictures of each run; sheet.png has them all when the Python package Pillow is there. The pictures are the game's: they stay on your machine.
 
 At most 3 at a time (--jobs). --part 2/4 plays the second quarter, for several terminals or a time limit.
 Exit code: 0 all well, 1 something was wrong, 2 it could not start.
@@ -46,6 +49,7 @@ class Script:
     def __init__(self, seed):
         self.at = 60
         self.pictures = 0
+        self.every = 0
         self.lines = []
         self.random = random.Random(seed)
 
@@ -74,6 +78,10 @@ class Script:
         """past what is being said"""
         for _ in range(times):
             self.press("cross", 4, 24)
+
+
+# With --compare soft: what the two are known to do differently (docs/render/BRIDGE.md) is left out
+COMPARE = {"ER_SOFT_NO_MIPMAPS": "1", "ER_SOFT_ALL_PALETTES": "1"}
 
 
 def plan_walk(stage, info, ids):
@@ -109,6 +117,21 @@ def plan_views(stage, info, ids):
     return [s]
 
 
+def plan_turn(stage, info, ids):
+    """all round, from the entrance and from three places in the stage: a picture every 45 degrees"""
+    s = Script(f"turn {stage}")
+    s.every = 24
+    s.at = 47  # (play begins at vblank 11, so each picture is 14 vblanks after its turn)
+    things = [f"{kind}:{i}" for kind, count in (("prop", info["props"]), ("actor", info["actors"]),
+                                                ("item", info["items"])) for i in range(count)]
+    for place in [None] + things[len(things) // 6::max(len(things) // 3, 1)][:3]:
+        if place:
+            s.do(f"near:{place}", 0)
+        for degrees in range(0, 360, 45):
+            s.do(f"look:{degrees}", s.every)
+    return [s]
+
+
 def plan_actors(stage, info, ids):
     scripts = []
     for first in range(0, info["actors"], 12):
@@ -121,6 +144,30 @@ def plan_actors(stage, info, ids):
             s.do(f"near:actor:{actor}", 60)
             s.do(f"kill:{actor}", 150)
             s.advance(1)
+        s.do("report", 30)
+        scripts.append(s)
+    return scripts
+
+
+def plan_duel(stage, info, ids):
+    """half a minute with one of each kind of enemy, near and far: what it does when it is not killed at once"""
+    scripts = []
+    for first in range(0, len(info["kinds"]), 3):
+        s = Script(f"duel {stage} {first}")
+        s.advance(2)
+        for actor in info["kinds"][first:first + 3]:
+            for turn in range(8):
+                s.do("home", 20)
+                s.do(f"near:actor:{actor}", 60 + s.random.randrange(60))
+                if turn % 4 == 1:
+                    s.press("triangle", 6, 50)
+                    s.press("triangle", 6, 50)
+                elif turn % 4 == 2:
+                    s.press("down", 90, 200)  # (away: it follows, or throws something)
+                elif turn % 4 == 3:
+                    s.do(f"cast:{s.random.choice(ids['rings'])}", 120)
+                s.press(s.random.choice(["l1", "r1"]), 40, 80)
+            s.do(f"kill:{actor}", 200)
         s.do("report", 30)
         scripts.append(s)
     return scripts
@@ -148,7 +195,9 @@ def plan_rings(stage, info, ids):
     for first in range(0, len(ids["rings"]), 16):
         s = Script(f"rings {stage} {first}")
         s.advance(2)
-        for ring in ids["rings"][first:first + 16]:
+        for i, ring in enumerate(ids["rings"][first:first + 16]):
+            if info["actors"]:  # (at somebody, as many look for one)
+                s.do(f"near:actor:{(first + i) % info['actors']}", 20)
             s.do(f"cast:{ring}", 200)
         s.do("report", 30)
         scripts.append(s)
@@ -159,13 +208,14 @@ def plan_items(stage, info, ids):
     s = Script(f"items {stage}")
     s.advance(2)
     for item in ids["items"]:
+        s.do("home", 30)  # (one leads to another stage)
         s.do(f"use:{item}", 90)
         s.advance(1)
     s.do("report", 30)
     return [s]
 
 
-PLANS = {"walk": plan_walk, "views": plan_views, "actors": plan_actors, "things": plan_things, "rings": plan_rings,
+PLANS = {"walk": plan_walk, "views": plan_views, "turn": plan_turn, "actors": plan_actors, "duel": plan_duel, "things": plan_things, "rings": plan_rings,
          "items": plan_items}
 
 
@@ -180,6 +230,7 @@ def list_stages(options):
         words = line.split()
         if len(words) >= 7 and words[0].isdigit():
             row = dict(zip(names, map(int, words[:7])))
+            row["kinds"] = [int(i) for i in words[7].split(",") if i.isdigit()]
             stages[row["stage"]] = row
     return stages
 
@@ -210,8 +261,8 @@ def play(options, name, place, script):
     for old in pictures.glob("*.png"):
         old.unlink()
     (folder / "do.txt").write_text("\n".join(script.lines) + "\n")
-    frames = script.at + 60
-    every = max(frames // max(script.pictures or options.pictures, 1), 1)
+    frames = script.at + (18 if script.every else 60)
+    every = script.every or max(frames // max(script.pictures or options.pictures, 1), 1)
     command = [options.exe, "--headless", "--no-audio", "--fast", "--skip-movies",
                "--clock", "2001-01-01T00:00:00", "--disc", options.disc,
                "--renderer", options.renderer, "--frames", str(frames), "--start-stage", place, "--give", "all",
@@ -221,13 +272,16 @@ def play(options, name, place, script):
         command.append("--invincible")
     if options.pictures and options.renderer != "none":
         command += ["--dump-frames", str(pictures), "--dump-every", str(every), "--draw-for-dumps"]
+        if script.every:
+            command += ["--dump-from", "72"]
     (folder / "command.txt").write_text(" ".join(f'"{c}"' if " " in c else c for c in command) + "\n")
     began = time.monotonic()
     problems = []
     with open(folder / "log.txt", "w", encoding="utf-8", errors="replace") as log:
         try:
             code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=options.timeout,
-                                  env={**os.environ, "ER_DATA_DIR": str(folder / "data")}).returncode
+                                  env={**os.environ, **(COMPARE if "--compare" in options.also else {}),
+                                       "ER_DATA_DIR": str(folder / "data")}).returncode
             if code != 0:
                 problems.append(f"exit code {code & 0xFFFFFFFF:#x}" if code < 0 or code > 255 else f"exit code {code}")
         except subprocess.TimeoutExpired:
@@ -239,6 +293,10 @@ def play(options, name, place, script):
             key = re.sub(r"0x[0-9a-fA-F]+|\d+", "#", line)
             seen.setdefault(key, [line, 0])[1] += 1
     problems += [f"{line} (x{times})" for line, times in list(seen.values())[:12]]
+    for line in text:  # (--renderer native "--also=--compare soft")
+        off = re.search(r"compare (\d+) .* ([\d.]+)% of pixels off", line)
+        if off and float(off.group(2)) > 1.0:
+            problems.append(f"picture {off.group(1)}: {off.group(2)}% of it differs")
     if "play begins" not in "\n".join(text) and not problems:
         problems.append("play never began")
     shots = sorted(pictures.glob("*.png"))
@@ -256,7 +314,7 @@ def sheet(options, runs):
     shots = [(name, p) for name, _, _, pictures in runs for p in pictures]
     if not shots:
         return
-    width, height, across, page = 320, 224, 6, 60
+    width, height, across, page = 240, 168, 8, 64
     for number in range(0, len(shots), page):
         part = shots[number:number + page]
         image = Image.new("RGB", (across * width, (len(part) + across - 1) // across * (height + 12)))
@@ -282,7 +340,7 @@ def main():
     parser.add_argument("--pictures", type=int, default=6, help="about how many of each run (0: none)")
     parser.add_argument("--renderer", default="soft")
     parser.add_argument("--rings", default="1-127", help="what the plan rings casts, and the others choose from")
-    parser.add_argument("--items", default="1-60", help="what the plan items uses")
+    parser.add_argument("--items", default="1-127", help="what the plan items uses")
     parser.add_argument("--mortal", action="store_true", help="without --invincible")
     parser.add_argument("--also", default="", help="more options for the game, such as --float-check")
     options = parser.parse_args()
