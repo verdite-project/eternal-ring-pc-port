@@ -65,7 +65,7 @@ uint16_t sd_note2pitch(uint16_t centre_note, uint16_t centre_fine, uint16_t note
 void sd_reset(void);
 
 /* The voices keyed on so far */
-uint64_t sd_note_ons(void);
+uint64_t sd_key_ons(void);
 
 /* The libsd trace: every call, in the order made, by the module making it (sd_trace_module: "FSIOPSND", "MODHSYN" or
    "SDRDRV"), given to `sink` as a line of text, for comparison with the disc's own modules (tests). NULL: none. */

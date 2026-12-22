@@ -41,7 +41,8 @@ int fsiopsnd_call(uint32_t function, const void *send, int send_size, void *rece
 /* its timer's interrupt; whether the timer runs */
 void fsiopsnd_tick(void);
 int fsiopsnd_running(void);
-void fsiopsnd_status(int sequence[4], int stream[2]);
+/* the ports' and channels' states; returns the sequences' note-ons so far */
+uint64_t fsiopsnd_status(int sequence[4], int stream[2]);
 
 /* libsd_irx.c: libsd's reverb presets and idle voice block, from the disc's LIBSD.IRX; 0 if it could not */
 int libsd_tables_load(void);

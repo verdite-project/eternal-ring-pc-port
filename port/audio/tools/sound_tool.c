@@ -83,9 +83,9 @@ static int take_finish(Take *t, const char *name, const char *path) {
 
     rig_measure(t->frames, t->count, &l);
     sound_status(&s);
-    printf("%-22s %8.2f s  peak %5d  rms %7.1f  dc %6.1f  step %5d  clipped %6u  notes %llu\n", name,
+    printf("%-22s %8.2f s  peak %5d  rms %7.1f  dc %6.1f  step %5d  clipped %6u  notes %llu  keys %llu\n", name,
            t->count / (double)SOUND_RATE, l.peak, l.rms, l.dc, l.max_step, (unsigned)l.clipped,
-           (unsigned long long)s.note_ons);
+           (unsigned long long)s.notes, (unsigned long long)s.key_ons);
     if (path != NULL) {
         ok = rig_write_wav(path, t->frames, t->count);
     }

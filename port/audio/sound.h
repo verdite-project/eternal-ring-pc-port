@@ -73,7 +73,8 @@ typedef struct {
     int sequence[4];  /* the sequence ports: 0 empty, 1 stopped, 2 playing, 3 paused */
     int stream[2];    /* the stream channels' states (0 closed, 2 ready, 3 playing, 4 stopped) */
     uint64_t ticks;   /* the driver's timer interrupts so far */
-    uint64_t note_ons; /* voices keyed on so far */
+    uint64_t notes;   /* note-ons the sequences have sent so far */
+    uint64_t key_ons; /* SPU2 voices keyed on so far: a note may have several, or none */
 } SoundStatus;
 void sound_status(SoundStatus *status);
 

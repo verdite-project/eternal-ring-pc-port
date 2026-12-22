@@ -99,6 +99,7 @@ static struct {
     HSynEnv hsynPort[16];
     CslMidiStream stream[16];
 
+    uint64_t notes;   /* note-ons the sequences sent so far (for sound_status) */
     int initialised;  /* the timer is running */
     int tickState;
     int adsDrainChannel; /* the stream thread is waiting out a channel's last half (-1: not) */
@@ -204,6 +205,9 @@ void fsiopsnd_tick(void) {
 /* modmidi's channel-message callbacks: pans are centred when the output is mono or the port is
    marked for it */
 static uint32_t chMsgFilter(int port, uint32_t msg) {
+    if ((msg & 0xF0) == 0x90 && (msg >> 16 & 0x7F) != 0) {
+        w.notes++;
+    }
     if (w.stereo != 0 && !(w.seqState[port] & SEQ_FORCE_MONO)) {
         return msg;
     }
@@ -1050,7 +1054,7 @@ int fsiopsnd_call(uint32_t function, const void *send, int send_size, void *rece
 }
 
 /* What is playing, for sound_status */
-void fsiopsnd_status(int sequence[4], int stream[2]) {
+uint64_t fsiopsnd_status(int sequence[4], int stream[2]) {
     int i;
 
     for (i = 0; i < 4; i++) {
@@ -1059,6 +1063,7 @@ void fsiopsnd_status(int sequence[4], int stream[2]) {
     for (i = 0; i < 2; i++) {
         stream[i] = w.ads[i].state;
     }
+    return w.notes;
 }
 
 /* The two modules' contexts and streams are in it too */

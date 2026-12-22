@@ -75,17 +75,12 @@ float sound_get_volume(SoundVolume which) {
     return (unsigned)which < SOUND_VOLUMES ? (float)gain_target[which] / (float)GAIN_ONE : 0.0f;
 }
 
-/* One step of the volumes towards their targets; a voice belongs to the port that keyed it on */
-static void gains_step(void) {
-    int i;
+/* Each voice has the volume of the port that keyed it on: after everything that may key one on, as a voice that starts
+   with its last owner's volume would be heard */
+static void gains_assign(void) {
     int core;
     int v;
 
-    for (i = 0; i < SOUND_VOLUMES; i++) {
-        int32_t left = gain_target[i] - gain_now[i];
-
-        gain_now[i] += left > GAIN_STEP ? GAIN_STEP : left < -GAIN_STEP ? -GAIN_STEP : left;
-    }
     for (core = 0; core < 2; core++) {
         for (v = 0; v < 24; v++) {
             int port = modhsyn_voice_port(core, v);
@@ -95,6 +90,18 @@ static void gains_step(void) {
     }
     spu2_set_memin_gain(0, gain_now[SOUND_MOVIE]);
     spu2_set_memin_gain(1, gain_now[SOUND_VOICE]);
+}
+
+/* One step of the volumes towards their targets */
+static void gains_step(void) {
+    int i;
+
+    for (i = 0; i < SOUND_VOLUMES; i++) {
+        int32_t left = gain_target[i] - gain_now[i];
+
+        gain_now[i] += left > GAIN_STEP ? GAIN_STEP : left < -GAIN_STEP ? -GAIN_STEP : left;
+    }
+    gains_assign();
 }
 
 static void apply_master(int16_t *out, int frames) {
@@ -137,6 +144,7 @@ int sound_call(uint32_t function, const void *send, int send_size, void *receive
     sd_set_time_now();
     size = fsiopsnd_call(function, send, send_size, receive, receive_size);
     watch_timer();
+    gains_assign();
     return size;
 }
 
@@ -154,6 +162,7 @@ void sound_render(int16_t *out, int frames) {
                 ticks++;
                 tick_due += SOUND_TICK_NUM;
                 watch_timer();
+                gains_assign();
                 continue;
             }
             if (due - now < (uint64_t)count) {
@@ -187,9 +196,9 @@ void sound_status(SoundStatus *status) {
             status->voices += spu2_read_reg(core, SPU2_R_VP(v) + SPU2_VP_ENVX) != 0;
         }
     }
-    fsiopsnd_status(status->sequence, status->stream);
+    status->notes = fsiopsnd_status(status->sequence, status->stream);
     status->ticks = ticks;
-    status->note_ons = sd_note_ons();
+    status->key_ons = sd_key_ons();
 }
 
 void sound_state(SoundStateFn bytes, void *user) {

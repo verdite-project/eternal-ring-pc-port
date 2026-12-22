@@ -64,7 +64,7 @@ static void trace_call(uint32_t result, const char *name, int count, ...) {
    that the SPU2 sees both: here such a key-off, and the calls after it, land two frames after the key-on. */
 static uint64_t call_time;
 static uint64_t keyed_on_at[2][24];
-static uint64_t note_ons;
+static uint64_t key_ons;
 
 void sd_set_time_now(void) {
     call_time = spu2_time();
@@ -79,7 +79,7 @@ static void key_timing(uint16_t entry, uint32_t mask) {
         for (v = 0; v < 24; v++) {
             if (mask >> v & 1) {
                 keyed_on_at[core][v] = call_time + 1; /* 0: never */
-                note_ons++;
+                key_ons++;
             }
         }
     } else if ((entry & 0xFF00) == SPU2_SD_SWITCH_KOFF) {
@@ -333,16 +333,16 @@ void sd_reset(void) {
     memset(auto_dma, 0, sizeof(auto_dma));
     memset(keyed_on_at, 0, sizeof(keyed_on_at));
     call_time = 0;
-    note_ons = 0;
+    key_ons = 0;
 }
 
-uint64_t sd_note_ons(void) {
-    return note_ons;
+uint64_t sd_key_ons(void) {
+    return key_ons;
 }
 
 void sd_state(SoundStateFn bytes, void *user) {
     SOUND_STATE(auto_dma);
     SOUND_STATE(call_time);
     SOUND_STATE(keyed_on_at);
-    SOUND_STATE(note_ons);
+    SOUND_STATE(key_ons);
 }
