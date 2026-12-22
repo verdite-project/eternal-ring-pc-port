@@ -48,7 +48,7 @@ PortPadState port_input_last(void);
 /* The host's devices' part (port/platform/window_sdl.c when there is a window; none otherwise): what they hold. */
 PortPadState port_input_host_state(void);
 /* The same devices through the play actions (port/include/port/controls.h), each one's amount, PLAY_ACTION_COUNT of
-   them; 0 while the player's menu has the input. */
+   them; 0 while the player's menu has the input: what is held is then not play's until it is let go. */
 int port_input_host_play(float *amounts);
 /* What the devices hold now is not the pad's until it is let go (play gave way to one of the game's menus). */
 void port_input_hold_over(void);

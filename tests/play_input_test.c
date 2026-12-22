@@ -78,6 +78,35 @@ static void second_of_turning(int each, double *turned, double *by_mouse) {
     }
 }
 
+/* The player's menu has the devices, and closes by a button that is still held: not play's until it is let go */
+static void menu_closes(void) {
+    vblanks(1);
+    pass(1);
+    menu_has_input = 1;
+    set(ACTION_ATTACK, 1.0f);
+    set(ACTION_WALK_FORWARD, 1.0f);
+    vblanks(3);
+    pass(1);
+    CHECK(buttons == 0 && move.forward == 0.0f);
+    menu_has_input = 0;
+    for (int i = 0; i < 4; i++) {
+        vblanks(1);
+        pass(1);
+        CHECK((buttons & PAD_TRIANGLE) == 0 && move.forward == 1.0f); /* (walking may go on) */
+    }
+    set(ACTION_ATTACK, 0.0f);
+    set(ACTION_WALK_FORWARD, 0.0f);
+    vblanks(1);
+    pass(1);
+    set(ACTION_ATTACK, 1.0f);
+    vblanks(1);
+    pass(1);
+    CHECK((buttons & PAD_TRIANGLE) != 0);
+    set(ACTION_ATTACK, 0.0f);
+    vblanks(1);
+    pass(1);
+}
+
 int main(void) {
     double turned[4], by_mouse[4];
     static const int each[4] = {1, 2, 3, 5};
@@ -170,6 +199,7 @@ int main(void) {
     pass(1);
     CHECK(buttons == PAD_TRIANGLE && fabs(move.mouse_turn + 30 * 0.15 * 3.14159265358979 / 180.0) < 1e-4);
 
+    menu_closes();
     if (failures == 0) {
         printf("play_input: ok\n");
     }

@@ -258,11 +258,8 @@ void port_input_hold_over(void) {
 }
 
 int port_input_host_play(float *amounts) {
-    if (menu_open()) {
-        return 0;
-    }
     port_controls_read_play(window != NULL && SDL_GetKeyboardFocus() == window, gamepad, amounts);
-    return 1;
+    return !menu_open();
 }
 
 #define RUMBLE_MS 120      /* a motor stops by itself this long after the last word */

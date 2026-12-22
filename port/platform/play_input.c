@@ -143,28 +143,40 @@ static int ours(void) {
     return act_count > 0 || !port_input_scripted();
 }
 
+/* the actions whose keys and buttons are down, a bit each */
+static unsigned held(void) {
+    unsigned actions = 0;
+
+    for (int i = 0; i < PLAY_ACTION_COUNT; i++) {
+        if (amounts[i] >= PLAY_HELD_AMOUNT) {
+            actions |= 1u << i;
+        }
+    }
+    return actions;
+}
+
 void port_play_capture(long long vblank) {
-    unsigned now = 0;
+    unsigned now;
+    int in_menu;
 
     vblank_now = vblank;
     if (!ours()) {
         return;
     }
-    if (!port_input_host_play(amounts)) {
+    in_menu = !port_input_host_play(amounts);
+    if (in_menu) {
+        blocked = held(); /* (the button that closes the player's menu is not play's until it is let go) */
         memset(amounts, 0, sizeof(amounts));
-        blocked = ~0u; /* (the player's menu: what closes it is not play's) */
     }
     add_script(vblank);
     if (in_play && vblank - passed_at > OUT_OF_PLAY_VBLANKS) {
         in_play = 0;
         port_play_mouse_released();
     }
-    for (int i = 0; i < PLAY_ACTION_COUNT; i++) {
-        if (amounts[i] >= PLAY_HELD_AMOUNT) {
-            now |= 1u << i;
-        }
+    now = held();
+    if (!in_menu) {
+        blocked &= now;
     }
-    blocked &= now;
     now &= ~blocked;
     tapped |= now & ~down;
     down = now;
