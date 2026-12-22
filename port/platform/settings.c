@@ -60,6 +60,10 @@ const char *port_setting_text(PortSetting setting) {
     return texts_now[setting];
 }
 
+const char *port_setting_text_next(PortSetting setting) {
+    return texts_next[setting];
+}
+
 int port_setting_chosen(PortSetting setting) {
     return values[setting].chosen;
 }

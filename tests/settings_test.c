@@ -125,9 +125,14 @@ static void test_when(void) {
     port_setting_choose(SETTING_VSYNC, 0);
     CHECK(port_setting(SETTING_VSYNC) == 0);
     port_setting_choose_text(SETTING_DISC, "D:/Games/\xC3\x89ternal \"Ring\"\\disc.iso");
+    port_setting_choose_text(SETTING_GPU, "Voodoo 5");
+    CHECK(port_setting_text(SETTING_GPU)[0] == 0); /* (from the next start) */
+    CHECK(strcmp(port_setting_text_next(SETTING_GPU), "Voodoo 5") == 0);
     CHECK(port_settings_flush());
     port_settings_open(path);
     CHECK(port_setting(SETTING_RENDERER) == PORT_RENDERER_SOFT);
+    CHECK(strcmp(port_setting_text(SETTING_GPU), "Voodoo 5") == 0);
+    CHECK(strcmp(port_setting_text_next(SETTING_GPU), "Voodoo 5") == 0);
     CHECK(strcmp(port_setting_text(SETTING_DISC), "D:/Games/\xC3\x89ternal \"Ring\"\\disc.iso") == 0);
 }
 

@@ -24,6 +24,7 @@ extern "C" {
 typedef enum {
     SETTING_DISC,
     SETTING_RENDERER,
+    SETTING_GPU,
     SETTING_RESOLUTION,
     SETTING_FULLSCREEN,
     SETTING_SHAPE,
@@ -94,6 +95,7 @@ int port_setting(PortSetting setting);
 const char *port_setting_text(PortSetting setting);
 /* What it will be at the next start: what the menu shows */
 int port_setting_next(PortSetting setting);
+const char *port_setting_text_next(PortSetting setting);
 /* 1 when the player chose it (it is in settings.json), 0 when it is the default or this run's alone */
 int port_setting_chosen(PortSetting setting);
 
