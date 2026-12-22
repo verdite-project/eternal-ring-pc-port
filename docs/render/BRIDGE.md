@@ -63,7 +63,7 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | --- | --- |
 | the title's loop with its movies, 7,200 vblanks | 0.00% |
 | the boat scene | 0.00 to 0.31%, with `ER_SOFT_NO_MIPMAPS=1` |
-@@TOUR@@
+| play, 749 pictures over 38 stages (`tools/stage_tour.py --plan views`) | median 0.00%, 2 over 1% (stage 12, below) |
 | the menu | 0.7% |
 
 What is left, and named:
@@ -79,8 +79,11 @@ What is left, and named:
 - **Palettes not loaded.** The arms of stage 88's ogres have a TEX0 with CLD 0, "keep the palette there is": the PS2 draws
   them in that of whatever came before, each arm another. The native renderer gives every texture its own. With
   `ER_SOFT_ALL_PALETTES=1` soft does too, and the difference goes.
+- **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
+  is seen, and ours falls the other way. To be settled by a rule.
+- **Stage 20's far rocks** (4.5% after some minutes of play): black here, in the fog's colour in soft. Not explained yet.
 
-`--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
+(All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 
 ## For the developers
 
