@@ -14,6 +14,7 @@
 #include <stdint.h>
 #elif defined(ER_HAVE_LIBDRM)
 #define _POSIX_C_SOURCE 200809L
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -245,6 +246,34 @@ int port_screen_adaptive_sync_on(void) {
 #elif defined(ER_HAVE_LIBDRM)
 #define CARDS 16
 
+/* libdrm, looked up when it is first wanted: a package has to start on a system without it */
+#define DRM_CALLS(X) \
+    X(drmModeGetResources) X(drmModeFreeResources) X(drmModeGetCrtc) X(drmModeFreeCrtc) X(drmWaitVBlank) \
+    X(drmModeObjectGetProperties) X(drmModeFreeObjectProperties) X(drmModeGetProperty) X(drmModeFreeProperty)
+#define DRM_POINTER(name) __typeof__(&name) name;
+static struct {
+    DRM_CALLS(DRM_POINTER)
+} drm;
+
+/* under the lock */
+static int find_libdrm(void) {
+    static int found = -1;
+
+    if (found < 0) {
+        void *library = dlopen("libdrm.so.2", RTLD_NOW | RTLD_LOCAL);
+
+        found = library != NULL;
+#define DRM_LOOK_UP(name) \
+    if (found) { \
+        void *at = dlsym(library, #name); \
+        memcpy(&drm.name, &at, sizeof(at)); \
+        found = at != NULL; \
+    }
+        DRM_CALLS(DRM_LOOK_UP)
+    }
+    return found;
+}
+
 /* The card's file and the CRTC's index on it (-1: none), under the lock */
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static int card = -1, pipe_index = -1;
@@ -253,14 +282,14 @@ static uint32_t crtc_id; /* the pipe's CRTC's object id */
 /* The index of the CRTC on the card showing width x height at refresh_hz, else the one CRTC at that rate
    (-1: none, or more than one at the rate and none of the size) */
 static int find_pipe(int fd, int width, int height, int refresh_hz, uint32_t *id) {
-    drmModeRes *resources = drmModeGetResources(fd);
+    drmModeRes *resources = drm.drmModeGetResources(fd);
     int i, by_size = -1, by_rate = -1, at_rate = 0, found;
 
     if (resources == NULL) {
         return -1;
     }
     for (i = 0; i < resources->count_crtcs && by_size < 0; i++) {
-        drmModeCrtc *crtc = drmModeGetCrtc(fd, resources->crtcs[i]);
+        drmModeCrtc *crtc = drm.drmModeGetCrtc(fd, resources->crtcs[i]);
 
         if (crtc == NULL) {
             continue;
@@ -272,11 +301,11 @@ static int find_pipe(int fd, int width, int height, int refresh_hz, uint32_t *id
                 by_size = i;
             }
         }
-        drmModeFreeCrtc(crtc);
+        drm.drmModeFreeCrtc(crtc);
     }
     found = by_size >= 0 ? by_size : at_rate == 1 ? by_rate : -1;
     *id = found >= 0 ? resources->crtcs[found] : 0;
-    drmModeFreeResources(resources);
+    drm.drmModeFreeResources(resources);
     return found;
 }
 
@@ -288,7 +317,7 @@ int port_screen_vblank_open(int width, int height, int refresh_hz) {
         close(card);
     }
     card = pipe_index = -1;
-    for (n = 0; n < CARDS && pipe_index < 0; n++) {
+    for (n = 0; n < CARDS && pipe_index < 0 && find_libdrm(); n++) {
         char path[32];
 
         snprintf(path, sizeof(path), "/dev/dri/card%d", n);
@@ -320,7 +349,7 @@ int port_screen_vblank_last(double *at_s) {
         memset(&vblank, 0, sizeof(vblank));
         vblank.request.type = (drmVBlankSeqType)(DRM_VBLANK_RELATIVE |
                                                  ((pipe_index << DRM_VBLANK_HIGH_CRTC_SHIFT) & DRM_VBLANK_HIGH_CRTC_MASK));
-        known = drmWaitVBlank(card, &vblank) == 0;
+        known = drm.drmWaitVBlank(card, &vblank) == 0;
     }
     pthread_mutex_unlock(&lock);
     if (!known) {
@@ -340,16 +369,18 @@ int port_screen_adaptive_sync_on(void) {
     int on = 0;
 
     pthread_mutex_lock(&lock);
-    props = pipe_index >= 0 ? drmModeObjectGetProperties(card, crtc_id, DRM_MODE_OBJECT_CRTC) : NULL;
+    props = pipe_index >= 0 ? drm.drmModeObjectGetProperties(card, crtc_id, DRM_MODE_OBJECT_CRTC) : NULL;
     for (i = 0; props != NULL && i < props->count_props; i++) {
-        drmModePropertyRes *prop = drmModeGetProperty(card, props->props[i]);
+        drmModePropertyRes *prop = drm.drmModeGetProperty(card, props->props[i]);
 
         if (prop != NULL && strcmp(prop->name, "VRR_ENABLED") == 0) {
             on = props->prop_values[i] != 0;
         }
-        drmModeFreeProperty(prop);
+        drm.drmModeFreeProperty(prop);
     }
-    drmModeFreeObjectProperties(props);
+    if (props != NULL) {
+        drm.drmModeFreeObjectProperties(props);
+    }
     pthread_mutex_unlock(&lock);
     return on;
 }

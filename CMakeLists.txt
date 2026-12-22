@@ -337,15 +337,16 @@ target_link_libraries(er_port PUBLIC er_profile er_cjson PRIVATE er_gs_stream er
 if(WIN32)
     target_link_libraries(er_port PRIVATE winmm dwmapi) # timeBeginPeriod (host_time.c), the screen's (screen_vblank.c)
 else()
-    # when the screen refreshes (port/platform/screen_vblank.c), from the kernel; without libdrm the pictures go by the
-    # screen's rate alone
+    # when the screen refreshes (port/platform/screen_vblank.c), from the kernel, by libdrm, which is loaded when the
+    # program runs: only its headers are needed. Without it the pictures go by the screen's rate alone
     find_package(PkgConfig QUIET)
     if(PkgConfig_FOUND)
-        pkg_check_modules(LIBDRM QUIET IMPORTED_TARGET libdrm)
+        pkg_check_modules(LIBDRM QUIET libdrm)
     endif()
     if(LIBDRM_FOUND)
         target_compile_definitions(er_port PRIVATE ER_HAVE_LIBDRM)
-        target_link_libraries(er_port PRIVATE PkgConfig::LIBDRM)
+        target_include_directories(er_port SYSTEM PRIVATE ${LIBDRM_INCLUDE_DIRS})
+        target_link_libraries(er_port PRIVATE ${CMAKE_DL_LIBS})
     else()
         message(STATUS "libdrm not found: pictures are timed by the screen's rate, not by its refreshes")
     endif()
