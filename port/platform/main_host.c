@@ -465,6 +465,7 @@ int main(int argc, char **argv) {
         port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
         port_window_close();
         port_options.renderer = "soft";
+        port_settings_renderer_is("soft");
         port_gs_init();
         if (!port_options.headless && !port_window_open(0)) {
             PORT_FATAL("no window");

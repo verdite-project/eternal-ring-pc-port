@@ -1,5 +1,6 @@
 // The first start's page (port/ui/disc_page.hpp): its keys, what it says of a file that is no disc, and its window on
-// SDL's dummy video driver, closed and given a file. Arguments: a folder for its pictures, and sizes (1280x720 ...)
+// SDL's dummy video driver, closed and given a file. Arguments: a folder for its pictures, and sizes
+// (1280x720 ...); or --disc and the player's own disc
 #include <SDL3/SDL.h>
 
 #include <cstdint>
@@ -41,7 +42,11 @@ SDL_Event key(SDL_Scancode code) {
 void page(int argc, char **argv) {
     ui::DiscPage page("");
     CHECK(page.ready());
-    CHECK(page.frame(1280, 720)->draws.size() > 5);
+    ui::PixelDrawer drawer; // (it gets every frame: each brings only its new textures)
+    std::vector<uint32_t> first(1280 * 720);
+    const ui::Frame *frame = page.frame(1280, 720);
+    CHECK(frame->draws.size() > 5);
+    drawer.draw(*frame, first.data(), 1280, 720);
     CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::chooser);
     CHECK(page.event(key(SDL_SCANCODE_DOWN)) == Wants::nothing);
     CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::quit);
@@ -66,7 +71,6 @@ void page(int argc, char **argv) {
     CHECK(on_chooser > 5 && on_quit > 5);
     page.event(key(SDL_SCANCODE_UP));
 
-    ui::PixelDrawer drawer;
     for (int i = 2; i < argc; i++) {
         int width = 0, height = 0;
         if (std::sscanf(argv[i], "%dx%d", &width, &height) == 2) {
@@ -100,6 +104,17 @@ PortOptions port_options;
 extern "C" void port_log(const char *, ...) {}
 
 int main(int argc, char **argv) {
+    if (argc == 3 && std::string(argv[1]) == "--disc") { // the player's: dropped on the window, it is taken
+        char path[1024] = "";
+        SDL_Event event{};
+        CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) && SDL_Init(SDL_INIT_VIDEO));
+        event.type = SDL_EVENT_DROP_FILE;
+        event.drop.data = argv[2];
+        CHECK(SDL_PushEvent(&event));
+        CHECK(port_disc_page("no", path, sizeof(path)) == 1 && std::string(path) == argv[2]);
+        std::printf("ui_disc_page: %d failed\n", failures);
+        return failures != 0;
+    }
     page(argc, argv);
     window();
     std::printf(failures == 0 ? "ui_disc_page: all passed\n" : "ui_disc_page: %d failed\n", failures);

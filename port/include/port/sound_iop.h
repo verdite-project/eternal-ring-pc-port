@@ -90,5 +90,7 @@ void port_sound_volume(PortSoundVolume which, float gain);
    hundredth of a second both ways, so that neither clicks. (Without a device the sound follows the game's time, and
    stands still with it.) */
 void port_sound_hold(int on);
+/* While the sound is held: a short soft tone at this gain (0 to 1), to judge a volume by. Nothing without a device. */
+void port_sound_sample(float gain);
 
 #endif
