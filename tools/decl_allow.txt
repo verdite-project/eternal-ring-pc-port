@@ -1,0 +1,13 @@
+# Declarations that differ from the definition and do no harm (tools/decl_check.py): name, then why.
+
+entity_w31_a_bone_offset_to_world_neg the offset's pointer type only
+map_w30_b_attack_action declared (void), but only its address is taken there
+map_w30_b_special_action declared (void), but only its address is taken there
+map_w31_j_stalker_get_chase_fn called with two arguments it does not take
+map_w44_a_guardian_chase_step called with a third argument it does not take
+map_zone_b_play_idle_motion called with a second argument it does not take
+menu_particle_pool one pool of 0x90-byte records without pointers under three struct types
+player_w33_d_snap_target_to_floor called with a second argument it does not take
+ring_cast_c_snap_target_to_ground called with a second argument it does not take
+ring_cast_h_init_target_pos_a called with a second argument it does not take
+ring_cast_h_init_target_pos_b called with a second argument it does not take

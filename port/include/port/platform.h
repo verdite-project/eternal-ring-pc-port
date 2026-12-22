@@ -135,6 +135,9 @@ uint32_t port_dmac_ends(uint32_t wanted);
 /* Resets VIF1 (its registers and FIFO) and VU1 (stops it), as VIF1_FBRST and VU1's FBRST bit do. */
 void port_vif1_reset(void);
 void port_vu1_reset(void);
+/* 1: VIF1 takes its packets but starts no program. A program's only output is PATH1, so with nobody to draw it (no
+   renderer, no recording: port/platform/gs.c) it need not run; it is most of the time of a run without a renderer. */
+extern int port_vu1_programs_off;
 /* VIF1 and VU1 (port/platform/vif1.c, vu1.c), run as DMA channel 1 feeds them */
 /* Takes VIF codes and their data, in 32-bit words (any split: a command may span two calls). */
 void port_vif1_feed(const uint32_t *words, size_t count);
