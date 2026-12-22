@@ -189,6 +189,9 @@ not needed: the next frame draws all of it.
 - **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
   conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
   title and the movies are 4:3 pictures with black sides.
+  `RenderSettings.side_area` keeps both sides within a shape in the middle (`graphics.hud_area`). `native_fade` scales the
+  alpha of what is drawn between two calls, for the HUD's fade when idle (`port/platform/hud.c`; what wakes it is read in
+  `port/game/hud_watch.c`). Messages do not fade. With `--compare` there is no fade: both renderers draw the game's HUD.
 - **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
   themselves. Fades and tints therefore fill any shape; so does the menus' textured dimming (`native_whole_width`). What

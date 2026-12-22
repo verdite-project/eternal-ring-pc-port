@@ -1,6 +1,7 @@
 /* Every setting (port/include/port/settings.h; docs/SETTINGS.md lists them for the player). */
 #include <string.h>
 
+#include "port/hud.h"
 #include "port/screen_look.h"
 #include "port/settings.h"
 
@@ -40,6 +41,10 @@ static const PortSettingName tints[] = {{"none", PORT_RETRO_TINT_NONE},     {"se
                                         {"cold", PORT_RETRO_TINT_COLD},     {"purple", PORT_RETRO_TINT_PURPLE},
                                         {"blue", PORT_RETRO_TINT_BLUE},     {"red", PORT_RETRO_TINT_RED},
                                         {"pink", PORT_RETRO_TINT_PINK},     {NULL, 0}};
+static const PortSettingName hud_areas[] = {
+    {"edges", PORT_HUD_EDGES}, {"21:9", PORT_HUD_21_9}, {"16:9", PORT_HUD_16_9}, {"4:3", PORT_HUD_4_3}, {NULL, 0}};
+static const PortSettingName hud_fades[] = {
+    {"off", PORT_HUD_FADE_OFF}, {"dim", PORT_HUD_FADE_DIM}, {"hide", PORT_HUD_FADE_HIDE}, {NULL, 0}};
 
 #define BOOL(key, standard, when) {key, SETTING_IS_BOOL, 0, 1, 1, standard, when, NULL}
 #define CHOICE(key, standard, when, names) {key, SETTING_IS_CHOICE, 0, 0, 0, standard, when, names}
@@ -102,6 +107,10 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_RETRO_VHS_CUT] = NUMBER("graphics.retro_vhs_cut", 0, 100, 5, 0),
     [SETTING_RETRO_VHS_SLIP] = NUMBER("graphics.retro_vhs_slip", 0, 100, 5, 0),
     [SETTING_RETRO_VHS_BARS] = NUMBER("graphics.retro_vhs_bars", 0, 100, 5, 0),
+    /* the widest the gauges and the rings stand apart in a wide picture */
+    [SETTING_HUD_AREA] = CHOICE("graphics.hud_area", PORT_HUD_EDGES, SETTING_AT_ONCE, hud_areas),
+    /* while nothing happens that they show */
+    [SETTING_HUD_FADE] = CHOICE("graphics.hud_fade", PORT_HUD_FADE_OFF, SETTING_AT_ONCE, hud_fades),
 
     [SETTING_VOLUME_MASTER] = PERCENT("sound.volume"),
     [SETTING_MUTE] = BOOL("sound.mute", 0, SETTING_AT_ONCE),
