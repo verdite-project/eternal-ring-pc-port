@@ -56,6 +56,8 @@ void render_shutdown(void);
 void render_set_settings(const RenderSettings *settings);
 /* How much further out than the PS2's the picture's left and right edges are: what the game's culling widens by. */
 float render_view_widening(void);
+/* The picture's shape alone, over 4:3. */
+float render_picture_shape(void);
 /* The same for its top and bottom edges: 1 but for a changed field of view. */
 float render_view_heightening(void);
 
@@ -129,12 +131,15 @@ typedef struct {
     uint8_t clear[3];
     uint8_t fog_colour[3];
     float step_seconds; /* the game time from the frame before to this one; 0: 1/60 */
+    bool game_fov;      /* see render_use_game_fov */
 } RenderFrameInfo;
 
 void render_frame_begin(const RenderFrameInfo *info);
 void render_frame_end(void);
 /* The fog's colour from here on (the game changes it inside a frame). */
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue);
+/* The frame being built is seen with the game's field of view, whatever the settings'. */
+void render_use_game_fov(void);
 
 /* x = centre[0] + focal[0] X / W, y likewise, Z = z_scale / W + z_offset, with (X, Y, W) = view * point. */
 typedef struct {

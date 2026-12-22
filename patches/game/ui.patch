@@ -1,5 +1,5 @@
 diff --git a/src/game/ui/hud_draw.c b/src/game/ui/hud_draw.c
-index b636333688bf522f4407cc7b9eed1bfe3b2819a5..bc99b84a91099dd4bb0f0779c536d7a593520eac 100644
+index b636333688bf522f4407cc7b9eed1bfe3b2819a5..31ee17eac87ba72d9d9be10f27151b53bf8ffbf3 100644
 --- a/src/game/ui/hud_draw.c
 +++ b/src/game/ui/hud_draw.c
 @@ -10,6 +10,7 @@
@@ -42,6 +42,26 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..bc99b84a91099dd4bb0f0779c536d7a5
          gif_packet_index = gif_packet_index == 0;
      }
  }
+@@ -718,7 +731,10 @@ void Hud_DrawStatusGauges(void) {
+     FlushCache(0);
+     if (game_work_state.cam_anchor_flag_a == 0 && game_work_state.menu_request == 0) {
+         HudMessage_Update();
++        /* PC: in a wider picture the ring bar goes to its right edge, the gauges to its left */
++        native_anchor(1);
+         RingSelectBar_Draw();
++        native_anchor(-1);
+         GsState_SetAlpha(0, 1, 0, 1, 0, 1);
+         rgba[0] = 0x70;
+         rgba[1] = 0x70;
+@@ -1006,6 +1022,8 @@ void Hud_DrawStatusGauges(void) {
+         } else if (charge < 0) {
+             item_act_h_draw_text_fmt_b(144, 23, "_944\241\337");
+         }
++
++        native_anchor(0); /* PC */
+     }
+ 
+     RingCharge_Update();
 diff --git a/src/game/ui/hud_messages.c b/src/game/ui/hud_messages.c
 index fe6f6e81c69db352f763973c51aa007d057360b8..5bff0858ecede50a012177c786a72759f0a60979 100644
 --- a/src/game/ui/hud_messages.c

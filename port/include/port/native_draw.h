@@ -130,6 +130,9 @@ void native_polygon(const char *tag, const int32_t (*colours)[4], const int32_t 
                     uint64_t tex0, const float (*uv)[2], uint32_t prim, int nearest);
 /* One of the menus' points. */
 void native_point(const char *tag, const int32_t colour[4], const int32_t vert[4], uint32_t prim);
+/* Screen_DrawLetterbox: the black bars, so many lines high, of a scene whose camera is led. In a picture wider than 16:9
+ * the sides get bars too, that come in as those do; and the frame is seen with the game's own field of view. */
+void native_scene_bars(int top, int bottom);
 /* Where the 2D from here on belongs when the picture is wider than 4:3: -1 its left edge, 0 the middle, 1 the right. */
 void native_anchor(int side);
 

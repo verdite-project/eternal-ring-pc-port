@@ -14,6 +14,32 @@ void native_anchor(int side) {
     anchor = side < 0 ? RENDER_ANCHOR_LEFT : side > 0 ? RENDER_ANCHOR_RIGHT : RENDER_ANCHOR_MIDDLE;
 }
 
+/* A scene is staged for the PS2's screen: 16:9 shows no more than its sets have, wider pictures see where the sea and the
+   cliffs end and the backs of the painted scenery. */
+void native_scene_bars(int top, int bottom) {
+    const float shape = render_picture_shape() * RENDER_SCREEN_W, most = (16.0f / 9.0f) / (4.0f / 3.0f) * RENDER_SCREEN_W;
+    const float in = (float)(top + bottom) / 32.0f; /* (whole once the bars are half of what the scenes give them) */
+    const float wide = (shape - most) / 2 * (in < 1.0f ? in : 1.0f);
+    RenderStyle2d style = {0};
+    RenderPoint2d corners[2] = {{0, 0, 0, 0, 1, {0, 0, 0, 128}}, {wide, RENDER_SCREEN_H, 0, 0, 1, {0, 0, 0, 128}}};
+
+    if (top + bottom <= 0 || !PORT_NATIVE_ONLY || !bridge_drawing("scene bars")) {
+        return;
+    }
+    render_use_game_fov();
+    if (wide <= 0) {
+        return;
+    }
+    style.blend = RENDER_OPAQUE;
+    style.tag = "scene bars";
+    style.anchor = RENDER_ANCHOR_LEFT;
+    render_sprite(&style, corners);
+    corners[0].x = RENDER_SCREEN_W - wide;
+    corners[1].x = RENDER_SCREEN_W;
+    style.anchor = RENDER_ANCHOR_RIGHT;
+    render_sprite(&style, corners);
+}
+
 /* The style of a draw, and what its s and t are multiplied by; 0: nothing to see. */
 static int style_of(const char *tag, uint64_t tex0, uint32_t prim, int nearest, RenderStyle2d *style, float scale[2]) {
     BridgeState s = bridge_state(prim & PRIM_CONTEXT_2 ? 2 : 1, prim);

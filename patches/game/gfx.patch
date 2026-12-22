@@ -2138,17 +2138,26 @@ index 0000000000000000000000000000000000000000..767a1a31b13df37cdced90881da5cd73
 +    native_strips_shadow(&draw, parts, (NativeMatrix)to_caster, scale, tex0);
 +}
 diff --git a/src/game/gfx/screen_overlay.c b/src/game/gfx/screen_overlay.c
-index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..702134179ffaad40a6a78415502716a6dc53a257 100644
+index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..b5f127458fbbe976d281ff068ccc026307dc08b3 100644
 --- a/src/game/gfx/screen_overlay.c
 +++ b/src/game/gfx/screen_overlay.c
-@@ -4,6 +4,7 @@
+@@ -2,8 +2,10 @@
+ #include "sdk/libgraph.h"
+ #include "game/core.h"
  #include "game/gfx.h"
++#include "port/native_draw.h"
  
  void Screen_DrawAfterimage(void) {
 +    PORT_TODO("Screen_DrawAfterimage: the census found no caller");
      s32 color[4];
      SpriteVertex verts[2];
      f32 tex_uv[4];
+@@ -56,4 +58,5 @@ void Screen_DrawLetterbox(s32 top, s32 bottom) {
+     verts[1].pos_y = (GS_SCREEN_ORIGIN_Y + 224) << 4;
+     CALL_UNPROTOTYPED(s32, GifPrim_DrawSolidSprite, (s32 *, SpriteVertex *, u32))(
+             color, verts, 0x20034000);
++    native_scene_bars(top, bottom); /* PC: the same for the sides of a picture wider than 16:9 */
+ }
 diff --git a/src/game/gfx/tex_ops_a.c b/src/game/gfx/tex_ops_a.c
 index 242f2a8aa95065e86f28eab8266ca313cb229233..7dea0b270d4c5df93c7ec5e9ddd2898bfeb95485 100644
 --- a/src/game/gfx/tex_ops_a.c

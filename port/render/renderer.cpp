@@ -228,6 +228,10 @@ public:
         next_->info = info;
         set_fog(info.fog_colour[0], info.fog_colour[1], info.fog_colour[2]);
     }
+    void use_game_fov() {
+        if (next_)
+            next_->info.game_fov = true;
+    }
     void set_fog(uint8_t r, uint8_t g, uint8_t b) {
         fog_colour_[0] = r;
         fog_colour_[1] = g;
@@ -1207,7 +1211,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
     stats.cut = moved.cut;
     stats.unpaired = moved.unpaired;
 
-    const float wide = shape(), view = fov();
+    const float wide = shape(), view = now.info.game_fov ? 1.0f : fov();
     GpuScene scene{};
     scene.pixels[0] = RENDER_SCREEN_W / 2;
     scene.pixels[1] = RENDER_SCREEN_H / 2;
@@ -1595,6 +1599,7 @@ void render_shutdown(void) {
 void render_set_settings(const RenderSettings *s) { self->set_settings(*s); }
 float render_view_widening(void) { return self->shape() * self->fov(); }
 float render_view_heightening(void) { return self->fov(); }
+float render_picture_shape(void) { return self->shape(); }
 
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height) {
     if (width <= 0 || height <= 0)
@@ -1676,6 +1681,7 @@ void render_frame_end(void) {
         self->end();
 }
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue) { self->set_fog(red, green, blue); }
+void render_use_game_fov(void) { self->use_game_fov(); }
 
 RenderCameraId render_add_camera(const RenderCamera *camera, uint64_t id) {
     if (!self->building("render_add_camera"))
