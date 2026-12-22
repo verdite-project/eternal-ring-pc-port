@@ -219,6 +219,10 @@ public:
     RenderTexture texture_tex0(uint64_t bits);
     RenderTexture texture_picture(const uint32_t *texels, uint32_t w, uint32_t h);
     RenderTexture add_texture(Texture &&t);
+    void forget(RenderTexture t) {
+        if (t < textures_.size())
+            textures_[t].kept = false;
+    }
     void touch(RenderTexture t) {
         if (t < textures_.size() && textures_[t].image.image)
             textures_[t].used = serial_;
@@ -1854,6 +1858,11 @@ RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height)
     Hold hold(self->state);
     return self->texture(std::vector<uint32_t>(texels, texels + size_t(width) * size_t(height)), uint32_t(width),
                          uint32_t(height), true);
+}
+
+void render_texture_forget(RenderTexture texture) {
+    Hold hold(self->state);
+    self->forget(texture);
 }
 
 RenderTexture render_texture_picture(const uint32_t *texels, int width, int height) {
