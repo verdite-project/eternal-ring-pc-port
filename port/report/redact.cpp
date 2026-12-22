@@ -136,7 +136,7 @@ bool default_name(const std::string &computer) {
     for (std::string line; std::getline(release, line);) {
         if (line.compare(0, 3, "ID=") == 0) {
             system = line.substr(3);
-            std::erase(system, '"');
+            system.erase(std::remove(system.begin(), system.end(), '"'), system.end());
         }
     }
 #endif
