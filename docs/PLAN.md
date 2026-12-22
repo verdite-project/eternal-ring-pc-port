@@ -34,6 +34,17 @@ Each phase lands as one or more pull requests, merged when its checks pass.
 6. **Better than the PS2:** resolution, widescreen, anti-aliasing, anisotropic filtering, frame rates above the game's,
    field of view, draw distance, sharp text, settings menu, quick saves.
 
+## Owner's decisions
+
+- **2026-12-21, game speed.** The PS2 slows down when a frame is too heavy; the port does not, and it must play right
+  without that. The game's speed is solid: it follows real time, never the frame rate, the display or the load. Where a
+  stage turns out to be tuned around the slowdown, that stage is made to work at full speed. The slowdown is not
+  brought back.
+- **2026-12-21, tick rate.** A higher game tick rate is wanted later (a popular feature in the sister ports). Whatever
+  is built now keeps that open: note what counts frames, and keep per-tick constants findable.
+- **2026-12-21, open questions.** Decide by what Holyland and Citadel do, write the decision down here or in the
+  part's own document, and go on. The owner can change it later.
+
 ## Status
 
 Kept current by each pull request.
