@@ -30,9 +30,10 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   floors, and the floor under each entrance), `report`;
   KIND is `prop`, `actor`, `item` or `model`.
 - `--route FILE` walks by itself: it looks at the game's floors, walls and people for a way, and presses the pad's
-  buttons to go it, nothing else. One a line: `stage N` (wait until that stage is being played), `walk X Z [NEAR]`,
-  `face X Z`, `use prop|actor|item N` (goes there and presses cross), `talk` (cross until the player is free again),
-  `fight on|off` (what comes near is fought), `press B[+B][@LATER] ...`, `wait N`, `controls modern` (from there on it plays by
+  buttons to go it, nothing else. One a line: `stage N` (wait until that stage is being played), `walk X Z [NEAR [FLOOR]]`
+  (FLOOR: the height of the floor to arrive on, where storeys lie over each other),
+  `meet X Z [NEAR]` (the same, or until a scene begins on the way), `face X Z`, `use prop|actor|item N` (goes there and presses cross), `talk` (cross until the player is free again),
+  `fight on|well|off` (what comes near is fought; `well` casts the worn ring and eats herbs too), `press B[+B][@LATER] ...`, `wait N`, `controls modern` (from there on it plays by
   the port's own actions and the mouse, as `--act` and `--mouse`); `#` starts a comment. It stops the
   program when there is no way on or the player dies. Each press is in the log; `tools/route_presses.py` makes a file
   of them for `--press @FILE`, which plays them again without any of these options.
@@ -40,8 +41,8 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - A route also takes these, for longer chains (port/dev/story.c): `do VERB...` (any action of `--do`, once the player is
   free) and `now VERB...` (at once), `check NAME OP N`, `until NAME OP N [within V]` (presses cross through what is said
   meanwhile), `boss ACTOR [spells] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low),
-  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has), `level N` (gives the experience for it),
-  `crossing on|off`, `save SLOT` (a quick save), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
+  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has), `level N` (gives the experience for it), `hour N` (sets the game's clock),
+  `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
   `awakeI`, `statusI` of actor I, `stage`, `free`, `level`, `hp`, `menu`, `message`. What does not come true in time
   stops the program with the state it was in.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a

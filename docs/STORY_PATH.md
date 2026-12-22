@@ -12,21 +12,23 @@ page, with the view on the prop; its script then looks at the item's kind (2 to 
 | Step | Stage | What opens the way | Leads to | Run |
 |---|---|---|---|---|
 | 1 | 71, 72 | the prologue and the boat (71.1); the landing | 70 | yes |
-| 2 | 70, the town by day | actor 6, in the house behind door prop 68, gives item 2; used on the shopkeeper (actor 3) it becomes weapon 202 (70.13) | 2 | item 2 yes, the exchange not yet |
+| 2 | 70, the town by day | actor 6, in the house behind door prop 68, gives item 2; used on the shopkeeper (actor 3, behind door prop 76) it becomes weapon 202 (70.13), and the shop opens | 2 | yes |
 | 3 | 2 | lever prop 75 raises the stairs (2.43); door prop 73. Turrets are actors 4 to 8 (2.35 to 2.39) | 1 | yes |
 | 4 | 1 | doors props 0 and 1 begin the first boss | | yes |
 | 5 | 1 | doors props 3 and 4, then the altar (prop 8, touched through prop 9): a scene, the Water Key (item 4), 1.7 | 2 | yes |
 | 6 | 73, the town at night | stage 2 leads here instead of to 70 while 1.7 is set. A scene (73.6, 73.7), then the boss before the gate, woken by coming near (73.8, dead 73.9) | | yes |
 | 7 | 73 | the Water Key used on the gate, prop 122 (73.14) | 74 | yes |
-| 8 | 74, 3 | on arrival in 3 a scene (3.1, 3.2) that gives ring 366 | 0, 4 | |
-| 9 | 4 | the crossing to 3, 5, 7, 9 (only with 9.7) and 90 | | |
-| 10 | 5, 6, 7, 8 | 5 changes with the time of day; the Bracelet (item 3) used on its actor 0 gives ring 427 | 10 | |
-| 11 | 10, 11 | the boss of 11; the Fire Key used on props 20 and 21 (11.27, 11.28) | 12 | |
+| 8 | 74, 3 | coming to the middle of 3 begins a scene (3.1, 3.2) that gives ring 366 | 0, 4 | yes |
+| 9 | 4 | the crossing to 3, 5, 7, 9 (only with 9.7) and 90 | 7 | yes |
+| 10a | 5, beside the way | changes with the time of day: from 21 to 3 o'clock the chest prop 8 opens (5.21), weapon 204 in it; the Bracelet (item 3, in stage 4) used on actor 0 gives ring 427. Its way to 8 is one way, from 8 down into a pit | 0, 4, 90 | the chest |
+| 10b | 7, 8 | nothing to open. By the entrance of 7 all the floor kills whoever falls onto it, not who walks on it | 10 | yes |
+| 11a | 10 | a chain of lifts and cable cars, each called by a lever and at its end when its flag is 2: props 13 (10.1), 14 (10.4), 15 (10.6), 17 (10.10), 19 (10.14), 21 (10.18), 18 (10.12), 16 (10.8). Each goes back by itself after 1500 ticks | 11 | yes |
+| 11b | 11 | two lifts (props 11 and 10: 11.2, 11.4) lead up to platforms that slide on rails and stop at one another. Prop 16 takes prop 8 to its far end; from the row in the west prop 15 sends prop 7 across, which holds prop 8 before the hanging cabin on its way back. The lever in the cabin (prop 43, 11.29) uncovers the Fire Key (item slot 0, kind 6). The key is used on props 20 and 21 (11.28); behind them the boss (11.32). 11.27 is set when actor 3 is dead | 12 | |
 | 12 | 12, 13 | a scene (12.25) | 13 | |
 | 13 | 13 | four pedestals, props 33, 34, 35, 37, take the Earth, Fire, Wind and Water Keys (kinds 8, 6, 7, 4); a boss | 14, 15, 18, 90 | |
-| 14 | 14, 15 | 14.1, 14.2, 15.20; 15 leads to 9 | 13, 9 | |
-| 15 | 18 | the Wind Key on props 2 and 3, the Earth Key on 4 and 5; a boss (18.19, 18.22) | 16, 17 | |
-| 16 | 16, 9 | a scene in 16; in 9 a scene sets 9.7 and 15.6 | 4 | |
+| 14 | 14, 15 | door prop 14 to 15. There the three enemies of the west ring (actors 1 to 3) hold the lift prop 8, those of the east (4 to 6) the lift prop 9; upstairs the levers props 6 and 4 (15.8, 15.7) bring the lift prop 3 to the middle, down to the ways to 13 and 9 | 13, 9 | in parts |
+| 15 | 18 | up the tower to the lift prop 30, which begins the boss; it leaves the Wind Key (item slot 0, kind 7), and with that taken the lift goes back (18.19, 18.22). The Wind Key opens props 2 and 3 (18.2) to 17, where the Earth Key (kind 8) lies in the chest prop 2; that opens props 4 and 5 (18.3) to 13 | 16, 17, 13 | in parts |
+| 16 | 16, 9 | a scene in 16 (16.4 is 2 at its end). Going from 9 to 4 sets 9.7, from 9 to 15 sets 15.6; both open the way back | 4, 15, 18 | in parts |
 | 17 | 90 | between the parts; its own menu leads back or to 23 or 19 (90.1, 19.2, 13.6, 23.1) | 13, 19, 23 | |
 | 18 | 19, 20, 21, 22 | the boss of 22 | 23 | |
 | 19 | 23 | the last bosses, then 23.6 | 21, entrance 2 | |

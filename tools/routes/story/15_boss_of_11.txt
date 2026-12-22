@@ -1,0 +1,11 @@
+do give:52:5
+use prop 20
+until free = 1
+meet 6700 -900 60
+until awake19 = 1
+until free = 1 within 9000
+boss 19
+until flag11.32 = 2
+until free = 1 within 9000
+save 0
+end
