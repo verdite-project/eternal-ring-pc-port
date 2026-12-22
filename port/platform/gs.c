@@ -16,6 +16,7 @@
 #include "port/gs_backend.h"
 #include "port/gs_stream.h"
 #include "port/host.h"
+#include "port/movie.h"
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/png.h"
@@ -143,7 +144,7 @@ void port_gs_init(void) {
         (reference == NULL || reference == renderer || (renderer == NULL && !port_native_on))) {
         PORT_FATAL("--compare %s: that needs two renderers that draw (--renderer and --compare)", port_options.compare);
     }
-    port_native_packets_too = port_native_on && reference != NULL;
+    port_native_packets_too = port_native_on && (reference != NULL || port_options.record_gs != NULL);
     /* nobody looks at what VU1 would draw */
     port_vu1_programs_off = renderer == NULL && reference == NULL && port_options.record_gs == NULL;
     if (renderer == NULL && !port_native_on) {
@@ -263,15 +264,20 @@ static int dumping_at(long long vblank) {
 #define DRAW_BEFORE_DUMP 12
 
 static void draw_or_skip(void) {
+    const PortGsRenderer *both[2] = {renderer, reference};
     int wanted = 0;
 
-    if (!port_options.draw_for_dumps || renderer->skip_drawing == NULL) {
+    if (!port_options.draw_for_dumps) {
         return;
     }
     for (int i = 1; i <= DRAW_BEFORE_DUMP && !wanted; i++) {
         wanted = dumping_at(vblanks + i);
     }
-    renderer->skip_drawing(!wanted);
+    for (int i = 0; i < 2; i++) {
+        if (both[i] != NULL && both[i]->skip_drawing != NULL) {
+            both[i]->skip_drawing(!wanted);
+        }
+    }
 }
 
 PortGsFrame port_gs_last_picture(void) {
@@ -293,7 +299,9 @@ void port_gs_show_again(void) {
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
     int dumping = dumping_at(vblanks);
-    int drawn = dumping && port_native_picture(reference != NULL, field, frame.rgba, &frame.width, &frame.height);
+    /* (a movie is 448 lines on both sides) */
+    int strict = reference != NULL && !port_movie_is_playing();
+    int drawn = dumping && port_native_picture(strict, frame.rgba, &frame.width, &frame.height);
 
     if (reference == NULL) {
         if (drawn) {
@@ -323,6 +331,7 @@ void port_gs_vblank(void) {
     vblanks++;
     if (port_native_on) {
         native_vblank(privileged, field);
+        draw_or_skip();
         port_zone_picture();
         return;
     }

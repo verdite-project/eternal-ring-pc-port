@@ -45,6 +45,7 @@ typedef struct {
     int anisotropy;      /* 1 (off), 2, 4, 8, 16: the 3D's textures, with mipmaps */
     int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */
     bool vsync;
+    bool bent_textures;  /* people's and effects' textures bend as on the PS2 (RenderInstance.flat_texture) */
     bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
     bool tags;           /* developers: each draw in its tag's colour, to see which of the game's draws a pixel is */
     bool half_line;      /* strict only: the field sceGsSetHalfOffset moves up by half a line */
@@ -63,6 +64,10 @@ float render_view_heightening(void);
 /* Texels in memory, RGBA with alpha as the GS has it (128 is 1.0, 255 a hole). The same content gives the same texture,
  * kept until render_shutdown. */
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height);
+
+/* The same for a movie's picture, of which there is a new one every time: good for the frame it is drawn in, not looked
+ * for among the others, without mipmaps. All alpha is 128 or less. The images are used again and again. */
+RenderTexture render_texture_picture(const uint32_t *texels, int width, int height);
 
 /* The PS2's texture memory, kept on the CPU only to decode textures from (texmem.h). Blocks and buffer widths are the
  * GS's (256 bytes; 64 pixels). */
@@ -202,6 +207,8 @@ typedef struct {
     float environment_eye[3];   /* RENDER_SHADE_ENVIRONMENT: the way to the eye in the mesh's space, length 1 */
     RenderTexture texture;      /* not 0: in place of every part's */
     bool clamp_texture;
+    bool flat_texture;          /* the PS2 laid its textures without regard to depth (Q 1), which bends them; here only
+                                   with RenderSettings.bent_textures, and in strict pictures */
     bool cut;
     const char *tag;            /* who draws it: a string that stays */
 } RenderInstance;
@@ -225,6 +232,7 @@ typedef struct {
     RenderTexture texture;
     bool nearest;
     bool clamp_texture;
+    bool smooth;           /* sharper and smoother than bilinear where the texture is drawn larger (Catmull-Rom) */
     RenderBlend blend;
     float fix;
     bool cut_holes;

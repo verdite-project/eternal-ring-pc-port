@@ -828,6 +828,66 @@ void test_frames() {
     render_mesh_destroy(still);
 }
 
+// ---- movie: pictures that change every frame ----
+
+void test_movie() {
+    std::vector<uint32_t> picture(64 * 32);
+    auto show = [&](int n, bool drawn) {
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 64; x++)
+                picture[size_t(y) * 64 + x] = rgba(uint32_t(n % 200), x < 32 ? 40 : 200, uint32_t(y * 8), 128);
+        begin();
+        RenderStyle2d s = style_of(RENDER_OPAQUE, render_texture_picture(picture.data(), 64, 32));
+        s.nearest = false;
+        s.clamp_texture = s.smooth = true;
+        sprite(s, 0, 0, 640, 224, 128, 128, 128, 128);
+        render_frame_end();
+        return drawn ? read("movie") : Picture{};
+    };
+    RenderStats before, after;
+
+    // At the picture's own size it is the picture, and between two frames it is the newer one.
+    settings(false, [](RenderSettings &s) { s.width = 64, s.height = 32, s.aspect = 2; });
+    Picture p = show(7, true);
+    CHECK(p.w == 64 && p.h == 32, "the picture is %d x %d", p.w, p.h);
+    settings(false, [](RenderSettings &s) { s.width = 640, s.height = 480; });
+    p = show(9, true);
+    CHECK_RGB(p, 100, 240, 9, 40, 124, 5);
+    CHECK_RGB(p, 500, 240, 9, 200, 124, 5);
+    // Sharper than bilinear at the step in the middle, with the overshoot of Catmull-Rom beside it.
+    CHECK_RGB(p, 320, 240, 9, 120, 124, 14);
+    CHECK(p.g(329, 240) > 200 && p.g(310, 240) < 40, "beside the step: %d %d", p.g(329, 240), p.g(310, 240));
+    // Four corners: nothing comes in from the other side.
+    CHECK(p.b(3, 2) < 8 && p.b(3, 477) > 240, "top %d, bottom %d", p.b(3, 2), p.b(3, 477));
+
+    // Many of them, drawn or not, use a few images again.
+    show(0, true);
+    render_stats(&before);
+    for (int i = 0; i < 700; i++) {
+        p = show(i, i % 50 == 0 || i > 690);
+        if (p.w)
+            CHECK(near(p.r(320, 100), i % 200, 1.01), "picture %d: %d", i, p.r(320, 100));
+    }
+    render_stats(&after);
+    CHECK(after.gpu_memory <= before.gpu_memory + 4 * 1024 * 1024, "%llu bytes on the GPU, then %llu",
+          (unsigned long long)before.gpu_memory, (unsigned long long)after.gpu_memory);
+    // Another size, and frames without one until the images are given back
+    picture.resize(64 * 64);
+    for (int i = 0; i < 700; i++) {
+        begin(1, 2, 3);
+        if (i < 5) {
+            RenderStyle2d s = style_of(RENDER_OPAQUE, render_texture_picture(picture.data(), 32, 64));
+            sprite(s, 0, 0, 640, 224, 128, 128, 128, 128);
+        }
+        render_frame_end();
+        if (i % 100 == 99)
+            p = read("movie_after");
+    }
+    CHECK_RGB(p, 320, 200, 1, 2, 3, 0);
+    p = show(77, true);
+    CHECK_RGB(p, 100, 240, 77, 40, 124, 5);
+}
+
 // ---- speed: not a test; how long a heavy frame takes (er_render_test speed) ----
 
 void time_speed() {
@@ -966,8 +1026,8 @@ void test_window() {
 int main(int argc, char **argv) {
     std::map<std::string, void (*)()> groups = {
         {"memory", test_memory}, {"between", test_between}, {"meshes", test_meshes}, {"blends", test_blends},
-        {"flat", test_flat},     {"frames", test_frames},   {"menu", test_menu},
-        {"window", test_window}, {"speed", time_speed}};
+        {"flat", test_flat},     {"frames", test_frames},   {"movie", test_movie},
+        {"menu", test_menu},     {"window", test_window}, {"speed", time_speed}};
     std::string group = argc > 1 ? argv[1] : "";
     RenderConfig config{};
     for (int i = 2; i + 1 < argc; i++) {
@@ -978,7 +1038,7 @@ int main(int argc, char **argv) {
     }
     if (!groups.count(group)) {
         printf(
-            "usage: er_render_test memory|between|meshes|blends|flat|frames|menu|window|speed [--dump DIR] [--gpu NAME]\n");
+            "usage: er_render_test memory|between|meshes|blends|flat|frames|movie|menu|window|speed [--dump DIR] [--gpu NAME]\n");
         return 2;
     }
     bool gpu = group != "memory" && group != "between";

@@ -9,17 +9,22 @@
 
 #include <stdint.h>
 
+#include "port/native.h"
+
 typedef const float (*NativeMatrix)[4]; /* four columns of x y z w: a sceVu0FMATRIX */
 
 /* ---- The frame ---- */
 
 /* Display_SwapBuffers: what was drawn since the last begin is a frame; the next starts with this clear
- * colour (RGBAQ) and the TEST that the draw environment sets.
+ * colour (RGBAQ) and the TEST that the draw environment sets in context 1. half_line: the frame is drawn half a line up
+ * (sceGsSetHalfOffset), which only compared pictures follow.
  * Anything drawn between the end and the begin is lost, as on the PS2. */
 void native_frame_end(void);
-void native_frame_begin(uint64_t clear_rgbaq, uint64_t test);
+void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line);
 /* Vram_BackupFrame: the frame so far is kept; a texture at block 0x1180 is it from now on. */
 void native_frame_backup(void);
+/* Vram_RestoreFrame: the kept frame drawn over all of this one. */
+void native_frame_restore(void);
 
 /* ---- GS state, for each of the two contexts (1; anything else is 2, as in GsState_SetAlpha) ---- */
 

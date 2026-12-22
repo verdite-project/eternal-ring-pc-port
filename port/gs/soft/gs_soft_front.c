@@ -363,6 +363,10 @@ static void upload(GsSoft *gs, const uint8_t *data, size_t bytes) {
     }
 }
 
+void gs_soft_no_mipmaps(GsSoft *gs, int off) {
+    gs->no_mipmaps = off;
+}
+
 void gs_soft_skip_drawing(GsSoft *gs, int skip) {
     gs->skip_drawing = skip;
 }
