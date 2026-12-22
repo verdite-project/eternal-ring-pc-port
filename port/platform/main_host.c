@@ -508,6 +508,7 @@ int main(int argc, char **argv) {
     port_memory_init();
     port_address_init();
     port_int_divide_init();
+    (void)port_wall_seconds(); /* (its first call starts the clock: before there is another thread to ask it) */
     choose_disc();
     port_disc_open(port_options.disc);
     if (!port_data_init(read_disc, NULL)) {
