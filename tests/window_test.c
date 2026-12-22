@@ -456,6 +456,12 @@ static void no_real_controllers(void) {
 static int open_unseen(void) {
     const char *driver;
 
+    /* in the environment too, by SDL3's name and SDL2's, which SDL_Quit does not touch */
+    if (SDL_setenv_unsafe("SDL_VIDEO_DRIVER", "dummy", 1) != 0 ||
+        SDL_setenv_unsafe("SDL_VIDEODRIVER", "dummy", 1) != 0) {
+        fprintf(stderr, "the environment cannot be set\n");
+        exit(1);
+    }
     if (!SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) ||
         (driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER)) == NULL || strcmp(driver, "dummy") != 0) {
         fprintf(stderr, "no dummy video driver to ask for\n");

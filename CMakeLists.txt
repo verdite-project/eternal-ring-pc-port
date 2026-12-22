@@ -435,6 +435,7 @@ if(SDL3_FOUND)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
         port/platform/play_input.c port/platform/input.c port/platform/window_size.c
         LIBS SDL3::SDL3 er_cjson m)
+    set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
 er_test(data_dir port/platform/data_dir.c)

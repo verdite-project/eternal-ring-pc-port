@@ -39,8 +39,8 @@ These are changes to the game's code, always on, as retail hangs or reads outsid
 - `tools/save_test.py --exe EXE --disc DISC --out DIR`: 19 cases through the game's own menus, headless, about 20 seconds:
   save, quit, load and save again with an equal state, the same for a save as late in the game as can be, both cards, a missing or full card, failures half way, damage.
 - By hand, 2026-12-22: that late save (level 99, 99 of each thing, all items taken, every flag and enemy count of the other
-  stages used) loaded, and each of the 53 other stages visited from it for five seconds with walking, a blow and all
-  enemies killed: no crash, no script fault. The flags are all 1, which no real game has, so this says nothing about
+  stages used) loaded, and each of the 53 other stages visited from it for five seconds with walking, a blow and
+  `kill`: no crash, no script fault. In 13, 17, 21 and 23 a script or message held the game at the end of them. The flags are all 1, which no real game has, so this says nothing about
   whether a stage looks right late in the game.
 - `--card-fault none|free:KB|write:BYTES|close` makes a card fail on purpose, `--do WHEN:save:PLACE` opens the save screen
   ([STAGES.md](STAGES.md)).
