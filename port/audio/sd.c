@@ -345,4 +345,6 @@ void sd_state(SoundStateFn bytes, void *user) {
     SOUND_STATE(call_time);
     SOUND_STATE(keyed_on_at);
     SOUND_STATE(key_ons);
+    spu2_sd_state(bytes, user);
+    note2pitch_init(); /* (a state loaded before the game started the sound finds the tables empty) */
 }

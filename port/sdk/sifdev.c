@@ -4,6 +4,7 @@
 
 #include "port/host.h"
 #include "port/platform.h"
+#include "port/savestate.h"
 #include "sdk/sifdev.h"
 
 #define SECTOR_BYTES 2048u
@@ -90,4 +91,9 @@ int sceWrite(int fd, void *buf, int nbyte) {
     (void)buf;
     (void)nbyte;
     return -1;
+}
+
+/* (a save state) */
+void port_sifdev_state(PortStateIo *io) {
+    PORT_STATE(io, files);
 }

@@ -2326,4 +2326,5 @@ void modhsyn_state(SoundStateFn bytes, void *user) {
     SOUND_STATE(pollPending);
     SOUND_STATE(mono);
     SOUND_STATE(randState);
+    sine_init(); /* (as in sd_state) */
 }
