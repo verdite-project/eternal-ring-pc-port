@@ -451,24 +451,35 @@ static void no_real_controllers(void) {
     CHECK(SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_DEVICE, "/nowhere", SDL_HINT_OVERRIDE));
 }
 
+/* Opens the window on the dummy driver, or not at all. SDL forgets its hints when it quits, so they are given again
+   each time: without them the machine's own driver would show a window. */
+static int open_unseen(void) {
+    const char *driver;
+
+    if (!SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) ||
+        (driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER)) == NULL || strcmp(driver, "dummy") != 0) {
+        fprintf(stderr, "no dummy video driver to ask for\n");
+        exit(1);
+    }
+    no_real_controllers();
+    if (!port_window_open(0)) {
+        return 0;
+    }
+    CHECK(strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
+    return 1;
+}
+
 int main(void) {
     static const PortWindowMenu menu = {is_open, event_for_menu, action_for_menu, draw_menu};
     static uint32_t pixels[640 * 480];
     PortGsFrame frame;
     PortPadState pad;
 
-    /* (before SDL starts: no other driver is tried) */
-    if (!SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE)) {
-        fprintf(stderr, "no dummy video driver to ask for\n");
-        return 1;
-    }
-    no_real_controllers();
     CHECK(!port_window_is_open());
-    if (!port_window_open(0)) {
+    if (!open_unseen()) {
         return 1;
     }
     CHECK(port_window_is_open() && port_window_handle() != NULL);
-    CHECK(strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
 
     memset(&frame, 0, sizeof(frame));
     port_window_present(&frame); /* nothing scanned out yet */
@@ -541,7 +552,7 @@ int main(void) {
     port_window_close();
     CHECK(!port_window_is_open());
     CHECK(port_window_kept_size().width == 1000 && port_window_kept_size().height == 700);
-    CHECK(port_window_open(0));
+    CHECK(open_unseen());
     if (port_window_is_open()) {
         int width = 0, height = 0;
 
