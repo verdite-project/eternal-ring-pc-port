@@ -21,10 +21,11 @@
 #include "port/platform.h"
 #include "survey.h"
 
-#define STEP 100.0f      /* the search's grid */
+#define STEP 50.0f      /* the search's grid */
+#define DROP 700.0f /* a fall of more than about 400 hurts a little (Player_FallToFloor: from 22 frames on) */
 #define PERIOD 4         /* vblanks from one decision to the next */
-#define MAX_NODES 60000
-#define HASH 0x20000
+#define MAX_NODES 250000
+#define HASH 0x100000
 #define MAX_LINES 512
 #define MAX_WAY 4096
 
@@ -35,6 +36,11 @@ typedef struct {
 } Node;
 
 static Node nodes[MAX_NODES];
+static struct {
+    s32 x, z;
+    char why;
+} refused[MAX_NODES];
+static s32 refused_count;
 static s32 node_count, hash[HASH], heap[MAX_NODES * 8], heap_count;
 static f32 origin[2], way[MAX_WAY][2];
 static s32 way_count, way_at;
@@ -123,6 +129,67 @@ static s32 pop(void) {
     return top;
 }
 
+/* an edge within a few steps that one would not come back from */
+static int edge_near(f32 x, f32 feet, f32 z) {
+    for (int i = 0; i < 8; i++) {
+        f32 far = i < 4 ? 80.0f : 170.0f;
+        DevFloor floor = dev_gathered_floor(x + (i % 4 == 0 ? far : i % 4 == 1 ? -far : 0.0f), feet,
+                                            z + (i % 4 == 2 ? far : i % 4 == 3 ? -far : 0.0f));
+
+        if (floor.found && (floor.kind == 1 || floor.kind == 2 || floor.height > feet + 200.0f)) {
+            return 1 + (i < 4);
+        }
+    }
+    return 0;
+}
+
+static void refuse(s32 x, s32 z, char why) {
+    if (refused_count < MAX_NODES) {
+        refused[refused_count].x = x;
+        refused[refused_count].z = z;
+        refused[refused_count++].why = why;
+    }
+}
+
+/* What the search saw, a letter for each 50 by 50, x to the right and z down: + the way, . reached, and why not:
+   # wall, ' nothing there, ~ deadly floor, v too deep a drop */
+static void draw_search(void) {
+    s32 low[2] = {0, 0}, high[2] = {0, 0}, wide;
+    char *map;
+
+    for (s32 i = 0; i < node_count; i++) {
+        low[0] = nodes[i].x < low[0] ? nodes[i].x : low[0];
+        low[1] = nodes[i].z < low[1] ? nodes[i].z : low[1];
+        high[0] = nodes[i].x > high[0] ? nodes[i].x : high[0];
+        high[1] = nodes[i].z > high[1] ? nodes[i].z : high[1];
+    }
+    low[0]--, low[1]--, high[0]++, high[1]++;
+    wide = high[0] - low[0] + 2;
+    map = malloc((size_t)wide * (size_t)(high[1] - low[1] + 1));
+    if (map == NULL) {
+        return;
+    }
+    memset(map, ' ', (size_t)wide * (size_t)(high[1] - low[1] + 1));
+    for (s32 i = 0; i < refused_count; i++) {
+        map[(refused[i].z - low[1]) * wide + refused[i].x - low[0]] = refused[i].why;
+    }
+    for (s32 i = 0; i < node_count; i++) {
+        if (nodes[i].closed) {
+            map[(nodes[i].z - low[1]) * wide + nodes[i].x - low[0]] = '.';
+        }
+    }
+    for (s32 i = 0; i < way_count; i++) {
+        map[((s32)lroundf((way[i][1] - origin[1]) / STEP) - low[1]) * wide +
+            (s32)lroundf((way[i][0] - origin[0]) / STEP) - low[0]] = '+';
+    }
+    port_log("route: what was seen, from x %.0f", origin[0] + (f32)low[0] * STEP);
+    for (s32 z = low[1]; z <= high[1]; z++) {
+        map[(z - low[1]) * wide + wide - 1] = 0;
+        port_log("route: %6.0f %s", origin[1] + (f32)z * STEP, &map[(z - low[1]) * wide]);
+    }
+    free(map);
+}
+
 /* A way from the player to x, z, or to the place reached that is nearest to it. Returns how far off it ends. */
 static f32 find_way(f32 x, f32 z) {
     static const s32 side[8][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
@@ -130,7 +197,7 @@ static f32 find_way(f32 x, f32 z) {
 
     dev_floors_gather();
     memset(hash, 0, sizeof(hash));
-    node_count = heap_count = 0;
+    node_count = heap_count = refused_count = 0;
     origin[0] = game_camera.pos[0];
     origin[1] = game_camera.pos[2];
     best = n = node_for(0, 0, player_render_work.eye_height_offset);
@@ -146,29 +213,42 @@ static f32 find_way(f32 x, f32 z) {
         if (nodes[n].left < nodes[best].left) {
             best = n;
         }
-        if (nodes[n].left < STEP * 0.75f) {
+        if (nodes[n].left < 75.0f) {
             break;
         }
         for (int i = 0; i < 8; i++) {
             s32 nx = nodes[n].x + side[i][0], nz = nodes[n].z + side[i][1], to;
             f32 wx = origin[0] + (f32)nx * STEP, wz = origin[1] + (f32)nz * STEP, cost;
-            DevFloor floor = dev_gathered_floor(wx, nodes[n].feet, wz);
+            /* (by way of the middle: steps and slopes rise by more than the game's 80 in a whole one) */
+            DevFloor floor = dev_gathered_floor(wx - (f32)side[i][0] * STEP * 0.5f, nodes[n].feet,
+                                                wz - (f32)side[i][1] * STEP * 0.5f);
             int walls;
 
-            if (!floor.found || floor.kind == 1 || floor.kind == 2 || floor.height > nodes[n].feet + 150.0f) {
+            if (floor.found) {
+                floor = dev_gathered_floor(wx, floor.height, wz);
+            }
+
+            if (!floor.found || floor.kind == 1 || floor.kind == 2 || floor.height > nodes[n].feet + DROP) {
+                refuse(nx, nz, !floor.found ? '\'' : floor.kind == 1 || floor.kind == 2 ? '~' : 'v');
                 continue;
             }
             to = node_for(nx, nz, floor.height);
             if (to < 0 || nodes[to].closed) {
                 continue;
             }
-            walls = dev_gathered_walls(wx, floor.height, wz, player_render_work.radius + 5.0f);
+            /* (closer than the player can be: the grid misses the middle of a narrow way, and the game pushes to it) */
+            walls = dev_gathered_walls(wx, floor.height, wz, player_render_work.radius * 0.7f);
             if (walls == 2) {
+                refuse(nx, nz, '#');
                 continue;
             }
             cost = nodes[n].cost + (i < 4 ? STEP : STEP * 1.4142f) * (walls == 1 ? 4.0f : 1.0f);
-            if (dev_gathered_walls(wx, floor.height, wz, player_render_work.radius + 50.0f)) {
-                cost += STEP;
+            if (floor.height > nodes[n].feet + 150.0f) {
+                cost += 500.0f; /* (only where there is no other way) */
+            }
+            cost += STEP * 4.0f * (f32)edge_near(wx, floor.height, wz);
+            if (dev_gathered_walls(wx, floor.height, wz, player_render_work.radius + 30.0f)) {
+                cost += STEP * 2.0f;
             }
             if (cost < nodes[to].cost) {
                 nodes[to].cost = cost;
@@ -189,8 +269,11 @@ static f32 find_way(f32 x, f32 z) {
         }
     }
     way_at = 0;
-    port_log("route: line %d: a way of %d steps to %.0f,%.0f, %.0f off (%d places looked at)", lines[line_at].line,
-             way_count, x, z, nodes[best].left, node_count);
+    port_log("route: line %d: from %.0f,%.0f, feet %.0f: a way of %d steps to %.0f,%.0f, %.0f off (%d places looked at)", lines[line_at].line,
+             origin[0], origin[1], player_render_work.eye_height_offset, way_count, x, z, nodes[best].left, node_count);
+    if (nodes[best].left > 200.0f) {
+        draw_search();
+    }
     return nodes[best].left;
 }
 
@@ -328,7 +411,7 @@ static int walk(f32 x, f32 z, f32 near) {
         return 0;
     }
     while (way_at < way_count - 1 &&
-           hypotf(way[way_at][0] - game_camera.pos[0], way[way_at][1] - game_camera.pos[2]) < STEP * 1.2f) {
+           hypotf(way[way_at][0] - game_camera.pos[0], way[way_at][1] - game_camera.pos[2]) < 90.0f) {
         way_at++;
     }
     if (way_at < way_count - 1) {
