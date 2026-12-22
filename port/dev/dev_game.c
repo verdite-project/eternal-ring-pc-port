@@ -289,6 +289,11 @@ static void enemy_cast(s32 index, s32 number) {
             port_log("dev: spell %d (%x) is of kind %d, range %.0f, speed %.1f", i, i, params->spell_id, params->range,
                      params->speed);
         }
+        for (s32 i = 1; i < 128; i++) {
+            if (spell_entry_table[i].spell_idx != 0xFF) {
+                port_log("dev: ring %d casts spell %d", 300 + i, spell_entry_table[i].spell_idx);
+            }
+        }
         return;
     }
     if (index >= stage_control->active_slots || !ctrl->active || ctrl->actor == NULL || number >= ENEMY_SPELLS) {

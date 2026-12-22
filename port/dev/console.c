@@ -12,6 +12,9 @@
      state              numbers of the game, as JSON
      set NAME[.I] N     changes one of them
      flag N             world flag N (stage * 64 + number)
+     actors, spells     the stage's actors and what is cast, as JSON
+     actor I WHAT N     health N, hurt N (as if the player did it), awake 0|1, ill K N, step N (the function at that distance
+                        from Actor_Update leads it from now on, as the game's own functions have it)
      card FAULT         the memory card is bad in this way from now on, as --card-fault has it; "ok": no more
      texts              what the last whole frame wrote: x, y, where it ended, y of its end, the letters it has no picture for,
                         and the text with its colours (JSON strings, a byte a letter)
@@ -25,6 +28,7 @@
 #include "game_work.h"
 #include "game/core.h"
 #include "game/effect.h"
+#include "game/entity.h"
 #include "game/gfx.h"
 #include "game/item.h"
 #include "game/libdev.h"
@@ -343,6 +347,68 @@ static void print_names(void) {
     printf("}\n");
 }
 
+/* ---- The stage's actors, and what is cast --------------------------------------------------------- */
+static void print_actors(void) {
+    printf("> [");
+    for (int i = 0, n = 0; i < stage_control->active_slots; i++) {
+        const ActorCtrl *ctrl = &active_actor_slots[i];
+        const ModelInstance *model = &stage_actor_model_slots[i];
+        long long step = ctrl->step_fn == NULL ? 0 : (long long)((intptr_t)ctrl->step_fn - (intptr_t)Actor_Update);
+
+        if (ctrl->entity_id == 0) {
+            continue;
+        }
+        printf("%s{\"actor\":%d,\"enemy\":%d,\"active\":%d,\"health\":%d,\"step\":%lld,\"timer\":%d,"
+               "\"pos\":[%.1f,%.1f,%.1f],\"yaw\":%.4f,\"flags\":%d,\"radius\":%.1f,\"height\":%.1f}",
+               n++ ? "," : "", i, ctrl->entity_id, ctrl->active, ctrl->health, step, ctrl->step_timer, model->pos[0],
+               model->pos[1], model->pos[2], model->rot[1], model->flags, model->radius, model->height);
+    }
+    printf("]\n");
+}
+
+static void print_spells(void) {
+    printf("> [");
+    for (int i = 0, n = 0; i < 0x200; i++) {
+        const Spell *spell = &menu_spell_slots[i];
+        long long owner = spell->owner == NULL ? -1 : (long long)(spell->owner - active_actor_slots);
+
+        if (spell->active) {
+            printf("%s{\"kind\":%d,\"owner\":%lld,\"side\":%d,\"state\":%d,\"timer\":%u,\"pos\":[%.1f,%.1f,%.1f]}",
+                   n++ ? "," : "", spell->spell_id, owner, (int)(spell->flags >> 8 & 3), spell->state, spell->timer,
+                   spell->pos[0], spell->pos[1], spell->pos[2]);
+        }
+    }
+    printf("]\n");
+}
+
+/* actor I health N, actor I hurt N (as by the player), actor I step N (the function at that distance from Actor_Update,
+   as the game's own functions queue it), actor I ill K N, actor I awake 0|1 */
+static int change_actor(const char *text) {
+    char what[16];
+    long long a = 0, b = 0;
+    int index, count = sscanf(text, "%d %15s %lld %lld", &index, what, &a, &b);
+    ActorCtrl *ctrl;
+
+    if (count < 3 || index < 0 || index >= stage_control->active_slots || active_actor_slots[index].entity_id == 0) {
+        return 0;
+    }
+    ctrl = &active_actor_slots[index];
+    if (strcmp(what, "health") == 0) {
+        ctrl->health = (s16)a;
+    } else if (strcmp(what, "hurt") == 0) {
+        ctrl->hit_damage = ctrl->player_damage = (s16)a;
+    } else if (strcmp(what, "awake") == 0) {
+        ctrl->active = a != 0;
+    } else if (strcmp(what, "ill") == 0 && count == 4 && a >= 0 && a < 8) {
+        ctrl->status_timers[a] = (s16)b;
+    } else if (strcmp(what, "step") == 0) {
+        entity_w31_d_queue_step_handler(ctrl, (ActorStepFn)((intptr_t)Actor_Update + (intptr_t)a));
+    } else {
+        return 0;
+    }
+    return 1;
+}
+
 /* ---- The commands -------------------------------------------------------------------------------- */
 static long long ask_at;
 static char picture_at[32];
@@ -391,6 +457,14 @@ static int command(char *line, long long vblank) {
         printf("> %d\n", number >= 0 && number < 6400 ? stage_world_flags[number] : -1);
         return 1;
     }
+    if (strcmp(line, "actors") == 0) {
+        print_actors();
+        return 1;
+    }
+    if (strcmp(line, "spells") == 0) {
+        print_spells();
+        return 1;
+    }
     if (strcmp(line, "texts") == 0) {
         print_texts();
         return 1;
@@ -426,6 +500,8 @@ static int command(char *line, long long vblank) {
         known = sscanf(rest, "%d %39[^\n]", &down, binding) == 2 && port_window_test_input(binding, down);
     } else if (strcmp(line, "act") == 0) {
         known = timed(rest, port_play_script_add);
+    } else if (strcmp(line, "actor") == 0) {
+        known = change_actor(rest);
     } else if (strcmp(line, "set") == 0) {
         known = set_number(rest);
     } else {

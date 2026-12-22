@@ -182,6 +182,15 @@ class Game:
         return json.loads(self.ask("state"))
 
     @property
+    def actors(self):
+        """by number: what it is, where, its health, the function that leads it (step: see tools/watch_names.py)"""
+        return {a["actor"]: a for a in json.loads(self.ask("actors"))}
+
+    @property
+    def spells(self):
+        return json.loads(self.ask("spells"))
+
+    @property
     def names(self):
         """the disc's tables: things by number, each as a dictionary; the shops as [kind, number, price]"""
         n = json.loads(self.ask("names"))
