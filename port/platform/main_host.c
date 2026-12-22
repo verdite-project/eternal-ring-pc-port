@@ -117,6 +117,7 @@ static void usage(FILE *out) {
         "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
         "  --invincible       (developers) health and magic stay full\n"
         "  --route FILE       (developers) press the pad's buttons so as to follow the way in FILE (docs/STAGES.md)\n"
+        "  --console          (developers) commands from standard input, in step with the game (docs/STAGES.md)\n"
         "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
         "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
         "                     below 200, weapons to 299, rings to 499, then gems)\n"
@@ -200,6 +201,7 @@ static void parse_options(int argc, char **argv) {
         {"--list-stages", &dev_options.list_stages},
         {"--invincible", &dev_options.invincible},
         {"--float-check", &dev_options.float_check},
+        {"--console", &dev_options.console},
     };
     static const struct {
         const char *name;

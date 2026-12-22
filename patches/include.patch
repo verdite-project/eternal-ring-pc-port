@@ -3024,6 +3024,27 @@ index 0000000000000000000000000000000000000000..f3d0cd53d25766b1b68431ab43ec35ee
 +void NativeModel_SetOwner(const void *owner, u32 life);
 +
 +#endif
+diff --git a/include/game/ring.h b/include/game/ring.h
+index f027c9c1e515a9b8aa8307bdd6d6f9f37f3a1fde..8164b9ecfdee85e16f4ff52b7988d7bab0378081 100644
+--- a/include/game/ring.h
++++ b/include/game/ring.h
+@@ -32,12 +32,10 @@ typedef struct {
+     s16 scroll;
+     s16 icon_id;
+     s32 result;
+-    char names[64][20];
+-    u8 pad_520[0xF00];
+-    s8 icon_ids[64];
+-    u8 pad_1460[0xC0];
+-    s8 magic_ids[64];
+-    u8 pad_1560[0xC0];
++    /* Room for 256 rows: the ring lists have up to 128. */
++    char names[256][20];
++    s8 icon_ids[256];
++    s8 magic_ids[256];
+     s8 chosen_counts[64]; /* the quantity picked in each row (gem shop, gem craft) */
+     s8 slot_indices[64];
+     s8 item_kinds[64];
 diff --git a/include/game/save.h b/include/game/save.h
 index 77dd1bf175ee756ba78baf0fc1da9c4ba23e99ea..18ae42ee8b4724eea249cdba4354eeb8e348aa18 100644
 --- a/include/game/save.h

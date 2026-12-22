@@ -96,8 +96,11 @@ int port_input_script_file(const char *path) {
     return understood;
 }
 
+static uint16_t holding; /* port_input_hold's */
+static int holds;
+
 int port_input_scripted(void) {
-    return press_count > 0;
+    return press_count > 0 || holds;
 }
 
 int port_input_script_add(const char *spec) {
@@ -140,6 +143,24 @@ int port_input_script_add(const char *spec) {
     return 1;
 }
 
+int port_input_hold(const char *names) {
+    uint16_t buttons = 0;
+
+    while (*names != 0) {
+        size_t length = strcspn(names, "+");
+        uint16_t bit = button_of(names, length);
+
+        if (bit == 0) {
+            return 0;
+        }
+        buttons |= bit;
+        names += length + (names[length] == '+');
+    }
+    holding = buttons;
+    holds |= buttons != 0;
+    return 1;
+}
+
 static PortPadState last_state = {0, 0x80, 0x80, 0x80, 0x80};
 
 PortPadState port_input_last(void) {
@@ -161,6 +182,7 @@ PortPadState port_input_state(long long vblank) {
             }
         }
     }
+    state.buttons |= holding;
     last_state = state;
     return state;
 }

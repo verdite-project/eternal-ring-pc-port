@@ -1,0 +1,418 @@
+/* --console (developers): commands from standard input, in lock-step with the game, for tests that look before they
+   press (tools/menu_test.py; docs/STAGES.md). The game stands still while it waits for one. An answer is a line that
+   begins with "> ". Each vblank asks here before the pad is read, so this works in play, in the game's menus and in its
+   card screens alike.
+
+     run N              go on for N vblanks, then ask again
+     hold B[+B]         these buttons of the pad are held from now on (none: "hold")
+     do VERB...         an action of --do, once the game can
+     key NAME           a key of the port's own (--keys), act ACTION[=AMOUNT][:HOLD] a play action (--act)
+     state              numbers of the game, as JSON
+     set NAME[.I] N     changes one of them
+     texts              what the last whole frame wrote: x, y, where it ended, y of its end, the letters it has no picture for,
+                        and the text with its colours (JSON strings, a byte a letter)
+     names              the names and descriptions of the game's things, and the texts of its lists, as JSON
+     picture            the next vblank's picture goes to --dump-frames; the answer is its number
+     quit               ends the program */
+#include <stdio.h>
+#include <string.h>
+
+#include "common.h"
+#include "game_work.h"
+#include "game/core.h"
+#include "game/effect.h"
+#include "game/gfx.h"
+#include "game/item.h"
+#include "game/libdev.h"
+#include "game/player.h"
+#include "game/ring.h"
+#include "game/ui.h"
+#include "port/console.h"
+#include "port/dev_options.h"
+#include "port/host_keys.h"
+#include "port/play_input.h"
+#include "port/platform.h"
+
+_Noreturn void exit(int code); /* (stdlib.h is the decomp's here) */
+int port_input_hold(const char *names); /* port/include/port/input.h, whose PAD_* are the game's names as well */
+
+/* ---- The texts of a frame ------------------------------------------------------------------------ */
+#define MOST_TEXTS 512
+#define TEXT_BYTES 240
+
+typedef struct {
+    int x, y, end_x, end_y, unknown;
+    char kind;
+    char text[TEXT_BYTES];
+} DrawnText;
+
+static DrawnText texts[2][MOST_TEXTS];
+static int text_count[2];
+static int writing; /* which of the two the frame under way fills */
+
+void port_console_text(char kind, int x, int y, int end_x, int end_y, int unknown, const char *text) {
+    DrawnText *t;
+
+    if (!dev_options.console || text_count[writing] == MOST_TEXTS) {
+        return;
+    }
+    t = &texts[writing][text_count[writing]++];
+    t->kind = kind;
+    t->x = x;
+    t->y = y;
+    t->end_x = end_x;
+    t->end_y = end_y;
+    t->unknown = unknown;
+    snprintf(t->text, sizeof(t->text), "%s", text);
+}
+
+/* the game reads its pad once a frame, before it draws */
+void port_console_frame(void) {
+    if (dev_options.console) {
+        writing ^= 1;
+        text_count[writing] = 0;
+    }
+}
+
+static void put_string(const char *text) {
+    putchar('"');
+    for (; *text != 0; text++) {
+        unsigned char c = (unsigned char)*text;
+
+        if (c < 0x20 || c > 0x7E || c == '"' || c == '\\') {
+            printf("\\u%04x", c);
+        } else {
+            putchar(c);
+        }
+    }
+    putchar('"');
+}
+
+static void print_texts(void) {
+    const DrawnText *t = texts[writing ^ 1];
+    int count = text_count[writing ^ 1];
+
+    printf("> [");
+    for (int i = 0; i < count; i++, t++) {
+        printf("%s[%d,%d,%d,%d,%d,\"%c\",", i ? "," : "", t->x, t->y, t->end_x, t->end_y, t->unknown, t->kind);
+        put_string(t->text);
+        putchar(']');
+    }
+    printf("]\n");
+}
+
+/* ---- The game's numbers --------------------------------------------------------------------------- */
+typedef struct {
+    const char *name;
+    void *at;
+    int size, count; /* bytes each (negative: signed), and how many */
+} Number;
+
+static int stage_now, list_rows, list_at, list_top, forge_state, forge_step, forge_ring, forge_slot;
+static int hour_now, day_now, forge_gems[6];
+
+static const Number numbers[] = {
+    {"level", &game_work_state.level, -2, 1},
+    {"hp", &game_work_state.cur_hp, -2, 1},
+    {"max_hp", &game_work_state.max_hp, -2, 1},
+    {"mp", &game_work_state.cur_mp, -2, 1},
+    {"max_mp", &game_work_state.max_mp, -2, 1},
+    {"exp", &game_work_state.exp, -4, 1},
+    {"next_exp", &game_work_state.next_exp, -4, 1},
+    {"charge", &game_work_state.ring_charge, -2, 1},
+    {"power", game_work_state.elem_power, -2, 8},
+    {"levels", game_work_state.elem_levels, -2, 8},
+    {"seen", game_work_state.ring_seen_bits, 4, 4},
+    {"walk_bob", &game_work_state.walk_bob, -1, 1},
+    {"rumble", &game_work_state.rumble_enabled, -1, 1},
+    {"ring_window", &game_work_state.ring_window_always, -1, 1},
+    {"analog", &game_work_state.pressure_mode, -1, 1},
+    {"sensitivity", &game_work_state.pressure_level, -1, 1},
+    {"gauge", &game_work_state.gauge_fade, -1, 1},
+    {"mono", &game_work_state.sound_mono, 1, 1},
+    {"volume", game_work_state.volume, 1, 2},
+    {"buttons", &game_work_state.button_config, 1, 1},
+    {"worn", game_work_state.equipped_rings, 1, 10},
+    {"worn_count", &game_work_state.equipped_ring_count, 1, 1},
+    {"ring_slot", &game_work_state.ring_slot, 1, 1},
+    {"active_item", &game_work_state.active_item, -2, 1},
+    {"ill", game_work_state.status_timers, -2, 8},
+    {"aura", player_render_work.aura_timers, -4, 4},
+    {"menu", &game_work_state.menu_request, -1, 1},
+    {"pause_menu", &game_work_state.ring_menu_open_timer, -1, 1},
+    {"paused", &game_work_state.clock_pause_b, -1, 1},
+    {"scene", &game_work_state.cam_anchor_flag_b, 1, 1},
+    {"message", &game_work_state.message_result, -4, 1},
+    {"death", &player_render_work.death_frames, 2, 1},
+    {"weapon", &player_render_work.accessory_id, 1, 1},
+    {"bought", &player_render_work.items_bought, -4, 1},
+    {"use_wait", &player_render_work.unk_1BC, -2, 1},
+    {"page", &ring_menu_work.state, -2, 1},
+    {"items", item_icon_flags, -1, 128},
+    {"weapons", ring_icon_flags, -1, 16},
+    {"rings", ring_owned_counts, -1, 128},
+    {"gems", magic_level_table, -1, 64},
+    {"gems_owned", &shop_gems_owned, -4, 1},
+    {"gems_needed", &shop_gems_needed, -4, 1},
+    {"gems_selected", &shop_gems_selected, -4, 1},
+    {"stage", &stage_now, -4, 1},
+    {"rows", &list_rows, -4, 1},
+    {"row", &list_at, -4, 1},
+    {"top", &list_top, -4, 1},
+    {"forge", &forge_state, -4, 1},
+    {"forge_step", &forge_step, -4, 1},
+    {"forge_ring", &forge_ring, -4, 1},
+    {"forge_slot", &forge_slot, -4, 1},
+    {"forge_gems", forge_gems, -4, 6},
+    {"hour", &hour_now, -4, 1},
+    {"day", &day_now, -4, 1},
+};
+#define NUMBER_COUNT (sizeof(numbers) / sizeof(numbers[0]))
+
+static void look(void) {
+    stage_now = current_stage_id;
+    hour_now = game_clock_state.hour;
+    day_now = game_clock_state.day;
+    if (ring_menu_buffer != NULL) {
+        list_rows = ring_menu_buffer->name_list.item_count;
+        list_at = ring_menu_buffer->name_list.selected;
+        list_top = ring_menu_buffer->name_list.scroll;
+    }
+    if (item_tex_state != NULL) {
+        forge_state = item_tex_state->state;
+        forge_step = item_tex_state->vars[0];
+        forge_ring = item_tex_state->slot_idx;
+        forge_slot = item_tex_state->gem_cursor;
+        for (int i = 0; i < 6; i++) {
+            forge_gems[i] = forge_orb_slots[i] != NULL ? forge_orb_slots[i]->magic_id : 0;
+        }
+    }
+}
+
+static size_t bytes(int size) {
+    return (size_t)(size < 0 ? -size : size);
+}
+
+static long long value_of(const Number *n, int i) {
+    const unsigned char *at = (const unsigned char *)n->at + (size_t)i * bytes(n->size);
+    int32_t word;
+    int16_t half;
+
+    switch (n->size) {
+    case -4:
+        memcpy(&word, at, 4);
+        return word;
+    case 4:
+        memcpy(&word, at, 4);
+        return (uint32_t)word;
+    case -2:
+        memcpy(&half, at, 2);
+        return half;
+    case 2:
+        memcpy(&half, at, 2);
+        return (uint16_t)half;
+    case -1:
+        return (signed char)*at;
+    default:
+        return *at;
+    }
+}
+
+static void print_state(void) {
+    look();
+    printf("> {\"vblank\":%lld", (long long)port_vblank_count());
+    for (size_t k = 0; k < NUMBER_COUNT; k++) {
+        printf(",\"%s\":%s", numbers[k].name, numbers[k].count > 1 ? "[" : "");
+        for (int i = 0; i < numbers[k].count; i++) {
+            printf("%s%lld", i ? "," : "", value_of(&numbers[k], i));
+        }
+        printf("%s", numbers[k].count > 1 ? "]" : "");
+    }
+    printf("}\n");
+}
+
+static int set_number(const char *text) {
+    char name[32];
+    long long value;
+    int index = 0;
+
+    if (sscanf(text, "%31[a-z_].%d %lld", name, &index, &value) != 3) {
+        index = 0;
+        if (sscanf(text, "%31[a-z_] %lld", name, &value) != 2) {
+            return 0;
+        }
+    }
+    for (size_t k = 0; k < NUMBER_COUNT; k++) {
+        if (strcmp(name, numbers[k].name) == 0 && index >= 0 && index < numbers[k].count) {
+            memcpy((unsigned char *)numbers[k].at + (size_t)index * bytes(numbers[k].size), &value, bytes(numbers[k].size));
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void print_names(void) {
+    if (item_info_table == NULL || spell_entry_table == NULL) {
+        printf("> null\n"); /* (not loaded yet) */
+        return;
+    }
+    printf("> {\"items\":[");
+    for (int i = 0; i < 128; i++) {
+        printf("%s[", i ? "," : "");
+        put_string(item_info_table[i].name);
+        putchar(',');
+        put_string(item_info_table[i].desc);
+        printf(",%d]", item_info_table[i].use_kind);
+    }
+    printf("],\"weapons\":[");
+    for (int i = 0; i < 16; i++) {
+        printf("%s[", i ? "," : "");
+        put_string(ring_info_table[i].name);
+        putchar(',');
+        put_string(ring_info_table[i].desc);
+        printf("]");
+    }
+    printf("],\"rings\":[");
+    for (int i = 0; i < 128; i++) {
+        printf("%s[", i ? "," : "");
+        put_string(spell_entry_table[i].name);
+        putchar(',');
+        put_string(spell_entry_table[i].desc);
+        printf(",%d,%d,%d]", spell_entry_table[i].mp_cost, spell_entry_table[i].unk_06, spell_entry_table[i].load_flag);
+    }
+    printf("],\"gems\":[");
+    for (int i = 0; i < 64; i++) {
+        printf("%s[", i ? "," : "");
+        put_string(magic_info_table[i].name);
+        putchar(',');
+        put_string(magic_info_table[i].desc);
+        printf(",%d,%d]", magic_info_table[i].level, magic_info_table[i].unk_00);
+    }
+    printf("],\"shops\":[");
+    for (int s = 0; s < 2; s++) {
+        int first = 1;
+
+        printf("%s[", s ? "," : "");
+        for (int i = 0; i < 64; i++) {
+            const RingShopSlot *slot = &shop_inventory_slots[s][i];
+
+            if (slot->active) {
+                printf("%s[%d,%d,%d]", first ? "" : ",", slot->kind, slot->item_id, slot->price);
+                first = 0;
+            }
+        }
+        printf("]");
+    }
+    printf("],\"menus\":[");
+    for (int m = 0; m <= 20; m++) {
+        printf("%s[", m ? "," : "");
+        for (int i = 0; i < effect_config_menus[m].item_count && i < 8; i++) {
+            printf("%s", i ? "," : "");
+            put_string(effect_config_menus[m].labels[i]);
+        }
+        printf("]");
+    }
+    printf("],\"stage\":");
+    put_string(stage_names[current_stage_id]);
+    printf("}\n");
+}
+
+/* ---- The commands -------------------------------------------------------------------------------- */
+static long long ask_at;
+static char picture_at[32];
+
+static void answer(const char *text) {
+    printf("> %s\n", text);
+}
+
+static int timed(const char *text, int (*add)(const char *)) {
+    char line[160];
+
+    snprintf(line, sizeof(line), "%lld:%s", (long long)port_vblank_count() + 1, text);
+    return add(line);
+}
+
+static int do_soon(const char *text) {
+    char line[160];
+
+    snprintf(line, sizeof(line), "0:%s", text);
+    return dev_option_do(line);
+}
+
+/* one command; 0 when the game is to go on */
+static int command(char *line, long long vblank) {
+    char *rest = line + strcspn(line, " ");
+    int known = 1;
+
+    if (*rest != 0) {
+        *rest++ = 0;
+    }
+    if (strcmp(line, "run") == 0) {
+        long long count = 1;
+
+        (void)sscanf(rest, "%lld", &count);
+        ask_at = vblank + (count > 0 ? count : 1);
+        return 0;
+    }
+    if (strcmp(line, "state") == 0) {
+        print_state();
+        return 1;
+    }
+    if (strcmp(line, "texts") == 0) {
+        print_texts();
+        return 1;
+    }
+    if (strcmp(line, "names") == 0) {
+        print_names();
+        return 1;
+    }
+    if (strcmp(line, "picture") == 0) {
+        /* (the picture of this vblank is taken after the pad is asked, or before: the next one is safe) */
+        snprintf(picture_at, sizeof(picture_at), "%lld", vblank + 1);
+        port_options.dump_at = picture_at;
+        printf("> %lld\n", vblank + 1);
+        return 1;
+    }
+    if (strcmp(line, "quit") == 0) {
+        answer("bye");
+        fflush(stdout);
+        exit(0);
+    }
+    if (strcmp(line, "hold") == 0) {
+        known = port_input_hold(rest);
+    } else if (strcmp(line, "do") == 0) {
+        known = do_soon(rest);
+    } else if (strcmp(line, "key") == 0) {
+        known = timed(rest, port_host_keys_script);
+    } else if (strcmp(line, "act") == 0) {
+        known = timed(rest, port_play_script_add);
+    } else if (strcmp(line, "set") == 0) {
+        known = set_number(rest);
+    } else {
+        known = 0;
+    }
+    answer(known ? "ok" : "not understood");
+    return 1;
+}
+
+void port_console_vblank(long long vblank) {
+    static char line[256];
+
+    if (!dev_options.console || vblank <= 0) {
+        return;
+    }
+    if (vblank >= ask_at) {
+        uint32_t mode = port_host_float_begin();
+
+        printf("> at %lld\n", vblank);
+        do {
+            fflush(stdout);
+            if (fgets(line, sizeof(line), stdin) == NULL) {
+                exit(0); /* (whoever asked is gone) */
+            }
+            line[strcspn(line, "\r\n")] = 0;
+        } while (command(line, vblank));
+        fflush(stdout);
+        port_host_float_end(mode);
+    }
+}
