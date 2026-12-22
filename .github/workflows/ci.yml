@@ -1,0 +1,84 @@
+# Configures the PC port (which proves the patches apply to the pinned decomp), builds it and runs the unit tests:
+# Linux with gcc and with clang, and Windows with llvm-mingw and SDL3. After Citadel's ci.yml. No disc is involved:
+# nothing here runs the game.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        preset: [linux-gcc, linux-clang]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+      - name: Build
+        run: cmake --build out/${{ matrix.preset }}
+      - name: Unit tests
+        run: ctest --test-dir out/${{ matrix.preset }} --output-on-failure --timeout 120
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      LLVM_MINGW: "20260616"
+      SDL3_VERSION: "3.4.20"
+      NINJA_VERSION: "1.12.1"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      # 7-Zip, not unzip: some Windows runner images ship Git Bash without unzip.
+      - name: Download llvm-mingw, SDL3 and Ninja
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          cd "$RUNNER_TEMP/tools"
+          lm="llvm-mingw-$LLVM_MINGW-ucrt-x86_64"
+          curl -fsSL -o lm.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW/$lm.zip"
+          7z x -y -bso0 -bsp0 lm.zip
+          curl -fsSL -o sdl.zip "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-devel-$SDL3_VERSION-mingw.zip"
+          7z x -y -bso0 -bsp0 sdl.zip
+          curl -fsSL -o ninja.zip "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-win.zip"
+          7z x -y -bso0 -bsp0 -oninja ninja.zip
+          tools="$(cygpath -m "$RUNNER_TEMP/tools")"
+          echo "$tools/$lm/bin" >> "$GITHUB_PATH"
+          echo "$tools/ninja" >> "$GITHUB_PATH"
+          echo "SDL3_DIR=$tools/SDL3-$SDL3_VERSION/x86_64-w64-mingw32/lib/cmake/SDL3" >> "$GITHUB_ENV"
+      - name: Tool versions
+        run: |
+          which clang cmake ninja
+          clang --version
+          cmake --version
+      - name: Configure
+        run: cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR"
+      - name: Build
+        run: cmake --build out/windows-clang
+      - name: Unit tests
+        run: ctest --test-dir out/windows-clang --output-on-failure --timeout 120
+      - name: Starts (--help)
+        run: |
+          out/windows-clang/eternal-ring.exe --help > help.txt 2>&1 || true
+          cat help.txt
+          grep -q -- '--disc' help.txt

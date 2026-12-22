@@ -1,0 +1,282 @@
+/* The GS: the GIF packets VIF1, VU1 and DMA channel 2 send it go to the renderer (--renderer), and at each vblank the
+   renderer scans out a picture from the privileged registers (0x12000000, which the game writes in the register
+   pages). The window shows those pictures; --dump-frames writes them as PNG files; --record-gs writes what the GS was
+   given, for the replay tools. With --compare NAME a second renderer gets every packet too: at each dumped vblank both
+   pictures are written (frame_N_<renderer>.png) and how far they differ is logged. After Citadel's gs.c, without what
+   its scene renderer needs (meshes, pictures between two vblanks, live options).
+
+   The game's thread only: the DMA controller runs on it (port/platform/dmac.c), and so do vblanks
+   (port/platform/kernel.c). */
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "port/gs_backend.h"
+#include "port/gs_stream.h"
+#include "port/host.h"
+#include "port/platform.h"
+#include "port/png.h"
+#include "port/vblank_list.h"
+#include "port/window.h"
+#include "port/zones.h"
+
+#define GS_PRIVILEGED 0x12000000u
+#define GS_CSR 0x12001000u
+#define CSR_FIELD (1u << 13)
+
+/* The renderers built in: each folder under port/gs that is there (CMakeLists.txt defines ER_HAVE_*) */
+#ifdef ER_HAVE_SOFT
+extern const PortGsRenderer port_gs_soft;
+#endif
+#ifdef ER_HAVE_PARALLEL
+extern const PortGsRenderer port_gs_parallel;
+#endif
+#ifdef ER_HAVE_NATIVE
+extern const PortGsRenderer port_gs_native;
+#endif
+
+/* the first is what runs without --renderer */
+static const struct {
+    const char *name;
+    const PortGsRenderer *renderer; /* NULL: packets are dropped */
+} renderers[] = {
+#ifdef ER_HAVE_NATIVE
+    {"native", &port_gs_native},
+#endif
+#ifdef ER_HAVE_SOFT
+    {"soft", &port_gs_soft},
+#endif
+#ifdef ER_HAVE_PARALLEL
+    {"gs", &port_gs_parallel},
+#endif
+    {"none", NULL},
+};
+#define RENDERER_COUNT (sizeof(renderers) / sizeof(renderers[0]))
+
+static const PortGsRenderer *renderer, *reference; /* reference: --compare's */
+static uint32_t *frame_pixels, *reference_pixels;  /* PORT_GS_FRAME_PIXELS each */
+static long long vblanks;
+static GsStreamWriter *recording; /* --record-gs */
+
+/* ---- --record-gs ------------------------------------------------------------------------------- */
+static void close_recording(void) {
+    if (!gs_stream_close(recording)) {
+        port_log("record-gs: %s is incomplete (a write failed)", port_options.record_gs);
+    }
+    recording = NULL;
+}
+
+/* whether this vblank is recorded (from --record-from on); opens the file at the first */
+static int recording_now(void) {
+    if (port_options.record_gs == NULL || vblanks < port_options.record_from) {
+        return 0;
+    }
+    if (recording == NULL) {
+        recording = gs_stream_create(port_options.record_gs);
+        if (recording == NULL) {
+            PORT_FATAL("--record-gs: the file cannot be written");
+        }
+        if (atexit(close_recording) != 0) {
+            PORT_FATAL("atexit");
+        }
+        port_log("record-gs: recording to %s from vblank %lld", port_options.record_gs, vblanks);
+    }
+    return 1;
+}
+
+/* ---- The renderers' start and end ----------------------------------------------------------------- */
+void port_gs_shutdown(void) {
+    port_window_close(); /* (it may draw on the renderer's device) */
+    if (renderer != NULL) {
+        renderer->close();
+        renderer = NULL;
+    }
+    if (reference != NULL) {
+        reference->close();
+        reference = NULL;
+    }
+    free(frame_pixels);
+    free(reference_pixels);
+    frame_pixels = reference_pixels = NULL;
+}
+
+static uint32_t *alloc_picture(void) {
+    uint32_t *p = malloc((size_t)PORT_GS_FRAME_PIXELS * sizeof(uint32_t));
+
+    if (p == NULL) {
+        PORT_FATAL("no memory for the pictures");
+    }
+    return p;
+}
+
+static const PortGsRenderer *renderer_named(const char *name) {
+    for (size_t i = 0; i < RENDERER_COUNT; i++) {
+        if (strcmp(renderers[i].name, name) == 0) {
+            return renderers[i].renderer;
+        }
+    }
+    fprintf(stderr, "no renderer named %s in this build; there are:", name);
+    for (size_t i = 0; i < RENDERER_COUNT; i++) {
+        fprintf(stderr, " %s", renderers[i].name);
+    }
+    fputc('\n', stderr);
+    exit(2);
+}
+
+void port_gs_init(void) {
+    renderer = port_options.renderer != NULL ? renderer_named(port_options.renderer) : renderers[0].renderer;
+    reference = port_options.compare != NULL ? renderer_named(port_options.compare) : NULL;
+    if (reference != NULL && (renderer == NULL || reference == renderer)) {
+        PORT_FATAL("--compare %s: that needs another renderer to compare with (--renderer)", port_options.compare);
+    }
+    if (renderer == NULL) {
+        port_log("renderer: none (the GS's packets are dropped)");
+        return;
+    }
+    /* compared pictures must be the same vblank's */
+    if (!renderer->open(reference != NULL ? PORT_GS_PICTURE_SAME_VBLANK : PORT_GS_PICTURE_LATER, 1, 1)) {
+        renderer = NULL;
+        PORT_FATAL("the renderer did not start (--renderer none runs without one)");
+    }
+    if (reference != NULL && !reference->open(PORT_GS_PICTURE_SAME_VBLANK, 1, 1)) {
+        reference = NULL;
+        PORT_FATAL("the --compare renderer did not start");
+    }
+    /* after the renderers open: a graphics driver's own exit handlers, registered as it loads, must run after these
+       close */
+    if (atexit(port_gs_shutdown) != 0) {
+        PORT_FATAL("atexit");
+    }
+    frame_pixels = alloc_picture();
+    if (reference != NULL) {
+        reference_pixels = alloc_picture();
+    }
+    port_log("renderer: %s", renderer->name);
+}
+
+/* ---- What the game sends -------------------------------------------------------------------------- */
+void port_gs_gif(int path, const void *data, size_t bytes) {
+    static ZoneId zone;
+    int zoned;
+
+    if (bytes == 0) {
+        return;
+    }
+    if (recording_now()) {
+        gs_stream_gif(recording, path, data, bytes);
+    }
+    zoned = port_zone_begin(port_zone_named(&zone, "gs: GIF packets", ZONE_WORK));
+    if (renderer != NULL) {
+        renderer->gif(path, data, bytes);
+    }
+    if (reference != NULL) {
+        reference->gif(path, data, bytes);
+    }
+    if (zoned) {
+        port_zone_end(zone);
+    }
+}
+
+void port_gs_read_back(void *data, size_t bytes) {
+    size_t got = renderer != NULL && renderer->read_back != NULL ? renderer->read_back(data, bytes) : 0;
+
+    if (got < bytes) {
+        memset((uint8_t *)data + got, 0, bytes - got);
+    }
+}
+
+/* ---- Pictures ----------------------------------------------------------------------------------- */
+static void dump(const PortGsFrame *frame, const char *suffix) {
+    char path[4096];
+    int n = snprintf(path, sizeof(path), "%s/frame_%06lld%s%s.png", port_options.dump_frames, vblanks,
+                     suffix[0] != 0 ? "_" : "", suffix);
+
+    if (n < 0 || (size_t)n >= sizeof(path)) {
+        PORT_FATAL("--dump-frames: the folder's name is too long");
+    }
+    if (!port_png_write(path, frame->rgba, frame->width, frame->height)) {
+        port_log("dump-frames: %s not written", path);
+    }
+}
+
+/* How far the picture is from the reference's: the share of pixels off by more than 8 in a channel, and the mean
+   difference */
+static void compare(const PortGsFrame *drawn, const PortGsFrame *other, int field) {
+    uint64_t off = 0, sum = 0, pixels;
+
+    if (drawn->width != other->width || drawn->height != other->height) {
+        port_log("compare %lld (field %d): %s %ux%u, %s %ux%u", vblanks, field, renderer->name, drawn->width,
+                 drawn->height, reference->name, other->width, other->height);
+        return;
+    }
+    pixels = (uint64_t)drawn->width * drawn->height;
+    for (uint64_t i = 0; i < pixels; i++) {
+        int worst = 0;
+
+        for (int c = 0; c < 3; c++) {
+            int d = abs((int)((drawn->rgba[i] >> (8 * c)) & 0xFF) - (int)((other->rgba[i] >> (8 * c)) & 0xFF));
+
+            sum += (uint64_t)d;
+            worst = d > worst ? d : worst;
+        }
+        off += worst > 8;
+    }
+    port_log("compare %lld (field %d): %ux%u, %.2f%% of pixels off by more than 8, mean difference %.2f", vblanks, field,
+             drawn->width, drawn->height, pixels ? 100.0 * (double)off / (double)pixels : 0.0,
+             pixels ? (double)sum / (double)(pixels * 3) : 0.0);
+}
+
+static int dumping_now(void) {
+    if (port_options.dump_frames == NULL) {
+        return 0;
+    }
+    if (port_options.dump_at != NULL) {
+        return vblank_list_has(port_options.dump_at, vblanks);
+    }
+    return port_options.dump_every > 0 && vblanks >= port_options.dump_from && vblanks % port_options.dump_every == 0;
+}
+
+void port_gs_vblank(void) {
+    static ZoneId zone;
+    const uint64_t *privileged = EE_HW(const uint64_t *, GS_PRIVILEGED);
+    int field = (*EE_HW(volatile uint64_t *, GS_CSR) & CSR_FIELD) != 0;
+    PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS};
+    int dumping, showing, got, zoned;
+
+    if (recording_now()) {
+        gs_stream_vsync(recording, privileged, field);
+    }
+    vblanks++;
+    showing = port_window_is_open();
+    if (renderer == NULL) {
+        if (showing) {
+            port_window_present(&frame); /* (black, and the window's events) */
+        }
+        return;
+    }
+    dumping = dumping_now();
+    zoned = port_zone_begin(port_zone_named(&zone, "gs: the renderer's vsync", ZONE_WORK));
+    got = renderer->vsync(privileged, field, dumping || showing ? &frame : NULL);
+    if (zoned) {
+        port_zone_end(zone);
+    }
+    if (reference != NULL) {
+        PortGsFrame other = {0, 0, reference_pixels, PORT_GS_PIXELS};
+
+        if (reference->vsync(privileged, field, dumping ? &other : NULL) && got && dumping) {
+            dump(&frame, renderer->name);
+            dump(&other, reference->name);
+            compare(&frame, &other, field);
+        }
+    } else if (got && dumping) {
+        dump(&frame, "");
+    }
+    if (showing) {
+        if (!got) {
+            frame.width = frame.height = 0;
+        }
+        port_window_present(&frame);
+    }
+    port_zone_picture(); /* (the frame profiler's picture) */
+}

@@ -1,0 +1,178 @@
+/* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
+/* The host side of the PC port: what port/platform provides to the rest of port/ (not to the game).
+   Modelled on Holyland's port/include/port/platform.h, cut down to what this port has so far. */
+#ifndef PORT_PLATFORM_H
+#define PORT_PLATFORM_H
+
+#include <stddef.h>
+#include <stdint.h>
+
+/* ---- Start-up -------------------------------------------------------------------------------- */
+
+/* The game's main (src/game/core/main.c's main, renamed by the build). */
+int er_game_main(void);
+
+/* What the command line asked for (port/platform/main_host.c). */
+typedef struct {
+    const char *disc;        /* --disc: the disc image (.iso or .chd) */
+    long long frames;        /* --frames: stop after this many vblanks (0: run on) */
+    int fast;                /* --fast: do not hold the game to 59.94 vblanks a second */
+    int headless;            /* --headless: no window */
+    int no_audio;            /* --no-audio: no sound device is opened */
+    int trace_kernel;        /* --trace-kernel: log thread and semaphore calls */
+    const char *renderer;    /* --renderer: none, or one of port/platform/gs.c's table */
+    const char *compare;     /* --compare NAME: a second renderer given the same packets, its pictures compared */
+    const char *dump_frames; /* --dump-frames DIR: the scanned-out pictures as PNG files there */
+    long long dump_every;    /* --dump-every N: every Nth vblank's picture (1) */
+    long long dump_from;     /* --dump-from V: none before vblank V (0) */
+    const char *dump_at;     /* --dump-at V,V,...: only these vblanks' pictures dumped (with --dump-frames) */
+    const char *saves;       /* --saves DIR: where the memory card's folder is (the data folder's saves) */
+    const char *record_gs;   /* --record-gs FILE: what the GS is given, recorded (port/include/port/gs_stream.h) */
+    long long record_from;   /* --record-from V: from vblank V (0) */
+    int clock_fixed;         /* --clock: the drive's clock starts at clock_fields and runs with the EE's time */
+    int clock_fields[6];     /* year, month (1-12), day, hour, minute, second */
+} PortOptions;
+extern PortOptions port_options;
+
+/* The data folder (port/include/port/data_dir.h): saves, settings, captures */
+const char *port_data_dir(void);
+
+/* ---- Host time (port/platform/host_time.c) --------------------------------------------------- */
+
+/* Seconds on a monotonic clock. */
+double port_wall_seconds(void);
+/* The clock port_wall_seconds reads, raw (CLOCK_MONOTONIC's ns; Windows: QueryPerformanceCounter), and its rate */
+uint64_t port_ticks(void);
+double port_ticks_per_second(void);
+/* Sleeps about that many seconds. */
+void port_sleep(double seconds);
+
+/* ---- Fibers (port/platform/fiber.c) ---------------------------------------------------------
+   Each EE thread is a fiber of the host's main thread: one runs at a time, and a switch happens
+   only where the kernel makes one. */
+typedef struct PortFiber PortFiber;
+
+/* The calling host thread as a fiber (the EE's main thread). */
+PortFiber *port_fiber_main(void);
+/* A fiber that will run entry(arg) when first switched to. entry must not return. */
+PortFiber *port_fiber_create(size_t stack_size, void (*entry)(void *), void *arg);
+/* Frees a fiber that is not running. */
+void port_fiber_delete(PortFiber *fiber);
+/* Saves the running fiber in from and runs to. */
+void port_fiber_switch(PortFiber *from, PortFiber *to);
+/* Whether an address is in the EE threads' fibers' stacks (a crash there has no thread start to report it). */
+int port_fiber_stack_has(const void *address);
+
+/* ---- The EE's integer division (port/platform/int_divide.c) --------------------------------
+   INT_MIN / -1 gives INT_MIN and remainder 0, as the EE's DIV does, where x86's IDIV traps; a division
+   by zero says where it was before the program ends (the PS2 stops there too). */
+void port_int_divide_init(void);
+
+/* ---- The EE's float unit -------------------------------------------------------------------
+   The EE's FPU rounds toward zero, reads denormals as zero and flushes results that would be one to
+   zero. The EE threads' fibers run with the SSE unit set the same way (MXCSR, which each fiber keeps as
+   its own), so the game's float C computes as on the PS2. Host code that formats or parses numbers on
+   the game's fibers switches to the host's mode around it (port_host_float_begin/end). */
+#define PORT_MXCSR_EE 0xFFC0u   /* exceptions masked, round toward zero, FTZ, DAZ */
+#define PORT_MXCSR_HOST 0x1F80u /* exceptions masked, round to nearest */
+#define PORT_MXCSR_FLAGS 0x003Fu /* the sticky exception flags (a save state keeps them, not the mode) */
+/* The MXCSR an EE thread's fiber starts with. */
+uint32_t port_ee_mxcsr(void);
+#if (defined(__x86_64__) || defined(__i386__)) && defined(__GNUC__)
+/* the builtins, not <xmmintrin.h>: with gcc it includes <stdlib.h>, which in the game's files is the decomp's */
+static inline uint32_t port_host_float_begin(void) {
+    uint32_t saved = __builtin_ia32_stmxcsr();
+
+    __builtin_ia32_ldmxcsr(PORT_MXCSR_HOST);
+    return saved;
+}
+static inline void port_host_float_end(uint32_t saved) {
+    __builtin_ia32_ldmxcsr(saved);
+}
+#elif defined(_M_X64)
+#include <xmmintrin.h>
+static inline uint32_t port_host_float_begin(void) {
+    uint32_t saved = _mm_getcsr();
+
+    _mm_setcsr(PORT_MXCSR_HOST);
+    return saved;
+}
+static inline void port_host_float_end(uint32_t saved) {
+    _mm_setcsr(saved);
+}
+#else
+static inline uint32_t port_host_float_begin(void) {
+    return 0;
+}
+static inline void port_host_float_end(uint32_t saved) {
+    (void)saved;
+}
+#endif
+
+/* ---- The EE kernel and its clock (port/platform/kernel.c) -----------------------------------
+   Time is the EE's bus clock (147.456 MHz), counted by the host: it moves only at vblank waits and
+   at the calls a game polls in a loop, so the same input gives the same run. */
+#define EE_BUS_HZ 147456000u
+void port_kernel_init(void);
+/* Runs game_main as the EE's main thread; returns its result when it returns. */
+int port_kernel_run(int (*game_main)(void));
+uint64_t port_ee_cycles(void);
+uint64_t port_vblank_count(void);
+/* Moves EE time on by that many bus cycles (and runs what comes due): for calls the game polls. */
+void port_kernel_spend(uint32_t cycles);
+/* Runs interrupt handlers that are due, without moving time. */
+void port_kernel_poll(void);
+/* Waits for the next vblank (the game's sceGsSyncV and the like). */
+void port_vsync(void);
+
+/* ---- The DMA controller (port/platform/dmac.c) ---------------------------------------------- */
+/* Runs every channel the game started, to its end (on the calling thread). */
+void port_dmac_wake(void);
+/* Of the channels in `wanted`, those that ended since the last call (their end interrupts are due). */
+uint32_t port_dmac_ends(uint32_t wanted);
+
+/* ---- Where the graphics channels end (port/platform/vif1.c, port/platform/gs.c) ------------- */
+/* Resets VIF1 (its registers and FIFO) and VU1 (stops it), as VIF1_FBRST and VU1's FBRST bit do. */
+void port_vif1_reset(void);
+void port_vu1_reset(void);
+/* VIF1 and VU1 (port/platform/vif1.c, vu1.c), run as DMA channel 1 feeds them */
+/* Takes VIF codes and their data, in 32-bit words (any split: a command may span two calls). */
+void port_vif1_feed(const uint32_t *words, size_t count);
+/* XGKICK: sends the GIF packet at a VU1 data address (in qwords) by PATH1. */
+void port_gif_path1_kick(uint32_t address);
+/* The bytes of the GIF packet XGKICK would send from address, into out (32 KB); returns its size. */
+size_t port_gif_path1_read(uint32_t address, uint8_t *out);
+
+/* MPG wrote micro memory: decode it again. */
+void port_vu1_micro_written(void);
+uint8_t *port_vu1_micro(void);
+uint8_t *port_vu1_data(void);
+/* Runs a microprogram from an address (in instructions) to its end, with VIF1's TOP and ITOP. */
+void port_vu1_start(uint32_t address, uint32_t top, uint32_t itop);
+/* MSCNT: runs on from where the last one ended. */
+void port_vu1_continue(uint32_t top, uint32_t itop);
+/* A GIF packet on PATH1, 2 or 3: whole qwords. */
+void port_gs_gif(int path, const void *data, size_t bytes);
+/* The GS's memory read back into data (the transfer its registers set up, local to host): sceGsExecStoreImage's */
+void port_gs_read_back(void *data, size_t bytes);
+
+/* Starts the renderer --renderer names (after the disc and before the game). */
+void port_gs_init(void);
+/* The window and the renderers closed, before the program exits. Again later does nothing. */
+void port_gs_shutdown(void);
+void port_gs_vblank(void);            /* port/platform/gs.c: the field turns over, the picture is shown */
+void port_pad_poll(long long vblank); /* port/sdk/libpad.c: read the controller */
+
+/* ---- The disc (port/platform/disc.c) ------------------------------------------------------- */
+/* Opens the user's disc image (an .iso or a .chd) and lists its files; fatal if it cannot. */
+void port_disc_open(const char *path);
+/* A file the game names ("cdrom0:\\IOP\\PADMAN.IRX;1", any case): its first sector and size. 0: none. */
+int port_disc_find(const char *name, uint32_t *lsn, uint32_t *size);
+/* Reads whole sectors; 0 when any is past the disc's end or cannot be read. */
+int port_disc_read(uint32_t lsn, uint32_t sectors, void *buffer);
+
+/* ---- Logging --------------------------------------------------------------------------------- */
+/* One line to stderr with a "[port] " prefix, formatted in the host's float mode. */
+void port_log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+
+#endif

@@ -1,0 +1,344 @@
+/* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
+/* The program's entry: reads the command line, sets up the PS2's stand-ins, and runs the game's main as the EE's main
+   thread (port/platform/kernel.c). */
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "port/crash_note.h"
+#include "port/data_dir.h"
+#include "port/game_data.h"
+#include "port/host.h"
+#include "port/input.h"
+#include "port/log_ring.h"
+#include "port/platform.h"
+#include "port/sanitize.h"
+#include "port/sound_iop.h"
+#include "port/thread_name.h"
+#include "port/vblank_list.h"
+#include "port/version.h"
+#include "port/window.h"
+
+#if PORT_ASAN
+/* ASan's defaults for this program (ASAN_OPTIONS overrides them): no fake stacks, which would keep
+   locals outside the EE threads' stacks, where they have no EE address (the game sends packets it builds
+   on the stack by DMA); no leak check at exit */
+const char *__asan_default_options(void) {
+    return "detect_stack_use_after_return=0:detect_leaks=0";
+}
+#endif
+
+PortOptions port_options;
+
+/* (the last lines are kept too: port/include/port/log_ring.h) */
+void port_log(const char *fmt, ...) {
+    uint32_t mode = port_host_float_begin();
+    char line[LOG_RING_LINE_BYTES];
+    va_list args;
+
+    fputs("[port] ", stderr);
+    va_start(args, fmt);
+    vfprintf(stderr, fmt, args);
+    va_end(args);
+    fputc('\n', stderr);
+    va_start(args, fmt);
+    vsnprintf(line, sizeof(line), fmt, args);
+    va_end(args);
+    log_ring_add(line);
+    port_host_float_end(mode);
+}
+
+static void usage(FILE *out) {
+    fputs(
+        "usage: eternal-ring --disc PATH [options]\n"
+        "  --disc PATH        your Eternal Ring disc (USA, SLUS-20015) as an .iso or .chd\n"
+        "  --frames N         stop after N vblanks\n"
+        "  --fast             do not hold the game to 59.94 vblanks a second\n"
+        "  --headless         no window, and no sound device\n"
+        "  --no-audio         no sound device\n"
+        "  --renderer NAME    native, soft (the reference), gs (paraLLEl-GS) or none, as far as built in; the first\n"
+        "                     of these that is there by default\n"
+        "  --compare NAME     a second renderer draws too; --dump-frames writes both pictures and says how they\n"
+        "                     differ\n"
+        "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
+        "                     vblank V with --dump-from V)\n"
+        "  --dump-at V,V,...  with --dump-frames: only these vblanks' pictures\n"
+        "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
+        "                     every time); the host's time by default\n"
+        "  --saves DIR        the memory card is the folder DIR/mc0 (the data folder's saves/mc0)\n"
+        "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
+        "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
+        "  --trace-kernel     (developers) log thread and semaphore calls\n"
+        "ER_DATA_DIR names the folder for saves and settings.\n",
+        out);
+}
+
+/* --clock YYYY-MM-DDTHH:MM:SS (Holyland's parse_clock): exactly that shape, digits where they go */
+static int parse_clock(const char *text) {
+    static const char shape[] = "0000-00-00T00:00:00";
+    static const int at[6] = {0, 5, 8, 11, 14, 17}, digits[6] = {4, 2, 2, 2, 2, 2};
+    int *f = port_options.clock_fields;
+
+    if (strlen(text) != sizeof(shape) - 1) {
+        return 0;
+    }
+    for (size_t k = 0; k < sizeof(shape) - 1; k++) {
+        if (shape[k] == '0' ? !isdigit((unsigned char)text[k]) : text[k] != shape[k]) {
+            return 0;
+        }
+    }
+    for (int k = 0; k < 6; k++) {
+        f[k] = 0;
+        for (int d = 0; d < digits[k]; d++) {
+            f[k] = f[k] * 10 + (text[at[k] + d] - '0');
+        }
+    }
+    if (f[0] < 2000 ||
+        f[0] > 2099 || f[1] < 1 || f[1] > 12 || f[2] < 1 || f[2] > 31 || f[3] < 0 || f[3] > 23 || f[4] < 0 ||
+        f[4] > 59 || f[5] < 0 || f[5] > 59) {
+        return 0;
+    }
+    port_options.clock_fixed = 1;
+    return 1;
+}
+
+static void bad_option(const char *option, const char *wants, const char *got) {
+    fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
+    exit(2);
+}
+
+static long long number(const char *option, const char *text) {
+    char *end;
+    long long value = strtoll(text, &end, 10);
+
+    if (end == text || *end != 0 || value < 0) {
+        bad_option(option, "a number", text);
+    }
+    return value;
+}
+
+static void parse_options(int argc, char **argv) {
+    static const struct {
+        const char *name;
+        int *flag;
+    } flags[] = {
+        {"--fast", &port_options.fast},
+        {"--headless", &port_options.headless},
+        {"--no-audio", &port_options.no_audio},
+        {"--trace-kernel", &port_options.trace_kernel},
+    };
+    static const struct {
+        const char *name;
+        const char **text;
+    } texts[] = {
+        {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
+        {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
+        {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
+        {"--record-gs", &port_options.record_gs},
+    };
+    static const struct {
+        const char *name;
+        long long *value;
+    } numbers[] = {
+        {"--frames", &port_options.frames},
+        {"--dump-every", &port_options.dump_every},
+        {"--dump-from", &port_options.dump_from},
+        {"--record-from", &port_options.record_from},
+    };
+
+    port_options.dump_every = 1;
+    for (int i = 1; i < argc; i++) {
+        const char *arg = argv[i];
+        const char *value;
+        int known = 0;
+
+        if (strcmp(arg, "--help") == 0 || strcmp(arg, "-h") == 0) {
+            usage(stdout);
+            exit(0);
+        }
+        for (size_t k = 0; k < sizeof(flags) / sizeof(flags[0]); k++) {
+            if (strcmp(arg, flags[k].name) == 0) {
+                *flags[k].flag = known = 1;
+            }
+        }
+        if (known) {
+            continue;
+        }
+        value = i + 1 < argc ? argv[i + 1] : NULL;
+        if (value != NULL) {
+            for (size_t k = 0; k < sizeof(texts) / sizeof(texts[0]); k++) {
+                if (strcmp(arg, texts[k].name) == 0) {
+                    *texts[k].text = value;
+                    known = 1;
+                }
+            }
+            for (size_t k = 0; k < sizeof(numbers) / sizeof(numbers[0]); k++) {
+                if (strcmp(arg, numbers[k].name) == 0) {
+                    *numbers[k].value = number(arg, value);
+                    known = 1;
+                }
+            }
+            if (strcmp(arg, "--clock") == 0) {
+                if (!parse_clock(value)) {
+                    bad_option(arg, "YYYY-MM-DDTHH:MM:SS (2000 to 2099)", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--press") == 0) {
+                if (!port_input_script_add(value)) {
+                    bad_option(arg, "VBLANK:BUTTON[+BUTTON...][:HOLD]", value);
+                }
+                known = 1;
+            }
+        }
+        if (!known) {
+            fprintf(stderr, "%s: not an option%s\n", arg, value == NULL ? ", or its value is missing" : "");
+            usage(stderr);
+            exit(2);
+        }
+        i++; /* (the value) */
+    }
+    if (port_options.dump_at != NULL && !vblank_list_valid(port_options.dump_at)) {
+        bad_option("--dump-at", "V[,V|A-B...]", port_options.dump_at);
+    }
+}
+
+#ifdef _WIN32
+#include <windows.h>
+/* A crash on Windows says where it was (Holyland's crash_report): `llvm-addr2line -f -e eternal-ring.exe ADDRESS` names
+   the place. A crash in a driver or a Vulkan layer is not in eternal-ring.exe: "module+offset" says which module. */
+static void crash_where(const void *address, char *out, size_t size) {
+    HMODULE module = NULL;
+    char path[MAX_PATH] = "?";
+    const char *name;
+
+    if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                           (LPCSTR)address, &module) &&
+        module != NULL) {
+        GetModuleFileNameA(module, path, sizeof(path));
+    }
+    name = strrchr(path, '\\');
+    snprintf(out, size, "%s+0x%llx", name != NULL ? name + 1 : path,
+             (unsigned long long)((const char *)address - (const char *)module));
+}
+
+/* the callers, unwound from each module's .pdata (no symbols here: llvm-addr2line names eternal-ring.exe's) */
+static void crash_callers(const CONTEXT *crashed) {
+#if defined(_M_X64) || defined(__x86_64__)
+    CONTEXT context = *crashed;
+    char where[MAX_PATH + 32];
+
+    for (int depth = 0; depth < 32 && context.Rip != 0; depth++) {
+        DWORD64 base = 0;
+        PRUNTIME_FUNCTION function = RtlLookupFunctionEntry(context.Rip, &base, NULL);
+
+        if (function == NULL) {
+            context.Rip = *(DWORD64 *)context.Rsp; /* a leaf: the return address is on the stack */
+            context.Rsp += 8;
+        } else {
+            void *handler_data = NULL;
+            DWORD64 frame = 0;
+
+            RtlVirtualUnwind(UNW_FLAG_NHANDLER, base, context.Rip, function, &context, &handler_data, &frame, NULL);
+        }
+        if (context.Rip == 0) {
+            break;
+        }
+        crash_where((const void *)context.Rip, where, sizeof(where));
+        fprintf(stderr, "[port]   called from %p (%s)\n", (void *)context.Rip, where);
+    }
+#else
+    (void)crashed;
+#endif
+}
+
+static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
+    static volatile LONG reported;
+    char where[MAX_PATH + 32];
+
+    if (InterlockedExchange(&reported, 1) != 0) {
+        return EXCEPTION_CONTINUE_SEARCH; /* (said once) */
+    }
+
+    crash_where(e->ExceptionRecord->ExceptionAddress, where, sizeof(where));
+    fprintf(stderr, "[port] crashed: exception 0x%08lx at %p (%s)\n", (unsigned long)e->ExceptionRecord->ExceptionCode,
+            e->ExceptionRecord->ExceptionAddress, where);
+    fprintf(stderr, "[port] on thread %lu%s%s\n", (unsigned long)GetCurrentThreadId(),
+            port_crash_note()[0] ? ", which was " : " (no note of what it was doing)", port_crash_note());
+    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && e->ExceptionRecord->NumberParameters >= 2) {
+        fprintf(stderr, "[port] (a %s of %p)\n", e->ExceptionRecord->ExceptionInformation[0] ? "write" : "read",
+                (void *)e->ExceptionRecord->ExceptionInformation[1]);
+    }
+    crash_callers(e->ContextRecord);
+    fflush(stderr);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+/* The game runs on fibers of our own (port/platform/fiber.c): a crash on one never reaches the unhandled exception
+   filter, which Windows calls from a thread's start, so the program ended with 0xC0000005 and not a word. The
+   game's code handles no exceptions (an integer division is int_divide.c's, which goes first), so one there is the
+   end: said here, as the filter would. */
+static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
+    switch (e->ExceptionRecord->ExceptionCode) {
+    case EXCEPTION_ACCESS_VIOLATION:
+    case EXCEPTION_ILLEGAL_INSTRUCTION:
+    case EXCEPTION_PRIV_INSTRUCTION:
+    case EXCEPTION_IN_PAGE_ERROR:
+    case EXCEPTION_INT_DIVIDE_BY_ZERO:
+    case EXCEPTION_STACK_OVERFLOW:
+        if (port_fiber_stack_has((const void *)(uintptr_t)e->ContextRecord->Rsp)) {
+            return crash_report(e);
+        }
+        break;
+    default:
+        break;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+#endif
+
+static const char *read_env(const char *name) {
+    return getenv(name);
+}
+
+const char *port_data_dir(void) {
+    static char folder[4096];
+
+    if (folder[0] == 0 && !data_dir_resolve(data_dir_this_system(), read_env, folder, sizeof(folder))) {
+        PORT_FATAL("the data folder's name is too long");
+    }
+    return folder;
+}
+
+static int read_disc(void *disc, uint32_t lsn, uint32_t sectors, void *buffer) {
+    (void)disc;
+    return port_disc_read(lsn, sectors, buffer);
+}
+
+int main(int argc, char **argv) {
+    port_name_thread("eternal-ring"); /* (the game's thread: the frame profiler's lane) */
+#ifdef _WIN32
+    SetUnhandledExceptionFilter(crash_report);
+    AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
+#endif
+    parse_options(argc, argv);
+    port_log("Eternal Ring %s%s(%s)%s; data folder %s", port_version, port_version[0] ? " " : "", port_build_rev,
+             port_build_optimized ? "" : ", NOT OPTIMIZED: slow, a developer's Debug build", port_data_dir());
+    port_memory_init();
+    port_address_init();
+    port_int_divide_init();
+    port_disc_open(port_options.disc);
+    if (!port_data_init(read_disc, NULL)) {
+        PORT_FATAL("the game's data: %s", port_data_error());
+    }
+    port_gs_init();
+    if (!port_options.headless && !port_window_open()) {
+        port_log("no window: running headless");
+        port_options.headless = 1;
+    }
+    /* a headless run is silent */
+    port_sound_init(!port_options.headless && !port_options.no_audio);
+    port_kernel_init();
+    return port_kernel_run(er_game_main);
+}
