@@ -1422,7 +1422,8 @@ void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t wi
             break;
         if (!half.image)
             half = gpu.make_image(picture_.format, (from->width + 1) / 2, (from->height + 1) / 2,
-                                  VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                                  VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                      VK_IMAGE_USAGE_SAMPLED_BIT); // (every image has a view, which needs a use)
         if (!half.image)
             break;
         gpu.barrier(half.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,

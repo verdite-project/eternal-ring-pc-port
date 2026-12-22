@@ -1085,6 +1085,18 @@ void test_menu() {
     CHECK(render_read_window(1, pixels.data(), w, h) && at(305, 110) == 0x28C864, "the texture is still there");
     render_ui(nullptr);
     CHECK(render_read_window(1, pixels.data(), w, h) && at(110, 110) == 0, "the menu is still there");
+
+    // A picture eight times as large as the window: each of its pixels counts, so thin lines give one even grey
+    settings(false, [](RenderSettings &x) { x.width = 2560, x.height = 1920; });
+    begin();
+    for (int i = 0; i < 640; i++) // (one column in four white)
+        sprite(style_of(RENDER_OPAQUE), float(i), 0, float(i) + 0.25f, 224, 255, 255, 255, 128);
+    render_frame_end();
+    CHECK(render_read_window(1, pixels.data(), 320, 240), "no picture fitted to a small window");
+    int uneven = 0;
+    for (int i = 0; i < 320 * 240; i++)
+        uneven += std::abs(int(pixels[size_t(i)] & 255) - 64) > 1;
+    CHECK(!uneven, "%d pixels of a large picture fitted to a small window are not the middle of its own", uneven);
 }
 
 void test_window() {
