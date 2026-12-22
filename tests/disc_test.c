@@ -78,11 +78,13 @@ int main(int argc, char **argv) {
     check(port_disc_read(23, 1, sector) && sector[0] == 0x5A && sleeps == 0, "a good read waits for nothing");
     check(!port_disc_read(23, 2, sector) && !port_disc_read(99, 1, sector) && sleeps == 0,
           "sectors past the disc's end are refused at once");
+    (void)port_disc_read(16, 1, sector); /* (so that sector 23 is not left in the C library's buffer) */
     write_image(17);
     back_after = 4;
     memset(sector, 0, sizeof(sector));
     check(port_disc_read(23, 1, sector) && sector[0] == 0x5A && sector[SECTOR - 1] == 0x5A && sleeps == 4,
           "read once the image is back");
+    (void)port_disc_read(16, 1, sector);
     write_image(17);
     sleeps = 0;
     back_after = 0;
