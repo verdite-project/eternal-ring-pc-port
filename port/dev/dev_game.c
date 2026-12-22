@@ -5,6 +5,7 @@
 #include "common.h"
 #include "actor.h"
 #include "game_work.h"
+#include "game/collision.h"
 #include "game/core.h"
 #include "game/entity.h"
 #include "game/gfx.h"
@@ -121,6 +122,7 @@ static void place_player(const f32 *place, f32 pitch, f32 yaw) {
     player_render_work.floor_height = player_render_work.eye_height_offset;
     player_render_work.falling = 0;
     player_render_work.climbing = 0;
+    func_00121720(); /* the floor there, and with it the area whose models are drawn, as when a stage begins */
 }
 
 static ModelInstance *model_of(DevKind kind, s32 index) {

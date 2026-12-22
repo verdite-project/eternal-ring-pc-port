@@ -7,6 +7,7 @@ For each stage (or each entrance, --entrances) it starts the game there (--start
 no way to die, and plays a script made from the plan's name and the stage's number, so the same each time:
 
     walk    walks, turns, looks, swings the weapon, casts, and opens the menu (the default)
+    views   stands before up to 24 things all over the stage: for looking at
     actors  goes to each actor, waits, fights it and kills it
     things  goes to each prop and item and uses it, and reads what is said
     rings   casts every ring (one stage is enough)
@@ -44,6 +45,7 @@ class Script:
 
     def __init__(self, seed):
         self.at = 60
+        self.pictures = 0
         self.lines = []
         self.random = random.Random(seed)
 
@@ -91,6 +93,19 @@ def plan_walk(stage, info, ids):
     s.wander(4)
     s.press("triangle", 6, 50)
     s.do("report", 60)
+    return [s]
+
+
+def plan_views(stage, info, ids):
+    """stands before things all over the stage: pictures that show more than the wall one walked into"""
+    s = Script(f"views {stage}")
+    s.advance(3)
+    things = [f"{kind}:{i}" for kind, count in (("prop", info["props"]), ("actor", info["actors"]),
+                                                ("item", info["items"])) for i in range(count)]
+    views = things[::max(len(things) // 24, 1)][:24]
+    s.pictures = len(views)
+    for thing in views:
+        s.do(f"near:{thing}", 60)
     return [s]
 
 
@@ -149,7 +164,8 @@ def plan_items(stage, info, ids):
     return [s]
 
 
-PLANS = {"walk": plan_walk, "actors": plan_actors, "things": plan_things, "rings": plan_rings, "items": plan_items}
+PLANS = {"walk": plan_walk, "views": plan_views, "actors": plan_actors, "things": plan_things, "rings": plan_rings,
+         "items": plan_items}
 
 
 def list_stages(options):
@@ -194,7 +210,7 @@ def play(options, name, place, script):
         old.unlink()
     (folder / "do.txt").write_text("\n".join(script.lines) + "\n")
     frames = script.at + 60
-    every = max(frames // max(options.pictures, 1), 1)
+    every = max(frames // max(script.pictures or options.pictures, 1), 1)
     command = [options.exe, "--headless", "--no-audio", "--fast", "--clock", "2001-01-01T00:00:00", "--disc", options.disc,
                "--renderer", options.renderer, "--frames", str(frames), "--start-stage", place, "--give", "all",
                "--do", f"@{folder / 'do.txt'}"]

@@ -33,7 +33,8 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 ## The tour
 
 `tools/stage_tour.py --exe EXE --disc DISC --out DIR` plays the stages, at most three at a time, and says which crashed,
-did not end, logged an error or drew black. Its plans: `walk` (walks, fights, casts, opens the menu), `actors` (goes to
+did not end, logged an error or drew black. Its plans: `walk` (walks, fights, casts, opens the menu), `views` (stands before things all over the
+stage), `actors` (goes to
 each enemy, fights and kills it), `things` (uses each prop and item, talks), `rings`, `items`. `--stages`, `--part K/N`,
 `--entrances` choose. The pictures and logs are the game's and stay on your machine. `--renderer none` is quicker, for
 everything but the pictures.
@@ -42,11 +43,14 @@ everything but the pictures.
 
 2026-12-21, the plan `walk` for all 55 stages, one entrance each, about 2,000 vblanks:
 
-- Windows, software renderer, six pictures of each, looked at by eye. There is no PS2 to compare with.
+- Windows, software renderer, six pictures of each, looked at by eye. Many show little but the wall the script walked
+  into, so they say that a stage draws, not that all of it does. There is no PS2 to compare with.
 - Linux with AddressSanitizer and UndefinedBehaviorSanitizer and `--float-check`, `--renderer none`. (The VU1 programs
   do not run without a renderer.) Left: stage 99, where one key of an enemy's animation has a rotation of 4.4e33 on the
   disc. It is no fault of the port's.
-- The plan `actors` for stage 64, on Windows.
+- The plan `actors` for stage 64, on Windows: the Colossus stands there with an effect on each hand.
+- The plan `views` for stages 1 and 2. In stage 1 the round hall has walls and no floor when one is put there; not yet
+  known whether that is the game's (a script swaps the stage's pieces) or a fault.
 
 Not run yet: the other entrances, and the plans `actors`, `things`, `rings` and `items` for the rest; bosses, the game
 over and the ending; the ring menu's own pages.
