@@ -16,7 +16,6 @@ static struct {
     uint64_t alpha[2], test[2];
     uint8_t fog[3];
     int building;
-    int half_line, shown_half_line; /* this frame's, and the last finished one's */
     uint32_t number;
     int have_camera, camera_new, cut_next;
     float view[4][4];
@@ -51,7 +50,6 @@ void native_frame_end(void) {
         return;
     }
     now.building = 0;
-    now.shown_half_line = now.half_line;
     port_hand_of_frame(hand, &follows);
     render_frame_hand(hand, follows != 0);
     render_frame_end();
@@ -81,7 +79,7 @@ void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
     now.number++;
     state_loaded = 0;
     now.building = 1;
-    now.half_line = half_line != 0;
+    info.half_line = half_line != 0;
     now.camera_new = now.have_camera;
     render_frame_begin(&info);
 }
@@ -132,10 +130,6 @@ int bridge_drawing(const char *tag) {
         return 0;
     }
     return 1;
-}
-
-bool bridge_half_line(void) {
-    return now.shown_half_line != 0;
 }
 
 uint32_t bridge_frame_number(void) {
