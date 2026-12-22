@@ -17,22 +17,23 @@ what is hard in Holyland's renderer has nothing to do here.
 ## The frame
 
 ```
-render_frame_begin -> set_camera, draw_model, draw_quad, capture ... (any order, any time) -> render_frame_end
+render_frame_begin -> add_camera, draw, sprite, triangles, capture ... (any order) -> render_frame_end
 ```
 
 - **Order is the call order.** The game relies on it (weapon first, translucents after opaques, text over panels, the
-  first drawn wins at equal Z). Nothing is sorted. Neighbouring draws of one pipeline are joined.
+  first drawn wins at equal Z). Nothing is sorted. Each part of a mesh is one draw
+  call; 3,000 of them and 180,000 triangles take 2 ms a picture at 1920x1440 with 4 samples (RTX 5080), so joining is not needed.
 - A frame is **immutable once ended** and holds all it needs: cameras, instances with their matrices, lights, materials,
   texture references, quads. It can be drawn any number of times, at any time `t` between it and the frame before, at any
   size. High frame rates, screenshots and comparison all use that one property.
 - **Passes** are a list, not a graph: one colour and one depth image, broken only where a draw reads the frame
-  (`capture`), then the finishing steps (anti-aliasing, output). There are at most a few a frame.
+  (`capture`), then the copy to the window. There are at most a few a frame.
 
 ## Meshes and instances
 
 - A **mesh** is made once from a model's packet or strip data: triangles, vertices of position, normal, uv, colour and
   bone index, and parts (a run of triangles with one texture). Skinned actors, sky, particles and shadow receivers are
-  the same mesh type. Whole models draw in one or a few calls.
+  the same mesh type. 
 - Packets the game edits in place (colour, waves, mirroring) are handled by what the edit means: a tint and uv or normal
   wave are instance parameters; anything else marks the mesh dirty and it is made again.
 - An **instance** has bone matrices, lights, fog, tint, material overrides and an **identity**.
@@ -54,12 +55,13 @@ multiplied and, in alpha, how much of the frame to remove:
 | mix f | `(Cs*(1-f), 1-f)` | same |
 | subtract | `(Cs*As, 0)` | reverse subtract, ONE, ONE |
 
-`As` above 1.0 is exact for add and subtract. For "over" it would need a negative factor; it is held to 1 and
-**counted**, and the count decides whether anything more is built.
+`As` above 1.0 is exact for add and subtract. For "over" it would need a negative factor; it is held to 1, and the
+renderer **names each draw tag that asked for it** (once in the log, all in `render_over_above_one`). The first runs through
+the stages settle whether anything more is built.
 
 ## Textures
 
-- **Identity is content.** `render/texmem` keeps a copy of the PS2's texture memory on the CPU: uploads and scroll copies
+- **Identity is content.** `port/render/texmem` keeps a copy of the PS2's texture memory on the CPU: uploads and scroll copies
   land in it in the GS's layout (8-bit textures lie in 32-bit uploads, so the layout matters). A draw's TEX0 is resolved
   **when the draw is made**: the texels and palette are hashed, and the hash finds a GPU texture or decodes one. Versions
   per page skip hashing what has not changed.
@@ -85,12 +87,13 @@ D16 answer does not apply: this game's Z is 24 bits deep and its tie rule is the
 ## Clipping, fog, interpolation
 
 The PS2 drops triangles that reach behind the eye or past its drawing range; the GPU clips them. Fog is worked out per
-pixel by the same formula. Colour stays linear on the screen, as on the PS2. `strict` restores dropping and
-per-vertex fog.
+pixel by the same formula. Vertex colours are
+interpolated in the triangle's plane; the PS2's go linearly over the screen, which makes shading slide on large slanted
+triangles as the camera moves. `strict` restores dropping, per-vertex fog and the PS2's colours.
 
 ## Reading the frame
 
-`render_capture()` copies the frame so far to a picture that later quads use as a texture. It covers the ring menu's
+`render_capture()` copies the frame so far to a picture that later quads use as a texture (up to 4 a frame). It covers the ring menu's
 background and the ripple (a capture before each of its three passes). Restoring the frame after the menu is
 not needed: the next frame draws all of it.
 
@@ -98,6 +101,7 @@ not needed: the next frame draws all of it.
 
 - **Resolution**: the picture is drawn at the window's size, or 1x to 8x of 640x448. Always whole frames of 448 lines or
   more, never fields.
+- **Edges**: multisampling, up to 8 samples (`samples`), resolved at each capture and at the end. Cut-outs keep hard edges.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
   around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
@@ -105,29 +109,41 @@ not needed: the next frame draws all of it.
 
 ## Pictures between game frames
 
-The game steps at 60 Hz, so this is for 120 Hz and up. When frame N ends, pictures are drawn at `t` between N-1 and N
-over the next 1/60 s. The PS2 shows N one vsync after it was begun, so this adds no delay to what the PS2 had.
+The game steps at 60 Hz, so for now this is for 120 Hz and up. When frame N ends, pictures are drawn at `t` between N-1 and N
+over the next step. The PS2 shows N one vsync after it was begun, so by this reasoning nothing is added to the PS2's
+delay. **Not measured**: once the port has a window, the time from a button to the picture must be measured with
+pictures between on and off before this is called true.
 
 - Instances pair **by identity** (`RenderId`: the owner object, its generation, a pass number). Never by draw order or
   shape. No partner: drawn as N has it.
 - Camera: turn by the shortest arc, position and focal length in a line. Bones: element by element.
-- **Cuts**: the game says so (`camera.cut`, `instance.cut`: stage change, teleport, respawn). A jump over a set distance or
-  0.8 radians is also a cut.
-- 2D, fades and texture animation step at 60 Hz.
+- **Cuts**: the game says so (`camera.cut`, `instance.cut`: stage change, teleport, respawn). A jump faster than a set speed, or a
+  turn of more than 0.8 radians in a step, is also a cut.
+- 2D, fades and texture animation move with the game's steps.
 - Draws that exist only in N-1 are not drawn.
+
+## Speed
+
+The game counts frames, not time. A PS2 frame that took longer than a vsync slowed the whole game down. **The port does
+not copy that slowdown** (the owner's decision, 2026-12-21): game speed depends neither on the picture rate nor on load,
+and a stage that proves to be tuned around the slowdown is fixed to work at full speed.
+
+A higher game tick rate is wanted later, so nothing in the renderer assumes 1/60 s: each frame carries the length of its
+step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limits for cuts are speeds.
 
 ## Both renderers on one frame
 
 - `--renderer soft` and `native` run the same game code with the same input. In a compare run the patched draw functions
   do **both**: send their packets to the software GS and describe the draw natively. The run dumps both pictures.
 - **`strict`** makes the native renderer reproduce the PS2's sampling: 640x224 with the field's half line, GS pixel centres,
-  4-bit filter weights, whole Z, per-vertex fog, dropped triangles. Strict against soft finds mistakes. Strict against
+  4-bit filter weights, whole Z, per-vertex fog, screen-linear colour, dropped triangles. Strict against soft finds mistakes. Strict against
   default shows exactly what the improvements change.
-- Every draw carries a tag, so a differing pixel can be traced to the function that drew it (`render_stats`, tag picture).
+- Every draw carries a tag, so a differing pixel can be traced to the function that drew it (a picture of tags is still to be built).
 
 ## Vulkan
 
-- 1.3 core: dynamic rendering, synchronization2, descriptor indexing, `shaderDrawParameters`. No vendor extensions, no
+- 1.3 core: dynamic rendering, synchronization2, descriptor indexing, buffer device address, timeline semaphore,
+  `shaderDemoteToHelperInvocation`. No vendor extensions, no
   interlock, no subgroup or ray features. Formats: RGBA8, D32F, both guaranteed. Works on NVIDIA, AMD, Intel and lavapipe (CI).
 - volk loads Vulkan. A small block allocator of our own; the renderer has few, long-lived allocations.
 - Two frames in flight, per-frame arenas for instances, quads and draw records.
@@ -152,7 +168,7 @@ over the next 1/60 s. The PS2 shows N one vsync after it was begun, so this adds
 
 ## Risks
 
-- An "over" draw with alpha above 1.0 (counted).
+- An "over" draw with alpha above 1.0 (named in the log).
 - Every in-place packet edit must be found when patching; a debug check hashes packets of clean meshes and reports a
   change nobody declared.
 - Culling widened too little shows as pop-in at the sides; each stage is toured at 21:9.
