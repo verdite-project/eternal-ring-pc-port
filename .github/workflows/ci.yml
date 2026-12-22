@@ -87,10 +87,15 @@ jobs:
         run: cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR" -DER_GLSLANG="$GLSLANG"
       - name: Build
         run: cmake --build out/windows-clang
-      - name: Unit tests
-        run: ctest --test-dir out/windows-clang --output-on-failure --timeout 120
-      - name: Starts (--help)
+      # First, so that a program that does not start (a missing DLL waits for a click that never comes) is a failure
+      # within a minute.
+      - name: The programs start
+        timeout-minutes: 2
         run: |
-          out/windows-clang/eternal-ring.exe --help > help.txt 2>&1 || true
+          timeout 30 out/windows-clang/eternal-ring.exe --help > help.txt 2>&1 || true
           cat help.txt
           grep -q -- '--disc' help.txt
+          timeout 60 out/windows-clang/er_render_test.exe memory
+      - name: Unit tests
+        timeout-minutes: 15
+        run: ctest --test-dir out/windows-clang --output-on-failure --timeout 120
