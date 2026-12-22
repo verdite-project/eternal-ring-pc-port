@@ -224,6 +224,7 @@ set_source_files_properties(port/platform/vu1.c PROPERTIES COMPILE_OPTIONS "-fro
 add_library(er_port STATIC
     port/platform/crash_note.c
     port/platform/data_dir.c
+    port/platform/data_folder.c
     port/platform/disc.c
     port/platform/disc_image.c
     port/platform/dmac.c
@@ -240,6 +241,9 @@ add_library(er_port STATIC
     port/platform/memory.c
     port/platform/pacing.c
     port/platform/png.c
+    port/platform/settings.c
+    port/platform/settings_apply.c
+    port/platform/settings_table.c
     port/platform/vblank_list.c
     port/platform/vif1.c
     port/platform/vu1.c
@@ -289,16 +293,19 @@ target_compile_options(er_gs_stream PRIVATE -Wall -Wextra -Wshadow)
 
 include(cmake/libchdr.cmake) # CHD disc images (port/platform/disc_image.c)
 er_add_libchdr(${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(er_port PUBLIC er_profile PRIVATE er_gs_stream er_chdr m)
+
+# settings.json's text (third_party/cjson)
+add_library(er_cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(er_cjson SYSTEM PUBLIC third_party/cjson)
+target_compile_options(er_cjson PRIVATE -w)
+
+target_link_libraries(er_port PUBLIC er_profile er_cjson PRIVATE er_gs_stream er_chdr m)
 if(WIN32)
     target_link_libraries(er_port PRIVATE winmm) # timeBeginPeriod (host_time.c)
 endif()
 
 # the controls' table (port/include/port/controls.h) and its part of settings.json
-add_library(er_cjson STATIC third_party/cjson/cJSON.c)
-target_include_directories(er_cjson PUBLIC third_party/cjson)
 target_sources(er_port PRIVATE port/platform/controls_json.c port/platform/play_controls.c)
-target_link_libraries(er_port PUBLIC er_cjson)
 
 # the window, keyboard and gamepad on SDL3 (without it: headless only)
 find_package(SDL3 CONFIG)
@@ -362,6 +369,11 @@ add_executable(eternal-ring port/platform/main_host.c ${ER_OBJECTS})
 # states and comparing two runs' memory need.
 if(WIN32)
     target_link_options(eternal-ring PRIVATE -Wl,--disable-dynamicbase)
+    enable_language(RC)
+    set(ER_MANIFEST ${CMAKE_SOURCE_DIR}/packaging/windows/eternal-ring.manifest)
+    configure_file(packaging/windows/eternal-ring.rc.in ${CMAKE_BINARY_DIR}/eternal-ring.rc @ONLY)
+    target_sources(eternal-ring PRIVATE ${CMAKE_BINARY_DIR}/eternal-ring.rc)
+    set_source_files_properties(${CMAKE_BINARY_DIR}/eternal-ring.rc PROPERTIES OBJECT_DEPENDS ${ER_MANIFEST})
 else()
     target_link_options(eternal-ring PRIVATE -no-pie)
 endif()
@@ -398,6 +410,8 @@ er_test(mc_path port/sdk/mc_path.c)
 er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
+er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
+    port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)
 er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
