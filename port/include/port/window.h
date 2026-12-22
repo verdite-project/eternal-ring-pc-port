@@ -25,6 +25,10 @@ void port_window_present(const PortGsFrame *frame);
 void port_window_events(void);
 /* While the window holds the mouse in play: how far it moved, for port_play_mouse_motion. 0 when it does not. */
 int port_window_read_mouse(void);
+/* For a test: a key, a notch of the wheel or a button of a made-up controller, named as a binding is ("key:Escape",
+   "mouse:wheelup", "pad:a", "trigger:lefttrigger"), pressed or let go. Only with SDL's dummy video driver: a window that
+   somebody sees keeps to its real devices. 0 when it is none of these. */
+int port_window_test_input(const char *binding, int down);
 /* The window's size in pixels (0 x 0: minimised), and the screen it is on. */
 typedef struct {
     int width, height;

@@ -15,6 +15,7 @@ import concurrent.futures
 import pathlib
 import re
 import shutil
+import subprocess
 import sys
 import time
 
@@ -53,7 +54,7 @@ def face(g, what, script, place=None, look=0):
     for _ in range(16):
         if g.state["facing"] == script:
             return True
-        g.press("up", hold=3, then=6)
+        g.walk(3)
     return False
 
 
@@ -78,7 +79,7 @@ class Case:
         options += tuple(self.args.option)
         renderer = more.pop("renderer", "none")
         g = Game(self.args.exe, self.args.disc, self.dir / part, *options, renderer=self.args.pictures or renderer,
-                 timeout=self.args.timeout, **more)
+                 timeout=self.args.timeout, devices=self.args.input, **more)
         self.games.append(g)
         return g
 
@@ -291,9 +292,9 @@ def shop_poor(c):
         for i, (_, _, price, kept, number) in enumerate(wares):
             if kept == "items" and number not in (51, 52):
                 to_row(g, i)
-                g.tell("hold right")
+                g.hold("right", True)
                 g.run(1500)
-                g.tell("hold")
+                g.hold("right", False)
                 g.run(6)
         c.texts(g, "many")
         s = g.state
@@ -301,13 +302,13 @@ def shop_poor(c):
         g.press("cross", then=30)
         for row in range(26):
             to_row(g, row)
-            g.tell("hold right")
+            g.hold("right", True)
             for _ in range(80):
                 before = g.state["gems_selected"]
                 g.run(20)
                 if g.state["gems_selected"] == before:
                     break
-            g.tell("hold")
+            g.hold("right", False)
             g.run(6)
             if g.state["gems_selected"] >= need:
                 break
@@ -404,7 +405,7 @@ def put_gem(g, slot, gem):
     g.press("cross", then=8)
     have = [i for i, n in enumerate(g.state["gems"]) if n > 0]
     to_row(g, have.index(gem))
-    g.press("cross", then=8)
+    g.press("cross", then=14)
 
 
 def forge(c, g, names, gems, ring=None, pool=False, name="made", force=None):
@@ -1375,7 +1376,7 @@ def deaths(c):
     """the ways to die: poison, a blow, lava, deep water, a fall; and the ring that takes one death"""
     for name, stage, how in (("poison", 90, [("set", "hp", 1), ("set", "ill.0", 600)]), ("blow", 90, [("do", "hurt:9999")]),
                              ("lava", 12, [("do", "goto:10400,150,11800", 60)] * 2), ("water", 2, [("do", "goto:5967,650,-1722", 60)] * 2),
-                             ("fall", 12, [("do", "goto:-4500,-2200,-6700"), ("press", "up", 1, 20)])):
+                             ("fall", 12, [("do", "goto:-4500,-2200,-6700"), ("walk", 20)])):
         with c.game("--start-stage", stage, part=name) as g:
             g.begin()
             g.set("level", 7)
@@ -1401,6 +1402,176 @@ def deaths(c):
         new_game_after(c, g, "without the ring")
 
 
+# ---- The port's keys in the game's menus -----------------------------------------------------------------------------
+def said(g, since, what):
+    """the port's log says it, within a while (a state is written by a thread of its own)"""
+    for _ in range(300):
+        if any(what in line for line in g.log[since:]):
+            return True
+        g.run(1)
+        time.sleep(0.01)
+    return False
+
+
+def keep_and_return(c, g, name, away):
+    """in this page: quick saves are refused, a state is kept; after AWAY it is loaded and the page is as it was"""
+    g.run(40)  # (the page has come to rest)
+    before, texts = g.state, g.shown()
+    for key, what in (("game_save", "save"), ("game_load", "load")):
+        since = len(g.log)
+        g.tell(f"key {key}")
+        c.check(said(g, since, f"notice: Can't quick {what} now: "), f"{name}: quick {what} is not refused: {g.log[since:]}")
+    since = len(g.log)
+    g.tell("key state_save")
+    c.check(said(g, since, "notice: State saved"), f"{name}: no state was saved: {g.log[since:]}")
+    away()
+    g.run(60)
+    c.check(g.shown() != texts, f"{name}: went away from the page")
+    since = len(g.log)
+    g.tell("key state_load")
+    c.check(said(g, since, "notice: State loaded"), f"{name}: no state was loaded: {g.log[since:]}")
+    g.run(10)
+    after = g.state
+    different = {k: (v, after[k]) for k, v in before.items() if after[k] != v and k != "vblank"}
+    c.same(different, {}, f"{name}: the game's numbers")
+    c.same(g.shown(), texts, f"{name}: the page")
+    c.texts(g, f"state-{name}", overlap=None)
+    c.check(not (g.folder / "data" / "quick_saves").exists() or
+            not list((g.folder / "data" / "quick_saves").rglob("*.er*")), f"{name}: a quick save was written")
+
+
+@case
+def states_in_menus(c):
+    """save states and quick saves asked for in each kind of page, and that the page still works after the load"""
+    bag = give({**{500 + k: 9 for k in GEMS}, 51: 3, 301: 2, 341: 1})
+    with c.game("--start-stage", 90, *bag, *saves(c), part="pause") as g:
+        g.begin()
+        out = lambda: close_menu(c, g, "away")
+        pause(c, g)
+        keep_and_return(c, g, "main", out)
+        choose(g, 0, 0)
+        to_row(g, 1)  # (behind the letter every game begins with)
+        keep_and_return(c, g, "items", out)
+        g.press("cross", then=20)
+        keep_and_return(c, g, "use", out)
+        g.set("hp", 10)
+        g.press("cross", then=40)
+        g.until(lambda s: s["paused"] == 0, 300)
+        c.check(g.state["hp"] > 10, "the item is used after the load")
+        g.run(200)
+        pause(c, g)
+        choose(g, 1, 1)
+        keep_and_return(c, g, "wear", out)
+        resume(c, g)
+        pause(c, g)
+        choose(g, 3, 2)
+        keep_and_return(c, g, "controller", out)
+        resume(c, g)
+        save_screen(c, g, 0, 3)
+        keep_and_return(c, g, "save-list", out)
+        g.press("cross", then=20)
+        keep_and_return(c, g, "save-ask", out)
+        g.press("cross", then=150)
+        close_menu(c, g, "saved")
+        pause(c, g)
+        choose(g, 4)
+        g.press("cross", then=150)
+        c.texts(g, "saved-after-load", f"No1 LV01/{g.names['places'][3]}")
+        keep_and_return(c, g, "load-list", out)
+    with c.game("--start-stage", 90, *bag, part="forge") as g:
+        g.begin()
+        names = g.names
+        open_forge(c, g)
+        away = lambda: into(g, 1)
+        keep_and_return(c, g, "forge", away)
+        into(g, 1)
+        put_gem(g, 0, 1)
+        put_gem(g, 1, 2)
+        keep_and_return(c, g, "forge-gems", lambda: put_gem(g, 2, 3))
+        g.press("square", then=10)
+        keep_and_return(c, g, "forge-ask", lambda: g.press("circle", then=30))
+        g.press("cross", then=100)
+        made, rings = g.state["forge_ring"], g.state["rings"]
+        since = len(g.log)
+        g.tell("key state_save")
+        c.check(said(g, since, "notice: State saved"), "no state in the show")
+        for turn in range(2):
+            c.check(g.until(lambda s: s["forge_step"] == 2, 3000, 20), "the show ends")
+            g.run(8)
+            c.texts(g, f"forged{turn}", names["rings"][made]["name"])
+            c.same(g.state["rings"][made], rings[made] + 1, "one ring of it")
+            if turn == 0:
+                g.press("cross", then=40)
+                g.tell("key state_load")
+                g.run(30)
+                c.same(g.state["rings"], rings, "the rings before it was done")
+    with c.game("--start-stage", 5, *bag, part="shop") as g:
+        g.begin()
+        open_shop(c, g, 5)
+        g.press("right")
+        keep_and_return(c, g, "shop", lambda: g.press("left", then=30))
+        g.press("cross", then=30)
+        need = g.state["gems_needed"]
+        while g.state["gems_selected"] < need:
+            g.press("right", then=20)
+        keep_and_return(c, g, "shop-pay", lambda: g.press("left", then=30))
+        bought = g.state["bought"]
+        g.press("cross", then=20)
+        g.press("cross", then=90)
+        c.same(g.state["bought"], bought + 1, "bought after the load")
+        leave(c, g)
+
+
+# ---- What is heard -----------------------------------------------------------------------------------------------------
+def effects(c, record):
+    """(vblank, bank, effect) of each one the game asked for, by the recording played again (docs/SOUND.md)"""
+    exe = pathlib.Path(c.args.exe).resolve()
+    log, out, vblank = record.with_suffix(".txt"), [], 0
+    subprocess.run([str(exe.with_name("sound_replay" + exe.suffix)), str(c.args.disc), str(record), "--log", str(log)],
+                   stdout=subprocess.DEVNULL, check=True)
+    for line in open(log):
+        word = line.split()
+        if word[0] == "vblank":
+            vblank = int(word[2])
+        elif word[0] == "on":
+            out.append((vblank, int(word[3]), int(word[4])))
+    return out
+
+
+@case
+def menu_sounds(c):
+    """a press that does something is heard: a move, a yes or a no; one marked - does nothing and is not"""
+    bag = give({501: 9, 502: 9, 51: 3, 301: 2, 341: 1})
+    heard = {"up": 2, "down": 2, "left": 2, "right": 2, "cross": 0, "circle": 1, "square": 0}  # (bank 0; the rest is the stage's)
+
+    def by_start(g):
+        g.press("start", then=60)
+
+    for name, stage, way, keys in (
+            ("shop", 5, lambda g: open_shop(c, g, 5),
+             "down up right left cross right cross right cross -right cross cross circle"),
+            ("forge", 90, lambda g: open_forge(c, g),
+             "down up down cross cross cross down cross cross square circle circle circle down down cross -right down circle circle"),
+            ("bag", 90, by_start, "down cross cross down cross cross circle circle"),
+            ("settings", 90, by_start,
+             "down down down cross cross cross down -right cross circle down cross -right down circle circle")):
+        record = c.dir / f"{name}.rec"
+        c.dir.mkdir(parents=True, exist_ok=True)
+        with c.game("--start-stage", stage, *bag, part=name, env={"ER_AUDIO_RECORD": str(record.resolve())}) as g:
+            g.begin()
+            way(g)
+            g.run(60)
+            pressed = []
+            for key in keys.split():
+                pressed.append((g.vblank, key))
+                g.press(key.strip("-"), then=50)
+            pressed.append((g.vblank, ""))
+        asked = effects(c, record)
+        for i, ((at, key), (until, _)) in enumerate(zip(pressed, pressed[1:])):
+            want = [] if key[0] == "-" else [heard[key]]
+            c.same([e for v, bank, e in asked if at <= v < until and bank == 0], want, f"{name}, press {i}, {key}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("names", nargs="*", metavar="NAME", help="only these cases (default: all): " + " ".join(CASES))
@@ -1410,6 +1581,9 @@ def main():
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--timeout", type=int, default=60, help="seconds for one answer of the game")
     parser.add_argument("--pictures", metavar="RENDERER", help="take pictures of the pages with this renderer")
+    parser.add_argument("--input", choices=("keys", "arrows", "pad", "stick"),
+                        help="press a player's keys or a controller's buttons, not the PS2 pad's: the game in a window of "
+                        "SDL's dummy driver")
     parser.add_argument("--float-check", action="store_true", help="also look for numbers a PS2 cannot have")
     parser.add_argument("--option", action="append", default=[], help="one more option for the game")
     args = parser.parse_args()

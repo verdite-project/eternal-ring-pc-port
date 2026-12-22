@@ -7,6 +7,8 @@
      hold B[+B]         these buttons of the pad are held from now on (none: "hold")
      do VERB...         an action of --do, once the game can
      key NAME           a key of the port's own (--keys), act ACTION[=AMOUNT][:HOLD] a play action (--act)
+     device 1|0 BINDING a key, a notch of the wheel or a controller's button goes down or up ("device 1 key:Escape"); in a
+                        window of SDL's dummy driver only
      state              numbers of the game, as JSON
      set NAME[.I] N     changes one of them
      flag N             world flag N (stage * 64 + number)
@@ -36,6 +38,7 @@
 #include "port/host_keys.h"
 #include "port/play_input.h"
 #include "port/platform.h"
+#include "port/window.h"
 
 _Noreturn void exit(int code); /* (stdlib.h is the decomp's here) */
 int port_input_hold(const char *names); /* port/include/port/input.h, whose PAD_* are the game's names as well */
@@ -415,6 +418,11 @@ static int command(char *line, long long vblank) {
         known = port_mc_fault_parse(rest);
     } else if (strcmp(line, "key") == 0) {
         known = timed(rest, port_host_keys_script);
+    } else if (strcmp(line, "device") == 0) {
+        char binding[40];
+        int down;
+
+        known = sscanf(rest, "%d %39[^\n]", &down, binding) == 2 && port_window_test_input(binding, down);
     } else if (strcmp(line, "act") == 0) {
         known = timed(rest, port_play_script_add);
     } else if (strcmp(line, "set") == 0) {
@@ -428,7 +436,12 @@ static int command(char *line, long long vblank) {
 
 static void at_vblank(long long vblank) {
     static char line[256];
+    static long long last;
 
+    if (vblank <= last) { /* (a state was loaded: its vblank is the time now) */
+        ask_at -= last + 1 - vblank;
+    }
+    last = vblank;
     if (vblank > 0 && vblank >= ask_at) {
         uint32_t mode = port_host_float_begin();
 

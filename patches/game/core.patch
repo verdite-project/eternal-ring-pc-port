@@ -377,7 +377,7 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..82ccb5783b76e15924b89adf2996aaf9340c1b42 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..7e3131d62a5bc005113c21a4d227b3cff8d61f8c 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
 @@ -21,8 +21,13 @@
@@ -438,7 +438,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..82ccb5783b76e15924b89adf2996aaf9
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
      current_stage_id = save_camera_anchor.active_flag;
-@@ -198,6 +218,15 @@ load_stage:
+@@ -198,6 +218,20 @@ load_stage:
          GamePad_Update();
          pad_buttons_held = PAD_REPORT_HELD(pad_report);
          pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
@@ -447,6 +447,11 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..82ccb5783b76e15924b89adf2996aaf9
 +                                    game_work_state.ring_menu_open_timer == 0 &&
 +                                    game_work_state.cam_anchor_flag_b == 0,
 +                    &play_buttons)) {
++            /* (a message that does not stop play is read on with the menus' key too: Enter) */
++            if (message_window.state != 0) {
++                play_buttons |= pad_buttons_held & PAD_CROSS;
++            }
++
 +            pad_buttons_held = play_buttons;
 +        }
 +
@@ -454,7 +459,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..82ccb5783b76e15924b89adf2996aaf9
          if (game_work_state.cam_anchor_flag_b == 4) {
              break;
          }
-@@ -215,6 +244,7 @@ load_stage:
+@@ -215,6 +249,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();

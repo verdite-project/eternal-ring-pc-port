@@ -57,6 +57,9 @@ static int is_shot(const char *name) {
 }
 
 int port_host_keys_script(const char *text) {
+    if (key_next == key_count) { /* (all are done: a loaded state may have taken the time back before them) */
+        key_next = key_count = 0;
+    }
     while (*text != 0) {
         char *name;
         char *end;
