@@ -51,5 +51,7 @@ Kept current by each pull request.
 
 | part | state |
 | --- | --- |
-| Foundation | build, CI, patch tooling, platform layer, SDK stand-ins in place; the game's code comes next |
+| Foundation | done: all of the game's code but the movie player compiles for 64 bits and links ([MEMORY_LAYOUT.md](MEMORY_LAYOUT.md): how records with pointers are laid out) |
+| Boot | the logo, the title, the card's load screen and the opening scene of a new game run on Windows; later play, saving and the other stages are not tested yet |
+| Movies | none: every movie ends at once (`port/sdk/movie.c`) |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
