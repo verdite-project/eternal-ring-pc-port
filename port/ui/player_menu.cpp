@@ -757,6 +757,18 @@ bool PlayerMenu::input(std::string_view name, bool act) {
 
 bool PlayerMenu::shown() const { return state_->open; }
 
+bool PlayerMenu::place(int &top, int &keys_top) const {
+    const State &s = *state_;
+    Rml::Element *window = s.open ? s.document->GetElementById("window") : nullptr;
+    Rml::Element *foot = s.open ? s.document->GetElementById("foot") : nullptr;
+    if (window == nullptr || foot == nullptr) {
+        return false;
+    }
+    top = int(window->GetAbsoluteTop());
+    keys_top = int(foot->GetAbsoluteTop());
+    return true;
+}
+
 bool PlayerMenu::update_hint() {
     state_->update_hint();
     return state_->hint_visible;
