@@ -287,14 +287,20 @@ if(WIN32)
     target_link_libraries(er_port PRIVATE winmm) # timeBeginPeriod (host_time.c)
 endif()
 
+# the controls' table (port/include/port/controls.h) and its part of settings.json
+add_library(er_cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(er_cjson PUBLIC third_party/cjson)
+target_sources(er_port PRIVATE port/platform/controls_json.c port/platform/play_controls.c)
+target_link_libraries(er_port PUBLIC er_cjson)
+
 # the window, keyboard and gamepad on SDL3 (without it: headless only)
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
-    target_sources(er_port PRIVATE port/platform/window_sdl.c)
+    target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/controls_sdl.c)
     target_link_libraries(er_port PRIVATE SDL3::SDL3)
 else()
     message(STATUS "SDL3 not found: no window (headless only)")
-    target_sources(er_port PRIVATE port/platform/window_none.c)
+    target_sources(er_port PRIVATE port/platform/window_none.c port/platform/controls_none.c)
 endif()
 
 # ---- The parts in folders of their own (the list at the top) ----------------------------------------
@@ -366,6 +372,10 @@ function(er_test name)
     target_link_libraries(${name}_test PRIVATE ${T_LIBS})
     add_test(NAME ${name} COMMAND ${name}_test ${T_ARGS})
 endfunction()
+if(SDL3_FOUND)
+    er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
+        LIBS er_cjson SDL3::SDL3 m)
+endif()
 er_test(data_dir port/platform/data_dir.c)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
