@@ -22,7 +22,7 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 | Controls | the triggers' press point, back to the default controls |
 | Key Bindings | two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
 | Gameplay | quick saves: the slot, save, load, the history; whether the game waits while the menu is open |
-| Quit | Quit to Desktop, as closing the window |
+| Quit | Quit to Desktop, as closing the window: nothing is saved. Pressed twice, so that one press loses nothing (Holyland's closes at the first) |
 
 A change works at once, but for the renderer (the next start; its row says what is running now), and is kept in `settings.json`
 ([SETTINGS.md](SETTINGS.md)). Only what works is offered: a row of a setting that nothing uses yet is not shown.
@@ -90,7 +90,7 @@ Without SDL3 there is no menu (`ui_none.c`): notices are only logged.
 
 - `TIME:player_menu`, `game_save`, `game_load`, `fullscreen`: the port's own actions.
 - `TIME:menu.INPUT`: `up`, `down`, `left`, `right`, `confirm`, `back`, `next_tab`, `previous_tab`, `clear`, `close`;
-  `page.graphics` (`sound`, `controls`, `bindings`, `gameplay`); `click.X.Y`; `pad.xbox`, `pad.playstation`,
+  `page.graphics` (`sound`, `controls`, `bindings`, `gameplay`, `quit`); `click.X.Y`; `pad.xbox`, `pad.playstation`,
   `pad.nintendo`, `keyboard` (whose buttons are shown); `hint`.
 - `TIME:shot` or `shot=NAME`: what the window would show, in every size of `--shot-sizes`, into the folder of
   `--shots`. Not in a run with a window.
