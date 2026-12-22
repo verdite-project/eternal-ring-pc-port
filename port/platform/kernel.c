@@ -31,6 +31,7 @@
 #include "port/pacing.h"
 #include "port/platform.h"
 #include "port/play_input.h"
+#include "port/problem_report.h"
 #include "port/quicksave.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
@@ -370,6 +371,7 @@ static void vblank_start(void) {
     port_settings_apply();
     port_host_keys_vblank();
     port_quick_vblank();
+    port_report_vblank();
     port_gs_vblank();
     if (port_hold_while_open()) {
         port_pacing_start(&pacing, port_wall_seconds());

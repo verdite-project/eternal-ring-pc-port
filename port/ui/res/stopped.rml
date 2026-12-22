@@ -11,8 +11,9 @@
 		<div id="head">Eternal Ring stopped unexpectedly</div>
 		<div id="why"></div>
 		<div id="log"></div>
-		<p id="says">Your saves are not touched. The log is saved as game.log. Please include it if you report this problem.</p>
+		<p id="says">Your saves are not touched. A report is a file with this log, your PC's parts, your settings and your saves. Nothing is sent: you drag it into the form that opens in your browser.</p>
 		<button id="again">Start Again</button>
+		<button id="report">Report the Problem</button>
 		<button id="folder">Open the Log's Folder</button>
 		<button id="close">Close</button>
 	</div>
