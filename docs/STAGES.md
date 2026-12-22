@@ -204,7 +204,9 @@ The numbers above are from before that. Of what the list had as probably the bos
 
 A number compared with an exact value after a sine, a root or a sum was looked for in all of the game: where it ends or starts
 something. Two such places hung on the library's rounding, the orb's sweep and `Sentinel_TurnAndHop`; both go on since the
-sines are rounded to the nearest number. The others count whole steps or have a margin.
+sines are rounded to the nearest number. The others count whole steps or have a margin. (clang's
+`-Wfloat-equal` finds 12 places in the game's code; two are the script machine's, and none of the 666 conditions with a
+float in the stages' scripts asks for an equal one.)
 
 ## Found on the way
 
