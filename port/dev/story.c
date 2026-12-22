@@ -12,6 +12,7 @@
 #include "common.h"
 #include "game_work.h"
 #include "game/core.h"
+#include "game/enemy.h"
 #include "game/item.h"
 #include "game/libdev.h"
 #include "game/player.h"
@@ -169,7 +170,34 @@ static void bout_line(const char *what) {
              bout.healed, (long long)port_vblank_count() - bout.began);
 }
 
-enum { WITH_BLOWS, WITH_SPELLS, STANDING }; /* STANDING: spells from where the player is, as on a roof below a flying one */
+enum { WITH_BLOWS, WITH_SPELLS, STANDING, DARTING }; /* STANDING: spells from where the player is, as on a roof below a flying one */
+
+/* DARTING, for the wyvern of stage 13: it lunges at who comes within 380 of it, strikes on if they are still there, and
+   then takes a second to recover. So: in, out before the lunge lands, in again and strike while it recovers. */
+#define WYVERN_REACH 380.0f
+#define WYVERN_CLEAR 540.0f
+
+static void dart(const ActorCtrl *ctrl, const f32 *aim, f32 apart, f32 far) {
+    int recovers = ctrl->step_fn == (ActorStepFn)enemy_w41_e_wyvern_combo_step && ctrl->step_state == 5;
+    int strikes = !recovers && (ctrl->step_fn == (ActorStepFn)enemy_w41_e_wyvern_combo_step ||
+                                ctrl->step_fn == (ActorStepFn)Wyvern_FlyToGoalAndLand);
+
+    if (strikes) {
+        dev_route_steer(aim, 0, 1);
+        if (apart < WYVERN_CLEAR) {
+            dev_route_back();
+        }
+    } else if (ctrl->step_fn == (ActorStepFn)enemy_w37_j_wyvern_sweep_step && apart > WYVERN_REACH) {
+        dev_route_steer(aim, 0, 1); /* it breathes */
+        dev_route_aside(1);
+    } else if (dev_route_steer(aim, far > 130.0f, 1) && far < 220.0f) {
+        if (dev_story_cast()) {
+            bout.casts++;
+        } else {
+            bout.swings += dev_route_tap("triangle");
+        }
+    }
+}
 
 static int fight_to_end(int actor, int how, long long now, long long patience) {
     ActorCtrl *ctrl = &active_actor_slots[actor];
@@ -219,6 +247,10 @@ static int fight_to_end(int actor, int how, long long now, long long patience) {
         if (hypotf(far + model->radius, aim[1] - game_camera.pos[1]) < 4000.0f && dev_route_steer(aim, 0, 1)) {
             bout.casts += dev_story_cast();
         }
+        return 0;
+    }
+    if (how == DARTING) {
+        dart(ctrl, aim, far + model->radius, far);
         return 0;
     }
     if (how == WITH_SPELLS && fabsf(aim[1] - game_camera.pos[1]) > 1500.0f) {
@@ -386,7 +418,7 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
         }
         return 0;
     }
-    if (strcmp(word, "boss") == 0) { /* boss ACTOR [spells|stand] [within VBLANKS] */
+    if (strcmp(word, "boss") == 0) { /* boss ACTOR [spells|stand|dart] [within VBLANKS] */
         const char *within = strstr(rest, "within ");
 
         if (sscanf(rest, "%d %15s", &number, mode) < 1 || number < 0 || number >= stage_control->active_slots) {
@@ -407,6 +439,7 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
         return fight_to_end(number,
                             strcmp(mode, "spells") == 0  ? WITH_SPELLS
                             : strcmp(mode, "stand") == 0 ? STANDING
+                            : strcmp(mode, "dart") == 0  ? DARTING
                                                          : WITH_BLOWS,
                             now, within != NULL ? atoi(within + 7) : 4 * PATIENCE);
     }

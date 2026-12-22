@@ -72,6 +72,11 @@ void port_fiber_delete(PortFiber *fiber);
 void port_fiber_switch(PortFiber *from, PortFiber *to);
 /* Whether an address is in the EE threads' fibers' stacks (a crash there has no thread start to report it). */
 int port_fiber_stack_has(const void *address);
+#ifdef _WIN32
+/* Told of an exception on a fiber that nobody took (its EXCEPTION_POINTERS), as SetUnhandledExceptionFilter's is of a
+   thread's (port/platform/crash.c) */
+extern long (*port_fiber_unhandled)(void *exception_pointers);
+#endif
 
 /* ---- The EE's integer division (port/platform/int_divide.c) --------------------------------
    INT_MIN / -1 gives INT_MIN and remainder 0, as the EE's DIV does, where x86's IDIV traps; a division

@@ -200,11 +200,25 @@ static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+/* 1: the address is in the system's code, a driver's, an overlay's */
+static int is_anothers(const void *address) {
+    HMODULE module = NULL;
+
+    return GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              (LPCSTR)address, &module) &&
+           module != GetModuleHandleA(NULL);
+}
+
 /* The game runs on fibers of our own (port/platform/fiber.c): a crash on one never reaches the unhandled exception
    filter, which Windows calls from a thread's start, so the program ended with 0xC0000005 and not a word. The
    game's code handles no exceptions (an integer division is int_divide.c's, which goes first), so one there is the
-   end: said here, as the filter would. */
+   end: said here, as the filter would. Another's code called from there may well handle its own (IsBadReadPtr is made of
+   one): it is asked first, and what nobody takes comes to crash_unhandled. */
 static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
+    if (e->ExceptionRecord->ExceptionCode != EXCEPTION_STACK_OVERFLOW &&
+        is_anothers(e->ExceptionRecord->ExceptionAddress)) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
     switch (e->ExceptionRecord->ExceptionCode) {
     case EXCEPTION_ACCESS_VIOLATION:
     case EXCEPTION_ILLEGAL_INSTRUCTION:
@@ -222,6 +236,10 @@ static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+static long crash_unhandled(void *exception_pointers) {
+    return crash_report(exception_pointers);
+}
+
 void port_crash_signal(int number) {
     (void)number;
 }
@@ -230,6 +248,7 @@ const char *port_crash_start(char **argv) {
     (void)argv; /* (the system keeps the command line) */
     SetUnhandledExceptionFilter(crash_report);
     AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
+    port_fiber_unhandled = crash_unhandled;
     watch_reports();
     return take_why();
 }

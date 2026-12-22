@@ -6,6 +6,7 @@
 
 #include <RmlUi/Core.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -46,6 +47,7 @@ class Ui {
 
   private:
     bool notice_shows();
+    void place_notice(float dp);
     bool fps_shows(bool hint, int width, int height);
 
     ui::SystemTies system_;
@@ -58,6 +60,7 @@ class Ui {
     Rml::ElementDocument *notice_ = nullptr;
     std::string notice_text_;
     bool notice_shown_ = false;
+    int notice_top_ = -1; // in pixels, while the menu is open; -1: the style sheet's place
     Rml::ElementDocument *fps_ = nullptr;
     std::string fps_text_;
     bool fps_shown_ = false;
@@ -117,9 +120,32 @@ bool Ui::notice_shows() {
     }
     if (notice_shown_) {
         notice_->PullToFront(); // (over the menu)
-        notice_->SetClass("over-menu", menu_.shown());
     }
     return notice_shown_;
+}
+
+// Over the open menu: in the free space above it where the notice fits, else in it, just above the line of keys. By the
+// layout as it is, so the menu's is done before this.
+void Ui::place_notice(float dp) {
+    Rml::Element *box = notice_->GetElementById("box");
+    int menu_top = 0, keys_top = 0, top = -1;
+    if (box == nullptr) {
+        return;
+    }
+    if (menu_.place(menu_top, keys_top)) {
+        const int high = int(std::ceil(box->GetOffsetHeight())), gap = int(std::ceil(6 * dp));
+        top = menu_top >= high + 2 * gap ? (menu_top - high) / 2 : keys_top - high - gap;
+    }
+    if (top == notice_top_) {
+        return;
+    }
+    notice_top_ = top;
+    if (top >= 0) {
+        box->SetProperty("top", std::to_string(top) + "px");
+    } else {
+        box->RemoveProperty("top");
+    }
+    context_->Update();
 }
 
 bool Ui::fps_shows(bool hint, int width, int height) {
@@ -166,10 +192,22 @@ const ui::Frame *Ui::frame(int width, int height) {
     }
     const float dp = ui::dp_for(width, height);
     recorder_.begin_frame(width, height);
-    context_->SetDimensions(Rml::Vector2i(width, height));
+    if (context_->GetDimensions() != Rml::Vector2i(width, height)) {
+        menu_.resized();
+        context_->SetDimensions(Rml::Vector2i(width, height));
+    }
     context_->SetDensityIndependentPixelRatio(dp);
     menu_.update(dp);
     context_->Update();
+    if (menu_.shown()) {
+        // (RmlUi asks what is under the pointer before it lays the page out: what was written just now had no place yet,
+        // and the wrong thing was lit for a picture)
+        context_->Update();
+        menu_.laid_out();
+    }
+    if (notice) {
+        place_notice(dp);
+    }
     context_->Render();
     recorder_.end_frame();
     return &recorder_.frame();
@@ -192,6 +230,7 @@ void Ui::draw_sdl(SDL_Renderer *renderer) {
 
 std::unique_ptr<Ui> the_ui;
 bool wanted, with_hint;
+bool opened_to_hold; // by port_ui_hold_at
 
 // Nothing is loaded for a picture that has nothing on it
 bool may_show() {
@@ -248,7 +287,14 @@ extern "C" int port_ui_is_open(void) {
 }
 
 extern "C" int port_ui_holds_game(void) {
-    return port_ui_is_open() && port_setting(SETTING_PAUSE_WHEN_OPEN) != 0;
+    opened_to_hold = opened_to_hold && port_ui_is_open(); // (until it is closed)
+    return port_ui_is_open() && (opened_to_hold || port_setting(SETTING_PAUSE_WHEN_OPEN) != 0);
+}
+
+extern "C" void port_ui_hold_at(const char *page) {
+    if (port_ui_input((std::string("page.") + page).c_str())) {
+        opened_to_hold = true;
+    }
 }
 
 extern "C" int port_ui_input(const char *name) {

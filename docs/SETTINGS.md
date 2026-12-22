@@ -52,6 +52,8 @@ version reaches everyone who never touched that setting.
 | `sound.mute` | `true`, `false` | `false` | at once |
 | `sound.music`, `sound.effects`, `sound.voice`, `sound.movies` | 0 to 100 | 100 | at once |
 | `menu.pause_when_open` | `true`, `false` | `true` | at once |
+| `menu.show_cheats` | `true`, `false`: the menu's page Cheats ([PLAYER_MENU.md](PLAYER_MENU.md)) | `false` | at once |
+| `gameplay.game_speed` | 100 to 200%, in steps of 25: how fast play goes while the player is in control. Messages, menus, scenes, movies, music and sounds keep their pace | 100 | at once |
 | `quick_saves.slot` | 0 to 9 | 0 | at once |
 
 The graphics settings but `renderer` and `fullscreen` are the native renderer's. What each does to the picture is in

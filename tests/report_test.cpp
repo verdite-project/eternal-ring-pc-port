@@ -11,7 +11,10 @@
 
 #include "port/log_file.h"
 
-extern "C" int port_fiber_stack_has(const void *) { return 0; } // (crash.c's; it is not used here)
+// (crash.c's; they are not used here)
+extern "C" int port_fiber_stack_has(const void *) { return 0; }
+extern "C" long (*port_fiber_unhandled)(void *);
+long (*port_fiber_unhandled)(void *);
 
 namespace {
 

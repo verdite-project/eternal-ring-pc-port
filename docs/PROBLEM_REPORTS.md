@@ -2,14 +2,16 @@
 
 **Make a Report** (the player menu's page Report) and **Report the Problem** (the page after a crash) make one zip in
 the data folder and open the repository's issue form in the browser, partly filled in. The player drags the zip into the form:
-a link cannot attach a file. **The game sends nothing.** After Holyland's.
+a link cannot attach a file. **The game sends nothing.** The browser asks GitHub for the form by the link, though, so GitHub gets what is filled in
+(Details: the PC's facts, after a crash the log's end) before the player posts. After Holyland's.
 
 ## What happens
 
 1. The menu closes. The newest picture is written, a quick save is asked for (`port_quick_request_save_file`: not in the
    history, and no words about it), and the PC's facts are taken.
 2. When the game has made the quick save, or could not within a second, a thread of its own zips everything into
-   `reports/eternal-ring-report-<date>-<time>.zip`; play goes on.
+   `reports/eternal-ring-report-<date>-<time>.zip`. The menu opens again and the game stands still until the player closes it
+   (`port_ui_hold_at`), so nobody dies while filling in the form.
 3. The zip's folder and the form open, and a notice says what to do with the two. Where no browser opens, the form's link is
    beside the zip, as `<zip>.url.txt`.
 

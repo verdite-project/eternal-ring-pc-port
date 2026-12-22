@@ -46,10 +46,10 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 | 1 | 0 (20) | 390 | doors props 0, 1 | won at level 6, ring 301, 3 herbs |
 | 73 | 7 (50) | 350 | near the gate | won at level 8, ring 301, 4 herbs |
 | 11 | 19 (66) | 1000 | script 14000 | won at level 24, weapon 204, ring 301, 1 herb |
-| 13 | 6 | 1000 | script 2 | won at level 28, weapon 204, ring 301, health held full: its breath takes 120 to 140 twice from one who stands before it |
-| 18 | 0 (61) | 1500 | script 5000 | won at level 34, ring 344, health held full. It flies: no weapon reaches it, a spell does from the roof's edge for about 700 of each 1400 vblanks |
+| 13 | 6 | 1000 | script 2 | won at level 28, weapon 204, ring 301, without held health and with 2 or 3 medium herbs, 10 fights of 10 (tools/routes/bosses/13.txt). After each spell that hits it covers itself, for some 460 vblanks unless a blow falls on its wings, so spells alone take too long. It lunges at who comes within 380, strikes on at who stays there, and then recovers for 60 vblanks: in, out, in again and strike. Who stands before it loses some 2.3 health a vblank |
+| 18 | 0 (61) | 1500 | script 5000 | won at level 34 without held health, with ring 358 (from 15; no herb) and with 380 (from 9; 3 herbs); ring 340 never hit it. It flies: no weapon reaches it, a spell does from the roof's edge for about 700 of each 1400 vblanks |
 | 22 | 1 (71) | 3000 | script 10000 | won at level 41, ring 324, health held full; without that at 41 won (lowest health 41 of 565), at 38 lost |
-| 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full; without that both won and lost at 42 |
+| 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full; without that both won (17 herbs) and lost at 42 |
 | 52 | 9, 13, 16, 17 (42), rooted where they are; two of enemy 60 | 1000 | none: they drop rings 320 and 427, the door to 53 is open | won at level 46 to 48, also without held health |
 | 53 | 0 (40), an extra: nothing of the story asks for it | 20000 | none: it drops ring 427 and weapon 208, the door to 75 is open | won at level 50, ring 324, health held full; two of its blows kill at level 50, and at 99 the test's player, who does not dodge, still loses |
 

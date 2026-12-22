@@ -1580,21 +1580,24 @@ def menu_sounds(c):
 
 @case
 def report(c):
-    """the port's menu, Make a Report: what is in the zip, of a moment in play and of one in a shop"""
+    """the port's menu, Make a Report: what is in the zip, of a moment in play and of one in a shop; and the game waits"""
     for name, there in (("play", True), ("shop", False)):
-        with c.game("--start-stage", 5, part=name, env={"ER_REPORT_NO_OPEN": "1"}) as g:
+        with c.game("--start-stage", 5, "--set", "menu.pause_when_open=false", part=name, env={"ER_REPORT_NO_OPEN": "1"}) as g:
             g.begin()
             if not there:
                 open_shop(c, g, 5)
             for key in ("player_menu", "menu.page.report", "menu.confirm"):
                 g.tell(f"key {key}")
             folder = g.folder / "data" / "reports"
+            since = len(g.log)
             zips = []
             for _ in range(60):
                 g.run(10)
                 zips = list(folder.glob("*.zip.url.txt"))
                 if zips:
                     break
+            # (the menu was open again, and nobody is there in this run to come back and close it)
+            c.check(said(g, since, "menu: nobody is there to close it"), f"{name}: the game did not wait")
             if not zips:
                 c.check(False, f"{name}: no report")
                 continue
@@ -1605,6 +1608,45 @@ def report(c):
         c.check(b"Where: Stage 5 (" in files["game.txt"], f"{name}: where: {files['game.txt'][:80]}")
         c.same(b"No quick save of this moment: a menu is open" in files["not-here.txt"], not there, f"{name}: what is not")
         c.same(list(folder.glob("*.parts")), [], f"{name}: nothing is left over")
+
+
+@case
+def cheats(c):
+    """the port's menu, Cheats: what is given, no HP lost, taken to another place, and all only once in play"""
+    def menu(g, *keys):
+        for key in ("player_menu", "menu.page.cheats", *(f"menu.{k}" for k in keys), "menu.close"):
+            g.tell(f"key {key}")
+
+    down = ["down"]
+    with c.game("--start-stage", 5, "--set", "menu.show_cheats=true") as g:
+        g.begin()
+        g.do("hurt:10")
+        g.run(20)
+        hurt = g.state["hp"]
+        c.check(0 < hurt < g.state["max_hp"], f"hurt without the cheat: {hurt}")
+        menu(g, "confirm")
+        g.run(10)
+        g.do("hurt:30000")
+        g.run(20)
+        c.same((g.state["hp"], g.state["death"]), (g.state["max_hp"], 0), "invincible")
+        before = {t: list(g.state[t]) for t in ("items", "weapons", "rings", "gems")}
+        open_shop(c, g, 5)
+        menu(g, *down * 8, "confirm")
+        g.run(30)
+        c.same({t: list(g.state[t]) for t in before}, before, "nothing given while a shop is open")
+        g.press("circle", then=60)
+        c.check(g.until(lambda s: sum(s["gems"]) > 0, 300), "given once the shop is left")
+        names = g.names
+        named = {t: [i for i, n in enumerate(names[t]) if i > 0 and n["name"] and n["name"].isascii()] for t in before}
+        for table, most, first in (("weapons", 1, 1), ("rings", 1, 1), ("items", 99, 51), ("gems", 99, 1)):
+            want = list(before[table])
+            for i in named[table]:
+                if i >= first and not (table == "rings" and i > 100):
+                    want[i] = max(want[i], most)
+            c.same(list(g.state[table]), want, f"everything: {table}")
+        menu(g, *down, "right", *down, *down, "confirm")
+        c.check(g.until(lambda s: s["stage"] != 5, 900), "teleport")
+        c.same(g.state["hp"], g.state["max_hp"], "and still well")
 
 
 def where(c, g, text):
