@@ -39,7 +39,7 @@ whose draw it is (`NativeModel_SetOwner`), so that a particle can be found again
 | `GifPrim_DrawTexturedQuad`, `_DrawShadedTriangle`, `Hud_DrawTexturedQuad`, `_ShadedTexturedQuad`, `_ShadedTriangle` | `native_polygon` | the ripple reads the frame by its TEX0 |
 | `MenuParticle_DrawAll` | `native_point` | |
 | `TextLog_Flush` | `native_sprite` | the debug log's letters |
-| the movie player's own upload | `native_upload` and a sprite | not done |
+| a movie's picture | `port_native_movie_picture` | a frame of its own, 448 lines ([MOVIES.md](../MOVIES.md)) |
 
 Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Draw`, `ModelShadow_DrawSilhouette`, the
 `Backdrop_*` functions, `Screen_DrawAfterimage`, `GifPrim_DrawWorldLine`.
@@ -61,7 +61,7 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 
 | | |
 | --- | --- |
-| title | 0.00% |
+| the title's loop with its movies, 7,200 vblanks | 0.00% |
 | the boat scene | 0.00 to 0.31%, with `ER_SOFT_NO_MIPMAPS=1` |
 | play, 749 pictures over 38 stages (`tools/stage_tour.py --plan views`) | median 0.00%, 19 of them over 1% |
 | the menu | 0.7% |
@@ -78,9 +78,6 @@ What is left, and named:
 - **Letters read without a filter** whose lines fall just between two texels: soft takes one, the native renderer the other.
 - 1 or 2 of 255 under effects and full-screen tints: probably the PS2's cutting to whole numbers at each blend, where Vulkan
   rounds. Not traced.
-- The second FROM SOFTWARE logo of the title's loop is inverted in soft: its TEX0 loads the palette only if the address
-  changed, and the title's text had put another palette at that address. The PS2's movie player resets the GS between the
-  two, which the port's (#18) does as well.
 
 `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 

@@ -16,6 +16,7 @@
 #include "port/gs_backend.h"
 #include "port/gs_stream.h"
 #include "port/host.h"
+#include "port/movie.h"
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/png.h"
@@ -279,7 +280,9 @@ static void draw_or_skip(void) {
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
     int dumping = dumping_at(vblanks);
-    int drawn = dumping && port_native_picture(reference != NULL, frame.rgba, &frame.width, &frame.height);
+    /* (a movie is 448 lines on both sides) */
+    int strict = reference != NULL && !port_movie_is_playing();
+    int drawn = dumping && port_native_picture(strict, frame.rgba, &frame.width, &frame.height);
 
     if (reference == NULL) {
         if (drawn) {

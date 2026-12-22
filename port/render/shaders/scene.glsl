@@ -73,6 +73,7 @@ const uint FLAG_BLED_LAYER = 2u;   // layer 1: the holes' colour filled from aro
 const uint FLAG_NEAREST = 4u;
 const uint FLAG_CLAMP = 8u;
 const uint FLAG_DECAL = 16u;       // the texture's colour in place of texture times colour
+const uint FLAG_SMOOTH = 32u;      // Catmull-Rom, not bilinear: RenderStyle2d.smooth
 
 const uint FOG_NONE = 0u, FOG_DISTANCE = 1u, FOG_VERTEX = 2u;
 
