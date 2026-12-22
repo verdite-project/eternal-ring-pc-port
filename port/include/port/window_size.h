@@ -9,7 +9,7 @@ typedef struct {
 } PortWindowSize;
 
 /* The size to open with on a screen with this much room (without the task bar) and this scale (1.5 where the system
-   shows things half as large again): 1280x960 so scaled, or smaller in the same shape. A kept size is cut to the room;
+   shows things half as large again): 1600x900 so scaled, or smaller in the same shape. A kept size is cut to the room;
    a room not known (0) cuts nothing. */
 PortWindowSize port_window_first_size(int room_width, int room_height, float scale, PortWindowSize kept);
 

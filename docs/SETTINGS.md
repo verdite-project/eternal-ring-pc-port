@@ -22,7 +22,7 @@ version reaches everyone who never touched that setting.
 | `graphics.gpu` | a part of the graphics card's name; the menu writes the whole. `--gpu NAME` for one run | none: a card of its own before the processor's | next start |
 | `graphics.resolution` | `"window"`, or 1 to 10 times the PS2's 448 lines | `"window"` | at once |
 | `graphics.fullscreen` | `true`, `false` | `false` | at once |
-| `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |
+| `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"`: as wide as the window, from 4:3 to 32:9 | `"window"` | at once |
 | `graphics.field_of_view` | 50 to 110, degrees across a 4:3 picture | 64, the game's | at once |
 | `graphics.hud_area` | `"edges"`, `"21:9"`, `"16:9"`, `"4:3"`: the widest that the gauges and the rings stand apart in a wide picture; the frame rate goes with them | `"edges"` | at once |
 | `graphics.hud_fade` | `"off"`, `"dim"` (to a quarter), `"hide"`: the gauges and the rings after 4 s without an attack, a spell or its charging, another ring, a hit or healing | `"off"` | at once |

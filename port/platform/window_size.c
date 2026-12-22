@@ -4,8 +4,8 @@
 #include "cJSON.h"
 #include "port/settings.h"
 
-#define FIRST_WIDTH 1280
-#define FIRST_HEIGHT 960
+#define FIRST_WIDTH 1600
+#define FIRST_HEIGHT 900
 #define ROOM_SHARE 0.9f /* of the screen: the title bar and borders come on top */
 #define LEAST 160
 #define MOST 32768
