@@ -17,4 +17,17 @@ int port_window_is_open(void);
 /* Shows a picture's pixels (none when its size is 0) and handles the window's events: closing it ends the program. */
 void port_window_present(const PortGsFrame *frame);
 
+/* The port's own menu, for the window: every call on the game's thread. */
+typedef struct {
+    /* 1 while it is open: the game gets no input then, nor what was still held as it closed until that is let go */
+    int (*is_open)(void);
+    /* An SDL_Event, before anyone but a key binding that waits for its key (port_controls_event): 1 when taken */
+    int (*event)(const void *sdl_event);
+    /* One of the port's own actions pressed (ACTION_*, port/include/port/controls.h), but for ACTION_FULLSCREEN, which
+       the window does itself */
+    void (*action)(int action);
+} PortWindowMenu;
+/* The menu to use from now on (it is kept, not copied); NULL: none. */
+void port_window_set_menu(const PortWindowMenu *menu);
+
 #endif
