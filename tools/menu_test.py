@@ -1529,7 +1529,10 @@ def effects(c, record):
     """(vblank, bank, effect) of each one the game asked for, by the recording played again (docs/SOUND.md)"""
     exe = pathlib.Path(c.args.exe).resolve()
     log, out, vblank = record.with_suffix(".txt"), [], 0
-    subprocess.run([str(exe.with_name("sound_replay" + exe.suffix)), str(c.args.disc), str(record), "--log", str(log)],
+    replay = exe.with_name("sound_replay" + exe.suffix)
+    if not replay.exists():  # (where CMake puts it when the build is not a preset's)
+        replay = exe.parent / "port/audio" / replay.name
+    subprocess.run([str(replay), str(c.args.disc), str(record), "--log", str(log)],
                    stdout=subprocess.DEVNULL, check=True)
     for line in open(log):
         word = line.split()
