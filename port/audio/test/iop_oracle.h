@@ -15,6 +15,10 @@ extern const RigTarget iop_oracle;
 /* What it could not do (an unknown instruction or kernel call): 0 when all is well */
 extern int iop_oracle_errors;
 extern uint64_t iop_oracle_instructions;
+/* The sectors half of a stream's ring holds; 0: not known. At the end of a stream the driver may read a sector more than
+   a half holds: on the PS2 it lands on the start of the other half after that was played, here before, as a read takes
+   no time. With this it is left out. */
+extern uint32_t iop_oracle_half_ring;
 
 /* LIBSD.IRX: loads it and runs its entry; then its exports by number. `oracle_registers` is the SPU2's register file as
    the module left it, 0x1F900000 on, by halfword. */

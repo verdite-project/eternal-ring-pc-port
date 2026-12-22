@@ -119,6 +119,15 @@ Environment, for developers: `ER_AUDIO_DUMP=file.wav` writes the sound to a file
 logs the device's buffer and, at the end, how often it asked and how close the answers came to being late;
 `SDL_AUDIO_DEVICE_SAMPLE_FRAMES` asks for another buffer size.
 
+`ER_AUDIO_RECORD=file` writes down everything the game asks of the sound, with the sound's time (`sound_record.h`): each
+call and its answer, what was put in the IOP's memory, the vblanks, and what the game knows about its effects and music.
+`sound_replay` (built beside the program) plays such a recording without the game:
+
+    sound_replay GAME.iso play.rec --log play.txt --wav again.wav    follows each request to the SPU2's voices
+    sound_replay GAME.iso play.rec --disc                            the same on the disc's own driver, and compares
+
+Both files hold the game's sound: keep them out of the repository.
+
 ### Decisions
 
 - **Clipping is kept.** At full music volume 81 of the 174 sequences reach the SPU2's limit, at most for 0.05% of their
@@ -139,6 +148,8 @@ logs the device's buffer and, at the end, how often it asked and how close the a
 | --- | --- |
 | `ico_adpcm`, `ico_spu2`, `ico_spu2_render_crc` | the SPU2: ADPCM blocks worked out by hand; envelopes against the published rates; reverb, pitch, transfers |
 | `sound` | on a bank and sequences made in the test: the timer; each note's time across a tempo change; attack and release times; a loop with no step at its joint; pitch and bend; pan; each volume by itself; a state put back |
+| `game_sound` | the whole game with a driver made up in the test: an effect that is asked for gets to the driver |
+| `sound_record` | a recording's bytes |
 | `sound_clock` | no frame lost or made twice with the device and the game on two threads; a device that goes and comes back; the disc reader |
 | `sound_device_none`, `_dummy` | device 0 starts nothing of SDL's audio; with SDL's dummy driver, that it is asked at the right rate |
 | `sound_oracle_*` * | an interpreter of the IOP's processor runs the disc's own FSIOPSND, MODMIDI, MODHSYN and LIBSD. Every call they make to libsd, and the frame it is made in, must be the port's; so must every sample |
@@ -147,10 +158,26 @@ logs the device's buffer and, at the end, how often it asked and how close the a
 `sound_tool` (`port/audio/tools/`) lists the disc's sound, writes any of it to a WAV file, and with `check` renders
 everything and prints the levels. What it writes is the game's: keep it out of the repository.
 
+### In play
+
+`tools/sound_check.py --exe EXE --disc DISC --out DIR [--disc-driver]` runs the game in some thirty scenes and looks for
+what was asked for and not heard, heard late, on the wrong side, or never ended; for silence between pieces of music; for
+voice lines that end early; for jumps and clipping. What was found with it (D: 1,034 seconds of the story's first six
+steps, 684 of the first hour, the attract loop with the movies, 23 stages, menus, death, a quick save and a save state):
+
+- **No effect was ever heard in the running game**, though each sounded in the tests. `SoundDriver_Init` stores two
+  numbers through pointer types, which on the PC are twice as wide, and so put 0 over the address the list of effects is
+  sent to. Fixed in `patches/game/sound.patch`; the test is `game_sound`.
+- Given the same requests, the disc's own driver makes the same calls to libsd and the same samples in every scene. So
+  what is heard is what the PS2 would play for them; jumps and voices that make way for others are the PS2's too.
+- An effect begins within a tick of the driver (4.2 ms) of its frame. Music that repeats, or goes on with another piece,
+  is silent between for 0 to 16 ms, as the game looks once a frame whether it is over. A voice line sounds 50 ms after
+  it was asked for: the game waits three frames for its buffer.
+- After a save state is loaded the sound goes on as it did when it was saved, to the bit.
+
 The oracle has the port's `sd.c` and SPU2 under both sides, so it proves the driver, the sequencer, the synthesizer and
 libsd's tables and pitches, not the SPU2 itself. That rests on `ico-audio`'s own tests and on the published
 descriptions.
 
 What no test here can say, and a person should listen for: whether the instruments and the amount of reverb are the
-PS2's; whether effects come from the right side and fade as they should with distance; whether voice lines match their
-text; whether music starts again without a gap; the stream marked 44,100 Hz; and a real device's steadiness.
+PS2's; whether voice lines match their text; the stream marked 44,100 Hz; and a real device's steadiness.

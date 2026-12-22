@@ -14,6 +14,7 @@
 #include "sound.h"
 #include "sound_clock.h"
 #include "sound_disc.h"
+#include "sound_record.h"
 
 #ifdef ER_HAVE_SDL
 #include <SDL3/SDL.h>
@@ -59,15 +60,29 @@ static void host_log(const char *line) {
     port_log("sound: %s", line);
 }
 
-static SoundHost host = {NULL, port_disc_find, host_disc_read, sceSifAllocIopHeap, sceSifFreeIopHeap, host_log};
+static int host_alloc(int size) {
+    int address = sceSifAllocIopHeap(size);
+
+    sound_record_alloc(size, address);
+    return address;
+}
+
+static SoundHost host = {NULL, port_disc_find, host_disc_read, host_alloc, sceSifFreeIopHeap, host_log};
+
+/* What the game knows of its sounds, for a recording (port/dev/dev_sound.c) */
+void (*port_sound_describe)(void (*line)(const char *text));
 
 /* ---- The game's calls ------------------------------------------------------------------------------------------------ */
 /* The game's threads compute with the EE's rounding; the sound's own arithmetic is the host's */
 static void driver(uint32_t function, const void *send, int send_size, void *receive, int receive_size) {
     uint32_t saved = port_host_float_begin();
 
+    if (sound_record_on() && function == 0x1080 && port_sound_describe != NULL) {
+        port_sound_describe(sound_record_text);
+    }
     sound_clock_enter(game_frame());
     sound_call(function, send, send_size, receive, receive_size);
+    sound_record_call(sound_time(), function, send, send_size, receive, receive_size);
     sound_clock_leave();
     port_host_float_end(saved);
 }
@@ -78,6 +93,7 @@ int port_sd_remote(int command, const int32_t args[6]) {
 
     sound_clock_enter(game_frame());
     result = sound_sd_call(command, args);
+    sound_record_sd(sound_time(), command, args, result);
     sound_clock_leave();
     port_host_float_end(saved);
     return result;
@@ -200,6 +216,7 @@ static void finish(void) {
                  sound_disc_ahead_waits());
     }
     sound_disc_ahead_stop();
+    sound_record_close();
     if (wav != NULL) {
         wav_header();
         fclose(wav);
@@ -210,6 +227,7 @@ static void finish(void) {
 /* ---- The port's calls ------------------------------------------------------------------------------------------------------ */
 void port_sound_init(int with_device) {
     const char *dump = getenv("ER_AUDIO_DUMP");
+    const char *record = getenv("ER_AUDIO_RECORD");
     int on_device = 0;
     uint32_t saved = port_host_float_begin();
 
@@ -218,6 +236,13 @@ void port_sound_init(int with_device) {
     sound_init(&host);
     if (dump != NULL && *dump != 0) {
         wav_open(dump);
+    }
+    if (record != NULL && *record != 0) {
+        if (sound_record_open(record)) {
+            port_iop_watch(sound_record_write);
+        } else {
+            port_log("sound: cannot write %s", record);
+        }
     }
 #ifdef ER_HAVE_SDL
     /* with --fast the game's time runs ahead of any device's */
@@ -250,6 +275,11 @@ void port_sound_vblank(void) {
     uint32_t saved = port_host_float_begin();
 
     sound_clock_vblank(game_frame());
+    if (sound_record_on()) {
+        sound_clock_enter(game_frame());
+        sound_record_vblank(sound_time(), port_vblank_count());
+        sound_clock_leave();
+    }
     port_host_float_end(saved);
 }
 
@@ -262,6 +292,7 @@ void port_sound_state(PortStateIo *io) {
     if (io->loading) {
         sound_clock_load_enter();
         sound_state(state_bytes, io);
+        sound_record_load();
         sound_clock_load_leave(game_frame());
         return;
     }

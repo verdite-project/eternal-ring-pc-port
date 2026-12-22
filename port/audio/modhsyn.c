@@ -2308,6 +2308,24 @@ int modhsyn_voice_port(int core, int voice) {
     return v->env == NULL ? -1 : (int)v->env->port;
 }
 
+int modhsyn_voice(int core, int voice, ModhsynVoice *out) {
+    const Voice *v = &voices[core][voice];
+
+    memset(out, 0, sizeof(*out));
+    if (v->env == NULL) {
+        return 0;
+    }
+    out->port = v->env->port;
+    out->key = v->key;
+    out->id = v->id;
+    out->program_volume = v->volBase;
+    out->waiting = (v->flags & VF_PENDING) != 0;
+    out->held = (v->flags & VF_HELD) != 0;
+    out->velocity = v->velocity;
+    out->loops = v->vagi != NULL && (u8at(v->vagi, 6) & 1);
+    return 1;
+}
+
 /* Save states: the voices and the module's globals (the ports' state is in the driver's) */
 void modhsyn_state(SoundStateFn bytes, void *user) {
     SOUND_STATE(voices);
