@@ -46,10 +46,18 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 ## The tour
 
 `tools/stage_tour.py --exe EXE --disc DISC --out DIR` plays the stages, at most three at a time, and says which crashed,
-did not end, logged an error or drew black. Its plans: `walk` (walks, fights, casts, opens the menu), `views`
-(stands before things all over the stage), `actors` (goes to each enemy, fights and kills it), `things` (uses each prop and item, talks), `rings`, `items`. `--stages`, `--part K/N`,
-`--entrances` choose. The pictures and logs are the game's and stay on your machine. `--renderer none` is quicker, for
-everything but the pictures.
+did not end, logged an error or drew black. Its plans:
+
+- `walk` walks, fights, casts and opens the menu; `views` stands before things all over the stage; `turn` looks in eight
+  directions from the entrance and three other places.
+- `actors` goes to each enemy, fights it and kills it; `duel` stays half a minute with one of each kind, near and far, so
+  that it gets to do what it can.
+- `things` uses each prop and item and talks to people; `rings` casts every ring at somebody; `items` uses every item.
+
+`--stages`, `--part K/N` and `--entrances` choose. The pictures and logs are the game's and stay on your machine.
+`--renderer none` is quicker, for everything but the pictures. `--renderer native "--also=--compare soft"` draws each
+picture with both renderers and names those of which more than 1% differs. Look at these: close to the camera the native
+renderer cuts triangles that the PS2 leaves out ([render/DESIGN.md](render/DESIGN.md)), so they may differ much and be right.
 
 ## What was run
 
