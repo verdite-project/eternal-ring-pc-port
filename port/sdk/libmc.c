@@ -136,6 +136,14 @@ static int host_path_of(int port, const char *name, char *card_path, char *host_
 
 static void drop_unfinished(void);
 
+const char *port_card_folder(int port) {
+    static char folder[MC_PATH_MAX];
+    const int n = port_options.saves != NULL ? snprintf(folder, sizeof(folder), "%s/mc%d", port_options.saves, port)
+                                             : snprintf(folder, sizeof(folder), "%s/saves/mc%d", port_data_dir(), port);
+
+    return port >= 0 && port < MC_PORTS && n > 0 && n < MC_PATH_MAX && make_folder(folder) ? folder : NULL;
+}
+
 int sceMcInit(void) {
     static int at_exit;
 
@@ -146,13 +154,13 @@ int sceMcInit(void) {
         at_exit = 1;
     }
     for (int port = 0; port < MC_PORTS; port++) {
-        int n = port_options.saves != NULL
-                    ? snprintf(card_folder[port], MC_PATH_MAX, "%s/mc%d", port_options.saves, port)
-                    : snprintf(card_folder[port], MC_PATH_MAX, "%s/saves/mc%d", port_data_dir(), port);
+        const char *folder = port_card_folder(port);
 
-        card_there[port] = n > 0 && n < MC_PATH_MAX && make_folder(card_folder[port]);
-        if (!card_there[port]) {
-            port_log("memory card %d: cannot make the folder %s: no card", port + 1, card_folder[port]);
+        card_there[port] = folder != NULL;
+        if (folder != NULL) {
+            strcpy(card_folder[port], folder);
+        } else {
+            port_log("memory card %d: its folder cannot be made: no card", port + 1);
         }
     }
     return 0;

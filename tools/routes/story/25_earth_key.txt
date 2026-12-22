@@ -1,0 +1,13 @@
+#! --frames 140000
+# Stage 17: the chest at its far end (prop 2, 17.5) holds the key of kind 8. By the entrance somebody speaks
+level 36
+fight on
+safe on
+meet -5130 6560 30
+talk
+use prop 2
+until flag17.5 = 1
+use item 0
+until have8 = 1
+save 0
+end

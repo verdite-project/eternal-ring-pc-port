@@ -10,6 +10,8 @@ ring 1 301
 safe on
 use prop 20 item 6
 until flag11.28 = 1
+wait 150
+use prop 22
 until free = 1 within 3000
 meet 6700 -900 60
 until free = 1 within 9000

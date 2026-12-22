@@ -239,6 +239,7 @@ add_library(er_port STATIC
     port/dev/float_check.c
     port/dev/state_dump.c
     port/platform/crash_note.c
+    port/platform/card_import.c
     port/platform/copies.c
     port/platform/crash.c
     port/platform/data_dir.c
@@ -305,6 +306,7 @@ add_library(er_port STATIC
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c
+    port/standin/save_none.c
     port/standin/state_none.c
     ${CMAKE_BINARY_DIR}/version.c)
 target_include_directories(er_port PUBLIC port/include)
@@ -487,6 +489,7 @@ if(SDL3_FOUND)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
+er_test(card_import port/platform/card_import.c port/platform/file_replace.c ARGS ${CMAKE_BINARY_DIR}/card_import_test_files)
 er_test(copies port/platform/copies.c port/platform/data_dir.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/copies_test_files)
 er_test(data_dir port/platform/data_dir.c)

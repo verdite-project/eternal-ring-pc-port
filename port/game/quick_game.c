@@ -93,6 +93,10 @@ static void leave_dead_end(void) {
         WORLD_FLAG(13, 4) = 0;
     } else if (current_stage_id == 18 && WORLD_FLAG(18, 22) == 0 && pos[1] < -5000.0f) {
         put_player(-1100.0f, -4250.0f, 1300.0f); /* as well: from the roof to the foot of its lift, which leads to the boss */
+    } else if (current_stage_id == 12 && loaded_layer == 1 && WORLD_FLAG(12, 21) == 0) {
+        /* the hall before the drake: the script that answers the scene at its altar begins as the player comes in, so
+           without it that scene stopped the game for good */
+        put_player(-3200.0f, 0.0f, 11700.0f);
     } else if (current_stage_id == 15 && pos[1] < -2000.0f) {
         /* the two upper floors: a script moves their lifts, and it begins with waiting for the player below */
         put_player(pos[0] < 600.0f ? -700.0f : 1900.0f, -600.0f, 0.0f);

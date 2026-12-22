@@ -1,0 +1,14 @@
+#! --frames 90000
+# Back through stage 17 with the key: by the entrance somebody speaks again
+fight on
+safe on
+controls modern
+meet -5130 6560 30
+until free = 1 within 9000
+meet -5700 6900 40
+until free = 1 within 9000
+walk -5700 6900 40
+stage 18
+until free = 1 within 3000
+save 0
+end

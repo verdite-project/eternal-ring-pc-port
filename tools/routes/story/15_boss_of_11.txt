@@ -1,6 +1,8 @@
 do give:52:5
 use prop 20
-until free = 1
+wait 150
+use prop 22
+until free = 1 within 3000
 meet 6700 -900 60
 until awake19 = 1
 until free = 1 within 9000

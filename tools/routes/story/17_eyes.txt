@@ -1,0 +1,25 @@
+#! --frames 90000
+# Stage 12: eight doors with an eye over each, which open when a spell hits the eye. Four of them on the way through the
+# first hall, one in the west, and behind the altar hall's entrance one more. Entering that hall changes the stage's layer.
+level 26
+do give:51:12
+do give:301
+ring 1 301
+fight well
+safe on
+shoot 1 until flag12.4 = 1
+wait 200
+shoot 2 until flag12.5 = 1
+wait 200
+shoot 3 until flag12.6 = 1
+wait 200
+shoot 4 until flag12.7 = 1
+wait 200
+shoot 7 until flag12.10 = 1
+wait 200
+meet -3400 11700 40
+until free = 1 within 3000
+shoot 8 until flag12.11 = 1
+wait 200
+save 0
+end

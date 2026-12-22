@@ -21,7 +21,7 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 | Sound | the volumes, mute |
 | Controls | the triggers' press point, back to the default controls |
 | Key Bindings | all back to the preset's; a changed one is marked; two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
-| Gameplay | the game's speed; quick saves: the slot, save, load, the history; whether the game waits while the menu is open |
+| Gameplay | the game's speed; quick saves: the slot, save, load, the history; save states; saves from an emulator's memory card ([SAVES.md](SAVES.md)); whether the game waits while the menu is open |
 | Report | Make a Report: a file with the log, the PC's facts, the settings and the saves, and a form for it ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)) |
 | Quit | Quit to Desktop, as closing the window: nothing is saved. Pressed twice, so that one press loses nothing (Holyland's closes at the first) |
 
@@ -59,6 +59,7 @@ it. The design is this port's own; nothing in it is from the game. Its parts:
 | File in `port/ui` | |
 | --- | --- |
 | `settings_rows.cpp` | **every section and row**: label, help, how it reads and sets its value. A new row is an entry here. |
+| `card_saves.cpp` | the saves on an emulator's memory card, for their rows; the file chooser. `ER_CHOOSE_CARD=PATH` is its answer in a run without a window |
 | `menu_model.cpp` | which section, row, list and slot has the focus, and what an input does to that |
 | `player_menu.cpp` | the keys, mouse and controller given to the model; the page written |
 | `rows_rml.cpp`, `res/menu.rcss` | a page's rows as RML, and their look |
