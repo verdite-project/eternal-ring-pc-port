@@ -236,13 +236,21 @@ twice and the game's own turn takes over without a seam. Only while the view is 
 still the game's: its own view at its own step. Sticks and keys are not led: to go on turning by a guess would swing
 past the end and back.
 
-**A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). Where
-it does not come back, the game runs on unseen until a last quick save is written, says so and ends (an open player
-menu closes, for it would hold the game). The start and each start again draw one picture as play does and look at it
-(`render_draws`): where that fails with anti-aliasing it is tried without, and then the software renderer draws. A
-device lost three times, each within ten seconds of its start, ends the game the same way. Both are kept in
-`graphics.native_failed_on` with the card and the driver's version, so that the next start does not try the same again.
-A pipeline that cannot be made counts as a lost device: drawing without it faults the GPU itself.
+**A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). As lost
+counts, too, one that cannot make a pipeline (drawing without it faults the GPU itself) or ran out of memory for a frame,
+and a window that got no pictures (no swapchain) for 5 seconds. A
+card lost three times, each within 10 seconds of its start, or one that does not start again, is given up: another card
+of the machine goes on in the same run where there is one; else the game writes a quick save unseen, says so and ends.
+
+At the start one picture is drawn, looked at and forgotten (`render_draws`), and the window's swapchain made: where that
+fails with anti-aliasing it is tried without, then on every other card, and then the software renderer draws. A card that
+was given up or failed there is kept in `graphics.native_failed_on` with its driver's version (more than one with "; "
+between), so that the next start does not try the same again; not one that was only short of memory.
+
+`ER_RENDER_FAULT=memory:N` (the Nth request for a frame's memory), `swapchain` or `draws:NAME` (on that card) makes these
+fail without the driver being asked; `ER_LOSE_PICTURE=N` loses the device at the Nth picture, with `ER_LOSE_ON=NAME` only
+on that card. For developers.
+
 `tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a PC without Vulkan gets the software
 renderer in a window.
 
@@ -273,8 +281,10 @@ One spell of the 127 (ring 28: dozens of rings of light over the whole screen) t
 1920x1080 with 4x.
 
 So the defaults hold there but on a large screen, and there **the picture is drawn smaller by itself** (`ease.c` in
-port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of its time where fewer than 60 a second are asked for), 1440 lines, then
-1080, then 2x, then 720 lines, then no anti-aliasing. Never up again in one run, never what the player has chosen in the
+port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of
+its time where fewer than 60 a second are asked for), 1440 lines, then 1080, then 2x, then 720 lines, then no
+anti-aliasing. After a minute in which the level above would have taken less than 80% of the time (by its pixels and
+samples), up by one, and that twice in a run at the most, so that it never swings. Never what the player has chosen in the
 menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
 
 Memory: 192 MB at the defaults in a 1920x1080 window, 552 MB at 3840x2160 with 4x (320 MB without), the window's own
