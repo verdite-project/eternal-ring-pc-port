@@ -56,6 +56,8 @@ struct Link {
     int32_t before = -1; // -1: it was not there
     bool cut = false;
     float moved = 0, bent = 0; // how far, and how far at most one of its bones moved against the first
+    float spin = 0;            // a thing of one bone: how far that turned
+    bool turn_jumps = false;   // it moves, but has the new frame's turn (a particle turned anew each step)
     int32_t blob = -1;         // a shadow on something it was not on before: a draw of the same shadow
 };
 

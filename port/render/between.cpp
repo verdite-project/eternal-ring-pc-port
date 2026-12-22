@@ -15,6 +15,9 @@ constexpr float LEAST_JUMP = 100.0f;
 constexpr float MUCH_FURTHER = 4.0f;
 constexpr float MOST_MOVED = 1000.0f; // no movement whatever it did before (a stage is some tens of thousands across)
 constexpr float MAX_TURN = 0.8f;      // radians in a step (Holyland's INTERP_MAX_TURN)
+constexpr float MAX_LIMB_TURN = 2.0f; // of a few bones among many: an attack's arm, a runner's feet
+constexpr float SAME_SPIN = 0.2f;     // radians: a wheel turns as far in this step as in the last; a random turn does not
+constexpr float LEAST_ARC = 0.25f;    // radians: more than this goes round an arc, less in a line
 constexpr float MOST_TILT = 1.0f;     // radians: as far up or down as the game lets the player look
 
 float lerp(float a, float b, float t) { return a + (b - a) * t; }
@@ -146,8 +149,8 @@ void turn_camera(RenderCamera &c, Turn turn) {
     put_eye(c, eye);
 }
 
-// Whether the turn from one to the other is more than a step's
-bool spun(const Matrix &a, const Matrix &b) {
+// How far the axes turned from one to the other, in radians
+float turn_from(const Matrix &a, const Matrix &b) {
     float along = 0, la = 0, lb = 0;
     for (int c = 0; c < 3; c++)
         for (int r = 0; r < 3; r++) {
@@ -156,10 +159,9 @@ bool spun(const Matrix &a, const Matrix &b) {
             lb += b.m[c][r] * b.m[c][r];
         }
     if (la <= 0 || lb <= 0)
-        return true;
-    // For turns times a scale this is (1 + 2 cos) / 3.
-    static const float LEAST = (1 + 2 * std::cos(MAX_TURN)) / 3;
-    return along / std::sqrt(la * lb) < LEAST;
+        return 0; // (shrunk to nothing)
+    // For turns times a scale `along` is (1 + 2 cos) / 3.
+    return std::acos(std::clamp((3 * along / std::sqrt(la * lb) - 1) / 2, -1.0f, 1.0f));
 }
 
 float length_of(const float v[3]) { return std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); }
@@ -169,9 +171,34 @@ Matrix lerp(const Matrix &a, const Matrix &b, float t) {
     for (int c = 0; c < 4; c++)
         for (int r = 0; r < 4; r++)
             m.m[c][r] = lerp(a.m[c][r], b.m[c][r], t);
+    float long_a[3], long_b[3];
+    for (int c = 0; c < 3; c++) {
+        long_a[c] = length_of(a.m[c]);
+        long_b[c] = length_of(b.m[c]);
+    }
+    if (long_a[0] > 0 && long_a[1] > 0 && long_a[2] > 0 && long_b[0] > 0 && long_b[1] > 0 && long_b[2] > 0 &&
+        turn_from(a, b) > LEAST_ARC) {
+        // b = turn * a, so a mirrored thing stays mirrored
+        float turn[4][4] = {}, part[4][4];
+        for (int c = 0; c < 3; c++)
+            for (int r = 0; r < 3; r++)
+                for (int k = 0; k < 3; k++)
+                    turn[c][r] += b.m[k][r] / long_b[k] * a.m[k][c] / long_a[k];
+        Quat q = quat_of(turn);
+        if (q.w < 0)
+            q = {-q.x, -q.y, -q.z, -q.w};
+        float s = std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z), half = std::atan2(s, q.w) * t;
+        if (s > 1e-6f) {
+            float k = std::sin(half) / s;
+            turn_of({q.x * k, q.y * k, q.z * k, std::cos(half)}, part);
+            for (int c = 0; c < 3; c++)
+                for (int r = 0; r < 3; r++)
+                    m.m[c][r] = part[0][r] * a.m[c][0] + part[1][r] * a.m[c][1] + part[2][r] * a.m[c][2];
+        }
+    }
     // (half way through a turn the axes come out too short)
     for (int c = 0; c < 3; c++) {
-        float is = length_of(m.m[c]), want = lerp(length_of(a.m[c]), length_of(b.m[c]), t);
+        float is = length_of(m.m[c]), want = lerp(long_a[c], long_b[c], t);
         if (is > 0)
             for (int r = 0; r < 3; r++)
                 m.m[c][r] *= want / is;
@@ -319,10 +346,12 @@ Links link_frames(const Frame *before, const Frame &now) {
             const Along from(a.in.follows, view_before, false), to(b.in.follows, view_now, false);
             float first[3] = {};
             bool any = false;
+            uint32_t bones = 0, spun = 0;
             for (uint32_t k = 0; k < b.in.bone_count && !link.cut; k++) {
                 const Matrix &ga = before->bones[a.first_bone + k], &gb = now.bones[b.first_bone + k];
                 if (ga.m[3][3] == 0 || gb.m[3][3] == 0)
                     continue; // (hidden in one of them)
+                bones++;
                 if (!to.other && !memcmp(&ga, &gb, sizeof ga)) {
                     any = true;
                     if (length_of(first) > link.bent)
@@ -341,9 +370,16 @@ Links link_frames(const Frame *before, const Frame &now) {
                 for (int r = 0; r < 3; r++)
                     d[r] -= first[r];
                 link.bent = std::max(link.bent, length_of(d));
-                link.cut = spun(ma, mb);
+                const float turned = turn_from(ma, mb);
+                spun += turned > MAX_TURN;
+                link.spin = b.in.bone_count == 1 ? turned : 0;
+                link.cut = b.in.bone_count > 1 && turned > MAX_LIMB_TURN;
             }
-            link.cut |= jump(link.moved, was_so.moved, steps) || jump(link.bent, was_so.bent, steps);
+            // A few fast limbs are a movement; all of it turned at once was put there (no limb jumps alone).
+            link.cut |= b.in.bone_count > 1 && spun * 2 > bones;
+            link.turn_jumps = link.spin > MAX_TURN && std::fabs(link.spin - was_so.spin) > SAME_SPIN;
+            if (b.in.follows != RENDER_ROUND_THE_EYE) // (a quake throws the sky about by hundreds)
+                link.cut |= jump(link.moved, was_so.moved, steps) || jump(link.bent, was_so.bent, steps);
         }
     }
     // A shadow jumps when what throws it does.
@@ -409,6 +445,12 @@ Moved move_between(const Frame *before, const Frame &now, const Links &links, fl
         const Along to(b.in.follows, view_now, false), back(b.in.follows, view, true);
         if (a || to.other) {
             const Along from(a ? a->in.follows : RENDER_IN_WORLD, view_before, false);
+            auto part = [&](const Matrix &was, const Matrix &is) {
+                Matrix m = lerp(was, is, t);
+                if (link.turn_jumps)
+                    memcpy(m.m, is.m, 3 * sizeof m.m[0]);
+                return m;
+            };
             for (uint32_t k = 0; k < b.in.bone_count; k++) {
                 const Matrix &mb = now.bones[b.first_bone + k];
                 Matrix &m = out.bones[b.first_bone + k];
@@ -418,9 +460,9 @@ Moved move_between(const Frame *before, const Frame &now, const Links &links, fl
                 if (ma && ma->m[3][3] == 0)
                     ma = nullptr;
                 if (to.other)
-                    m = back.of(ma ? lerp(from.of(*ma), to.of(mb), t) : to.of(mb));
+                    m = back.of(ma ? part(from.of(*ma), to.of(mb)) : to.of(mb));
                 else if (ma && memcmp(ma, &mb, sizeof mb))
-                    m = lerp(*ma, mb, t);
+                    m = part(*ma, mb);
             }
         }
         if (b.in.shade == RENDER_SHADE_ENVIRONMENT && view_now) { // (kept in the eye's axes)

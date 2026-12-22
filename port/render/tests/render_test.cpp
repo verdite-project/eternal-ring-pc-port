@@ -376,6 +376,48 @@ void test_view() {
           s2.links.cut, s3.links.cut);
     s1.cut = true;
     CHECK(render::link_frames(&s0, s1).unpaired == 1, "a frame that does not go on from the last was joined to it");
+
+    // Turns: `angles` about z for each bone of one thing, which moves by 10 a step.
+    auto turned = [](std::vector<float> angles, float x) {
+        auto f = frame_with({{1, x}});
+        f.bones.clear();
+        for (float angle : angles) {
+            render::Matrix bone{};
+            bone.m[0][0] = bone.m[1][1] = 2 * std::cos(angle);
+            bone.m[0][1] = 2 * std::sin(angle);
+            bone.m[1][0] = -bone.m[0][1];
+            bone.m[2][2] = -2; // (and mirrored)
+            bone.m[3][0] = x;
+            bone.m[3][3] = 1;
+            f.bones.push_back(bone);
+        }
+        f.instances[0].in.bone_count = uint32_t(angles.size());
+        return f;
+    };
+    auto shown = [](const render::Moved &moved, int bone) {
+        const auto &t = moved.bones[size_t(bone)].m;
+        CHECK(std::fabs(std::hypot(t[0][0], t[0][1]) - 2) < 1e-4f && std::fabs(t[2][2] + 2) < 1e-4f, "its size changed");
+        return std::atan2(t[0][1], t[0][0]);
+    };
+    auto near_to = [](float is, float want) { return std::fabs(is - want) < 1e-3f; };
+    // One fast limb of three goes round its arc; more than half of them is a jump, and so is a limb half round.
+    auto limb = turned({0, 0, 1.6f}, 10), all = turned({0, 1.6f, 1.6f}, 10), far = turned({0, 0, 2.5f}, 10);
+    auto still = turned({0, 0, 0}, 0);
+    m = render::move_between(&still, limb, 0.25f);
+    CHECK(m.cut == 0 && near_to(shown(m, 2), 0.4f) && m.bones[2].m[3][0] == 2.5f, "a fast limb: %f", shown(m, 2));
+    CHECK(render::move_between(&still, all, 0.5f).cut == 1 && render::move_between(&still, far, 0.5f).cut == 1,
+          "a new pose was drawn as a movement");
+    // A thing of one bone that is turned anew each step moves with its new turn; one that spins evenly spins.
+    auto w0 = turned({0}, 0), w1 = turned({1.2f}, 10), w2 = turned({2.4f}, 20), w3 = turned({0.9f}, 30);
+    w1.links = render::link_frames(&w0, w1);
+    w2.links = render::link_frames(&w1, w2);
+    w3.links = render::link_frames(&w2, w3);
+    m = render::move_between(&w0, w1, w1.links, 0.5f);
+    CHECK(near_to(shown(m, 0), 1.2f) && m.bones[0].m[3][0] == 5, "turned anew: %f", shown(m, 0));
+    m = render::move_between(&w1, w2, w2.links, 0.5f);
+    CHECK(near_to(shown(m, 0), 1.8f) && m.bones[0].m[3][0] == 15, "a spin: %f", shown(m, 0));
+    m = render::move_between(&w2, w3, w3.links, 0.5f);
+    CHECK(near_to(shown(m, 0), 0.9f) && m.bones[0].m[3][0] == 25, "turned anew after a spin: %f", shown(m, 0));
 }
 
 // The clock that says what a picture shows: evenly, whatever the pictures' rate, and still when the game is.
