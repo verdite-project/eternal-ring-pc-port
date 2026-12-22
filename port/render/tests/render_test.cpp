@@ -311,7 +311,8 @@ void test_view() {
     };
     auto a = frame_with({{1, 0}, {2, 0}}, 0, 0), b = frame_with({{1, 0}, {2, 0}}, 30, 0.3f);
     auto hold = [&](render::Frame &f) { // the second thing 100 before the eye and 20 to its right
-        const auto &v = f.cameras[0].camera.view;
+        const RenderCamera world = f.cameras[0].camera;
+        const auto &v = world.view;
         render::Matrix &m = f.bones[1];
         float eye[3];
         for (int i = 0; i < 3; i++)
@@ -1222,24 +1223,29 @@ void test_menu() {
 }
 
 void test_window() {
-#ifdef RENDER_SDL
     ui::Frame menu = menu_frame(800, 450);
     menu.draws.pop_back();
     render_ui(&menu);
+    bool resized = false;
     for (int i = 0; i < 12; i++) {
         settings(false, [&](RenderSettings &s) { s.vsync = i % 2 != 0; });
         begin(uint8_t(i * 20), 0, 0);
         sprite(style_of(RENDER_OPAQUE), 100, 50, 200, 100, 255, 255, 255, 128);
         render_frame_end();
         CHECK(render_present(1), "picture %d was not presented", i);
-        if (i == 6) {
-            SDL_SetWindowSize(SDL_GetWindows(nullptr)[0], 400, 500);
+#ifdef RENDER_SDL
+        int windows = 0;
+        SDL_Window **window = SDL_GetWindows(&windows);
+        if (i == 6 && windows) {
+            SDL_SetWindowSize(window[0], 400, 500);
             SDL_PumpEvents();
+            resized = true;
         }
+        SDL_free(window);
+#endif
     }
     Picture p = read("window");
-    CHECK(p.w <= 400 && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
-#endif
+    CHECK((p.w <= 400 || !resized) && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
 }
 
 } // namespace
@@ -1338,26 +1344,18 @@ int main(int argc, char **argv) {
     bool gpu = group != "memory" && group != "between" && group != "view" && group != "clock";
     config.validation = group != "speed";
     config.now = seconds;
+    config.window_nowhere = group == "window"; // (when there is no SDL window)
 #ifdef RENDER_SDL
     if (group == "window") {
         SDL_Window *w = nullptr;
         if (SDL_Init(SDL_INIT_VIDEO))
             w = SDL_CreateWindow("test", 800, 450, SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
-        if (!w) {
-            printf("skipped: no window here: %s\n", SDL_GetError());
-            return 77;
-        }
         config.sdl_window = w;
-    }
-#else
-    if (group == "window") {
-        printf("skipped: built without SDL3\n");
-        return 77;
     }
 #endif
     if (gpu && !render_init(&config)) {
-        bool needed = getenv("ER_RENDER_NEEDS_GPU") != nullptr;
-        printf("%s: no Vulkan 1.3 here\n", needed ? "failed" : "skipped");
+        bool needed = getenv("ER_RENDER_NEEDS_GPU") != nullptr && group != "window";
+        printf("%s: no Vulkan 1.3 here%s\n", needed ? "failed" : "skipped", group == "window" ? ", or no window" : "");
         return needed ? 1 : 77;
     }
     groups[group]();
