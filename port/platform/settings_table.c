@@ -24,21 +24,21 @@ static const PortSettingInfo table[SETTING_COUNT] = {
 
     [SETTING_RENDERER] = CHOICE("graphics.renderer", PORT_RENDERER_SOFT, SETTING_AT_NEXT_START, renderers),
     /* the picture drawn: a multiple of the PS2's 448 lines, or the window's own */
-    [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_NOT_YET,
+    [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_AT_ONCE,
                             resolutions},
     [SETTING_FULLSCREEN] = BOOL("graphics.fullscreen", 0, SETTING_AT_ONCE),
     [SETTING_SHAPE] = CHOICE("graphics.shape", PORT_SHAPE_4_3, SETTING_NOT_YET, shapes),
     /* degrees across a 4:3 picture */
     [SETTING_FIELD_OF_VIEW] = {"graphics.field_of_view", SETTING_IS_NUMBER, 50, 110, 2, PORT_FIELD_OF_VIEW_GAME,
                                SETTING_NOT_YET, NULL},
-    [SETTING_ANTIALIASING] = CHOICE("graphics.antialiasing", 4, SETTING_NOT_YET, samples),
-    [SETTING_ANISOTROPY] = CHOICE("graphics.anisotropic_filtering", 16, SETTING_NOT_YET, taps),
+    [SETTING_ANTIALIASING] = CHOICE("graphics.antialiasing", 4, SETTING_AT_ONCE, samples),
+    [SETTING_ANISOTROPY] = CHOICE("graphics.anisotropic_filtering", 16, SETTING_AT_ONCE, taps),
     /* pictures a second */
     [SETTING_FRAME_RATE] = {"graphics.frame_rate", SETTING_IS_NUMBER, 30, 500, 10, PORT_FRAME_RATE_SCREEN,
                             SETTING_NOT_YET, frame_rates},
     [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_NOT_YET),
     /* people, effects and the sky without perspective in their textures, as the PS2 drew them */
-    [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_NOT_YET),
+    [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_AT_ONCE),
 
     [SETTING_VOLUME_MASTER] = PERCENT("sound.volume"),
     [SETTING_MUTE] = BOOL("sound.mute", 0, SETTING_AT_ONCE),
