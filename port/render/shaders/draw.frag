@@ -87,10 +87,10 @@ void main() {
         c = floor(c + 1.0 / 512.0);
 #endif
     }
-#if STRICT
     if (v_dropped > 0.0) {
         discard;
     }
+#if STRICT
     gl_FragDepth = floor(gl_FragCoord.z * 16777216.0) / 16777216.0;
 #endif
     if (inst.holes != HOLES_DRAWN) {

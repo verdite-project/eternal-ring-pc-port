@@ -219,6 +219,8 @@ typedef struct {
     bool clamp_texture;
     bool flat_texture;          /* the PS2 laid its textures without regard to depth (Q 1), which bends them; here only
                                    with RenderSettings.bent_textures, and in strict pictures */
+    bool whole_triangles;       /* a triangle with a corner behind the eye, or far off the picture, is not drawn, as on the
+                                   PS2; without this it is cut at the eye. Strict drops them always */
     bool cut;
     const char *tag;            /* who draws it: a string that stays */
 } RenderInstance;

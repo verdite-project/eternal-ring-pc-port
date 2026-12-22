@@ -25,7 +25,7 @@ struct Instance {
     mat4 projection;
     vec4 tint;
     vec4 point; // place, radius
-    vec4 point_colour; // w: 1 where the texture is laid without regard to depth
+    vec4 point_colour; // w: 1 where the texture is laid without regard to depth, and 2 for whole triangles only
     vec4 fog; // F = x + y / W; what is added to z_scale and z_offset
     vec4 fog_colour;
     vec4 eye; // w: the tag's colour as r + 256 g + 65536 b when the tags are shown, else 0
@@ -56,7 +56,7 @@ layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Sc
     Points points;
     uint64_t unused;
     vec4 sample_shift; // strict: what the GS's pixel middles are off by, in halves of the picture
-    vec4 pixels;       // strict: GS pixels in half the picture, across and down
+    vec4 pixels;       // GS pixels in half the picture, across and down
 };
 
 layout(push_constant) uniform Push {

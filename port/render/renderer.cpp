@@ -1185,8 +1185,8 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
 
     const float wide = shape(), view = fov();
     GpuScene scene{};
-    scene.pixels[0] = RENDER_SCREEN_W / 2;
-    scene.pixels[1] = RENDER_SCREEN_H / 2;
+    scene.pixels[0] = RENDER_SCREEN_W / 2 * wide * view;
+    scene.pixels[1] = RENDER_SCREEN_H / 2 * view;
     if (settings.strict) { // the GS samples a pixel at its corner; the field's half line moves the picture up
         scene.sample_shift[0] = 0.5f / scene.pixels[0];
         scene.sample_shift[1] = (now.info.half_line ? 0.0f : 0.5f) / scene.pixels[1];
@@ -1225,7 +1225,8 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         memcpy(g.tint, in.tint, sizeof g.tint);
         memcpy(g.point, in.point_light, sizeof g.point);
         memcpy(g.point_colour, in.point_colour, sizeof in.point_colour);
-        g.point_colour[3] = in.flat_texture && (settings.strict || settings.bent_textures);
+        g.point_colour[3] = (in.flat_texture && (settings.strict || settings.bent_textures) ? 1 : 0) +
+                            (in.whole_triangles ? 2 : 0);
         memcpy(g.fog, in.fog, sizeof in.fog);
         g.fog[2] = in.z_bias;
         g.fog[3] = in.z_offset_bias;
