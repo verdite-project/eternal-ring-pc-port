@@ -3,6 +3,7 @@
 // port/gs/native/gs_swizzle.c (MIT), which has it from the GS User's Manual.
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 

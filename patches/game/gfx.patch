@@ -1821,10 +1821,10 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..4929545d4d0fa649a1d8cae6e78fcb97
                  if (--strip_count == 0) {
 diff --git a/src/game/gfx/native_models.c b/src/game/gfx/native_models.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..f2c728d0b7c55b7a39797329b8049ed2850cfeeb
+index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf967f8646e9
 --- /dev/null
 +++ b/src/game/gfx/native_models.c
-@@ -0,0 +1,285 @@
+@@ -0,0 +1,280 @@
 +/* PC: the game's models said to the native renderer. The bridge (port/game_render) knows none of the game's structs:
 +   this file reads them for it. */
 +#include "common.h"
@@ -2009,6 +2009,7 @@ index 0000000000000000000000000000000000000000..f2c728d0b7c55b7a39797329b8049ed2
 +void NativeModel_DrawEnvironmentStrips(ModelInstance *model, u32 prim_set, u64 environment_tex0) {
 +    sceVu0FMATRIX light_mat;
 +    sceVu0FMATRIX color_mat;
++    static u8 shines[MOST_PARTS];
 +    NativeModel draw;
 +    s32 i;
 +
@@ -2021,17 +2022,11 @@ index 0000000000000000000000000000000000000000..f2c728d0b7c55b7a39797329b8049ed2
 +    draw.light = (NativeMatrix)light_mat;
 +    draw.colours = (NativeMatrix)color_mat;
 +    NativeModel_CollectParts(model, model->render_flags & 1, 1);
-+    native_strips_lit(&draw, parts, prim_set);
-+    /* (the original draws both passes of a part before the next part: the same picture, as the second only shows
-+       where its own part won) */
 +    for (i = 0; i < model->part_count; i++) {
-+        if (!model->bones[i].environment_mapped) {
-+            part_bones[i] = NULL;
-+        }
++        shines[i] = model->bones[i].environment_mapped != 0;
 +    }
 +
-+    draw.pass = 1;
-+    native_strips_environment(&draw, parts, environment_tex0);
++    native_strips_environment(&draw, parts, prim_set, environment_tex0, shines);
 +}
 +
 +void NativeModel_DrawColorStrips(ModelInstance *model, f32 *color, u32 prim_clear, u32 prim_set) {

@@ -87,10 +87,12 @@ typedef struct {
 #define NATIVE_PRIM_FOG 0x20u
 #define NATIVE_PRIM_BLEND 0x40u
 
-/* Model_DrawLitTexturedStrips, and the first pass of Model_DrawEnvironmentMappedStrips. */
+/* Model_DrawLitTexturedStrips. */
 void native_strips_lit(const NativeModel *model, const NativePart *parts, uint32_t prim_set);
-/* That function's second pass, over the parts whose bones are given. The eye's direction is worked out here. */
-void native_strips_environment(const NativeModel *model, const NativePart *parts, uint64_t tex0);
+/* Model_DrawEnvironmentMappedStrips: as the one above, and over each part whose `shines` is not 0 what it reflects of
+   tex0, before the next part. The eye's direction is worked out here. */
+void native_strips_environment(const NativeModel *model, const NativePart *parts, uint32_t prim_set, uint64_t tex0,
+                               const uint8_t *shines);
 /* Model_DrawTexturedStrips and its three kin, Model_DrawProjectedStrips: one colour, 0 to 255. */
 void native_strips_colour(const NativeModel *model, const NativePart *parts, const float colour[4], uint32_t prim_clear,
                           uint32_t prim_set);

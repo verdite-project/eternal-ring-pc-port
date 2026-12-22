@@ -37,6 +37,8 @@ void gs_soft_write(GsSoft *gs, uint32_t reg, uint64_t value);
 void gs_soft_skip_drawing(GsSoft *gs, int skip);
 /* off not 0: textures are read at their full size only. For comparing with a renderer that makes its own mipmaps. */
 void gs_soft_no_mipmaps(GsSoft *gs, int off);
+/* A TEX0 that says to keep the palette (CLD 0) loads its own all the same. */
+void gs_soft_all_palettes(GsSoft *gs, int on);
 /* What a local to host transfer (TRXDIR 1) gives: up to `bytes` of it into out; how many were given. */
 size_t gs_soft_download(GsSoft *gs, void *out, size_t bytes);
 
