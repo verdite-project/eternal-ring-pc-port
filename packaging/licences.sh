@@ -26,13 +26,6 @@ sed -n '/^This software is available as a choice/,/^\*\/$/p' "$chdr/include/dr_l
 [ -s "$dest/dr_flac.txt" ]
 cp "$root/port/render/third_party/volk/LICENSE.md" "$dest/volk.txt"
 cp "$root/port/render/third_party/vulkan-headers/MIT.txt" "$dest/Vulkan-Headers.txt"
-# the player menu's: RmlUi (and the containers in it), FreeType (its licence asks for the first line), the letters, the
-# controllers' buttons
-cat "$root/third_party/rmlui/LICENSE.txt" "$root/third_party/rmlui/Include/RmlUi/Core/Containers/LICENSE.txt" > "$dest/RmlUi.txt"
-{ printf 'Portions of this software are copyright (c) The FreeType Project (www.freetype.org). All rights reserved.\n\n'
-  cat "$root/third_party/freetype/FTL.TXT"; } > "$dest/FreeType.txt"
-cp "$root/third_party/barlow/OFL.txt" "$dest/Barlow.txt"
-cp "$root/third_party/kenney_input_prompts/CC0-Kenney-Input-Prompts.txt" "$dest/Kenney Input Prompts.txt"
 # the compiler's runtimes
 if [ -n "$toolchain" ]; then
     mingw="$toolchain/x86_64-w64-mingw32/share/mingw32"

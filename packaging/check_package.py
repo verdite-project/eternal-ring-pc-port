@@ -32,8 +32,7 @@ MACHINE = re.compile(rb"(?:[A-Za-z]:[\\/]+(?:users|code|roms|a|work|msys64)[\\/]
 # but for the one llvm-mingw's published libraries were made on
 PUBLIC_MACHINE = b"/home/runner/work/llvm-mingw/"
 LICENCES = {"cjson": "cJSON", "ico-audio": "ico-audio", "libchdr": "libchdr", "lzma": "LZMA SDK", "miniz": "miniz",
-            "zstd": "Zstandard", "volk": "volk", "vulkan-headers": "Vulkan-Headers", "rmlui": "RmlUi",
-            "freetype": "FreeType", "barlow": "Barlow", "kenney_input_prompts": "Kenney Input Prompts"}
+            "zstd": "Zstandard", "volk": "volk", "vulkan-headers": "Vulkan-Headers"}
 
 
 def needs(program, objdump):

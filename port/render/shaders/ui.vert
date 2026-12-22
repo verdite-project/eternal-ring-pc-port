@@ -15,6 +15,7 @@ layout(push_constant, std430) uniform Push {
     Indices indices;
     vec2 move;
     vec2 size; // the picture laid out, in pixels
+    uint textured;
 } push;
 
 layout(location = 0) out vec4 colour;
