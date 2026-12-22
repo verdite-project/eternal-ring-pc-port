@@ -12,6 +12,7 @@
 #include <ctime>
 #include <iterator>
 #include <optional>
+#include <string_view>
 
 #include "card_saves.hpp"
 #include "key_glyphs.hpp"
@@ -52,6 +53,23 @@ void describe_percent(int percent, char *out, size_t size) { std::snprintf(out, 
 // A setting of the table as a row's value: what it will be at the next start, for those that wait until then
 template <PortSetting Setting> int get() { return port_setting_next(Setting); }
 template <PortSetting Setting> void set(int value) { port_setting_choose(Setting, value); }
+
+// An action that cannot be taken back is asked for twice: within some seconds, and not by one double click. One at a time.
+using Clock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds soonest{350}, latest{6000};
+void (*asked)(void);
+Clock::time_point asked_at;
+
+bool asks(void (*action)(void)) { return asked == action && Clock::now() - asked_at < latest; }
+template <void (*Action)(void)> void twice() {
+    if (!asks(Action)) {
+        asked = Action;
+        asked_at = Clock::now();
+    } else if (Clock::now() - asked_at >= soonest) {
+        asked = nullptr;
+        Action();
+    }
+}
 
 // ---- Graphics -------------------------------------------------------------------------------------------------------
 
@@ -220,16 +238,29 @@ void describe_frame_rate(int rate, char *out, size_t size) {
     }
 }
 
-// The window's sizes: Holyland's list. The heights alone are as wide as the picture's shape; the rest are screens' own.
+// The window's sizes. The heights alone are as wide as the picture's shape; the rest are screens' own, for a screen that has
+// room for them.
 struct WindowSize {
     int width, height;
 };
-constexpr WindowSize window_sizes[] = {{0, 448},     {0, 720},     {0, 896},     {0, 900},     {0, 1080},    {0, 1440},
-                                       {0, 2160},    {2560, 1440}, {2560, 1600}, {3440, 1440}, {3840, 2160}, {3840, 2400}};
-constexpr Choice window_size_choices[] = {
-    {"448p", 0},        {"720p", 1},        {"896p", 2},        {"900p", 3},         {"1080p", 4},        {"1440p", 5},
-    {"2160p", 6},       {"2560 x 1440", 7}, {"2560 x 1600", 8}, {"3440 x 1440", 9},  {"3840 x 2160", 10}, {"3840 x 2400", 11}};
+constexpr WindowSize window_sizes[] = {{0, 720},  {0, 900},     {0, 1080},    {0, 1440},
+                                       {0, 2160}, {2560, 1600}, {3440, 1440}, {3840, 2400}};
+constexpr Choice window_size_choices[] = {{"720p", 0},  {"900p", 1},        {"1080p", 2},       {"1440p", 3},
+                                          {"4K", 4},    {"2560 x 1600", 5}, {"3440 x 1440", 6}, {"3840 x 2400", 7}};
 static_assert(std::size(window_sizes) == std::size(window_size_choices));
+std::array<Choice, std::size(window_size_choices)> window_sizes_here;
+std::span<const Choice> window_choices() {
+    PortWindowPlace place;
+    size_t count = 0;
+    port_window_place(&place);
+    for (const Choice &choice : window_size_choices) {
+        const WindowSize &size = window_sizes[choice.value];
+        if (size.width == 0 || (size.width <= place.screen_width && size.height <= place.screen_height)) {
+            window_sizes_here[count++] = choice;
+        }
+    }
+    return {window_sizes_here.data(), count};
+}
 WindowSize window_size(int index) {
     WindowSize size = window_sizes[index];
     if (size.width == 0) {
@@ -285,6 +316,11 @@ void describe_window_size(int, char *out, size_t size) {
     if (width > 0) {
         std::snprintf(out, size, "%d x %d", width, height);
     }
+}
+void know_window_sizes();
+bool size_known() { // (asked before the row is used in any way)
+    know_window_sizes();
+    return true;
 }
 bool windowed() { return port_window_is_open() != 0 && port_window_fullscreen() == 0; }
 
@@ -363,6 +399,8 @@ constexpr RetroPreset retro_presets[] = {
     {"Amber Terminal", {1, 2, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_AMBER, 140, 110, 100, 0, 0, 10, 110}},
     {"1-Bit", {1, 1, PORT_RETRO_DITHER_BAYER8, 100, 1, PORT_RETRO_TINT_NONE, 110, 115, 100, 0, 0, 0, 100}},
 };
+constexpr int retro_vhs = 2;
+static_assert(std::string_view(retro_presets[retro_vhs].name) == "VHS");
 constexpr int retro_custom = -1; // none of them: chosen by itself, it changes nothing
 int get_retro_preset() {
     for (int i = 0; i < int(std::size(retro_presets)); i++) {
@@ -376,7 +414,41 @@ int get_retro_preset() {
     }
     return retro_custom;
 }
+
+// The tape's faults, the last of Retro's settings: their rows show while they are on, also when one after the other is
+// turned down to nothing
+constexpr size_t tape_first = 13;
+static_assert(retro_settings[tape_first] == SETTING_RETRO_VHS_CHROMA);
+constexpr size_t tape_faults = std::size(retro_settings) - tape_first;
+bool tape_open;
+int tape_before[tape_faults]; // what they were when they were turned off in this run
+bool tape_has_faults() {
+    return std::any_of(retro_settings + tape_first, std::end(retro_settings),
+                       [](PortSetting setting) { return port_setting_next(setting) != 0; });
+}
+int tape_on() {
+    tape_open = tape_open || tape_has_faults();
+    return tape_open;
+}
+bool tape() { return retro() && tape_on() != 0; }
+void set_tape(int on) {
+    const bool known = std::any_of(tape_before, tape_before + tape_faults, [](int value) { return value != 0; });
+    if (on == tape_on()) {
+        return;
+    }
+    for (size_t k = 0; k < tape_faults; k++) {
+        const PortSetting setting = retro_settings[tape_first + k];
+        if (on == 0) {
+            tape_before[k] = port_setting_next(setting);
+        }
+        port_setting_choose(setting, on == 0 ? 0 : known ? tape_before[k] : retro_presets[retro_vhs].values[tape_first + k]);
+    }
+    tape_open = on != 0;
+}
 void set_retro_preset(int preset) {
+    if (preset != retro_custom) {
+        tape_open = false;
+    }
     for (size_t k = 0; preset != retro_custom && k < std::size(retro_settings); k++) {
         port_setting_choose(retro_settings[k], retro_presets[preset].values[k]);
     }
@@ -430,7 +502,7 @@ SettingRow graphics_rows[] = {
      set_window_size,
      nullptr,
      describe_window_size,
-     nullptr,
+     size_known,
      windowed},
     {"Picture Shape",
      "How wide the picture is. Wider than 4:3 shows more of the world at both sides.",
@@ -543,49 +615,6 @@ SettingRow graphics_rows[] = {
      nullptr,
      nullptr,
      native_takes<SETTING_VSYNC>},
-    {"Frame Rate Counter",
-     "The pictures shown a second, in the top right corner.\nF3 does the same.",
-     RowKind::toggle,
-     off_on,
-     {},
-     get<SETTING_SHOW_FPS>,
-     set<SETTING_SHOW_FPS>},
-    {"PlayStation 2 Textures",
-     "The textures of people, spells and the sky bend and swim as they come close, as on the PlayStation 2.\nOff: they "
-     "stay straight.",
-     RowKind::toggle,
-     off_on,
-     {},
-     get<SETTING_BENT_TEXTURES>,
-     set<SETTING_BENT_TEXTURES>,
-     nullptr,
-     nullptr,
-     native_takes<SETTING_BENT_TEXTURES>},
-    {"Renderer",
-     "What draws the game.\nModern: the graphics card, at any resolution and shape.\nPlayStation 2: the picture as the "
-     "PlayStation 2 made it, drawn by the processor. Slow; for comparing.",
-     RowKind::choice,
-     renderers,
-     {},
-     get<SETTING_RENDERER>,
-     set_renderer,
-     nullptr,
-     describe_renderer,
-     nullptr,
-     nullptr,
-     renderer_note},
-    {"Graphics Card",
-     "Which of this computer's graphics cards draws the game.\nAutomatic: the fastest kind.",
-     RowKind::choice,
-     gpus, // (as many as there are: know_gpus)
-     {},
-     get_gpu,
-     set_gpu,
-     nullptr,
-     nullptr,
-     several_gpus,
-     nullptr,
-     gpu_note},
     heading_row("Screen Shader", native_takes<SETTING_SCREEN_SHADER>),
     choice_row<SETTING_SCREEN_SHADER>(
         "Screen Shader",
@@ -631,16 +660,61 @@ SettingRow graphics_rows[] = {
     percent_row<SETTING_RETRO_VIGNETTE>("Vignette", "Dark corners.", {0, 100, 4}, retro),
     percent_row<SETTING_RETRO_BRIGHTNESS>("Brightness", "Light added back for what the dither and scanlines take away.",
                                           {100, 200, 5}, retro),
-    heading_row("Video Tape", retro),
+    {"Video Tape", "The faults of a worn tape. Turned on they are the VHS preset's; each has its own row then.",
+     RowKind::toggle, off_on, {}, tape_on, set_tape, nullptr, nullptr, retro},
     {"Chroma Shift", "How far a worn tape's colour comes apart from the picture, in the game's pixels.", RowKind::number,
-     {}, {0, 8, 1}, get<SETTING_RETRO_VHS_CHROMA>, set<SETTING_RETRO_VHS_CHROMA>, nullptr, nullptr, retro},
-    percent_row<SETTING_RETRO_VHS_WOBBLE>("Wobble", "Every line sways a little to the sides.", {0, 100, 5}, retro),
+     {}, {0, 8, 1}, get<SETTING_RETRO_VHS_CHROMA>, set<SETTING_RETRO_VHS_CHROMA>, nullptr, nullptr, tape},
+    percent_row<SETTING_RETRO_VHS_WOBBLE>("Wobble", "Every line sways a little to the sides.", {0, 100, 5}, tape),
     percent_row<SETTING_RETRO_VHS_NOISE>("Tape Noise", "Grain, and white specks where the tape is worn.", {0, 100, 5},
-                                         retro),
+                                         tape),
     percent_row<SETTING_RETRO_VHS_CUT>("Tracking", "A band of noise that drifts up the picture, its lines pulled sideways.",
-                                       {0, 100, 5}, retro),
-    percent_row<SETTING_RETRO_VHS_SLIP>("Slip", "How far the picture jumps up now and then.", {0, 100, 5}, retro),
-    percent_row<SETTING_RETRO_VHS_BARS>("Head Switch", "The ragged strip along the bottom.", {0, 100, 5}, retro),
+                                       {0, 100, 5}, tape),
+    percent_row<SETTING_RETRO_VHS_SLIP>("Slip", "How far the picture jumps up now and then.", {0, 100, 5}, tape),
+    percent_row<SETTING_RETRO_VHS_BARS>("Head Switch", "The ragged strip along the bottom.", {0, 100, 5}, tape),
+    {"Advanced", "", RowKind::heading},
+    {"Frame Rate Counter",
+     "The pictures shown a second, in the top right corner.\nF3 does the same.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_SHOW_FPS>,
+     set<SETTING_SHOW_FPS>},
+    {"PlayStation 2 Textures",
+     "The textures of people, spells and the sky bend and swim as they come close, as on the PlayStation 2.\nOff: they "
+     "stay straight.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_BENT_TEXTURES>,
+     set<SETTING_BENT_TEXTURES>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_BENT_TEXTURES>},
+    {"Renderer",
+     "What draws the game.\nModern: the graphics card, at any resolution and shape.\nPlayStation 2: the picture as the "
+     "PlayStation 2 made it, drawn by the processor. Slow; for comparing.",
+     RowKind::choice,
+     renderers,
+     {},
+     get<SETTING_RENDERER>,
+     set_renderer,
+     nullptr,
+     describe_renderer,
+     nullptr,
+     nullptr,
+     renderer_note},
+    {"Graphics Card",
+     "Which of this computer's graphics cards draws the game.\nAutomatic: the fastest kind.",
+     RowKind::choice,
+     gpus, // (as many as there are: know_gpus)
+     {},
+     get_gpu,
+     set_gpu,
+     nullptr,
+     nullptr,
+     several_gpus,
+     nullptr,
+     gpu_note},
 };
 
 // ---- Sound ----------------------------------------------------------------------------------------------------------
@@ -719,6 +793,7 @@ void reset_controls() {
     const PortControls defaults = port_controls_defaults();
     port_controls_set(&defaults);
 }
+const char *reset_controls_note() { return asks(reset_controls) ? "Press again to reset all controls." : nullptr; }
 
 const SettingRow controls_rows[] = {
     {"Control Preset",
@@ -755,8 +830,8 @@ const SettingRow controls_rows[] = {
      get_control<&PortControls::invert_y>, set_control<&PortControls::invert_y>, nullptr, nullptr, play_actions,
      mouse_look_on},
     {"Reset", "", RowKind::heading},
-    {"Reset All Controls", "This page and all key bindings as they were at the first start.", RowKind::action, {}, {},
-     nullptr, nullptr, reset_controls},
+    {"Reset All Controls", "This page and all key bindings as they were at the first start, when pressed twice.",
+     RowKind::action, {}, {}, nullptr, nullptr, twice<reset_controls>, nullptr, nullptr, nullptr, reset_controls_note},
 };
 
 // ---- Key Bindings ---------------------------------------------------------------------------------------------------
@@ -788,6 +863,7 @@ void reset_bindings() {
     port_controls_apply_preset(&c, c.play_preset);
     port_controls_set(&c);
 }
+const char *reset_bindings_note() { return asks(reset_bindings) ? "Press again to reset the key bindings." : nullptr; }
 bool bindings_changed() {
     for (int action = 0; action < ACTION_COUNT; action++) {
         if (port_controls_changed(port_controls(), action) != 0) {
@@ -811,13 +887,9 @@ constexpr BindingGroup binding_groups[] = {
     {"This Version's Own", PORT_ACTION_HOST_FIRST, PORT_ACTION_PLAY_FIRST - 1, OWN_HELP, nullptr},
 };
 
-std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> make_binding_rows() noexcept {
-    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> rows{};
+std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 2> make_binding_rows() noexcept {
+    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 2> rows{};
     size_t n = 0;
-    rows[n++] = {"Reset Key Bindings",
-                 "Every key and button below as its preset and this version's first start had them. A row that you "
-                 "changed has a gold mark.",
-                 RowKind::action, {}, {}, nullptr, nullptr, reset_bindings, nullptr, nullptr, bindings_changed};
     for (const BindingGroup &group : binding_groups) {
         rows[n] = {group.heading, "", RowKind::heading};
         rows[n++].shown = group.shown;
@@ -829,6 +901,12 @@ std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> make_bindin
             r.action = action;
         }
     }
+    rows[n++] = {"Reset", "", RowKind::heading};
+    rows[n++] = {"Reset Key Bindings",
+                 "Every key and button above as its preset and this version's first start had them, when pressed twice. A row "
+                 "that you changed has a gold mark.",
+                 RowKind::action, {}, {}, nullptr, nullptr, twice<reset_bindings>, nullptr, nullptr, bindings_changed,
+                 reset_bindings_note};
     return rows;
 }
 const auto binding_rows = make_binding_rows();
@@ -1014,12 +1092,12 @@ const SettingRow gameplay_rows[] = {
 
 void make_report() {
     port_report_start();
-    port_ui_toggle(); // (the quick save is made in play, and the browser gets the screen)
+    port_ui_toggle(); // (the quick save is made in play; then it is opened again, port/report/problem_report.cpp)
 }
 
 const SettingRow report_rows[] = {
     {"Make a Report",
-     "Closes this menu, saves a report as one file and opens a form for it in your browser. Nothing is sent by the game: "
+     "Saves a report as one file and opens a form for it in your browser. The game waits until you close this menu. Nothing is sent by the game: "
      "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read what is posted. The "
      "browser opens it with your PC's facts filled in, which GitHub gets with the page's address.\n"
      "In the file: the log, your PC's system, processor, memory, graphics card, screens and controllers, these settings, "
@@ -1030,33 +1108,27 @@ const SettingRow report_rows[] = {
 
 // ---- Quit -----------------------------------------------------------------------------------------------------------
 
-// Asked for twice, since nothing is saved: within some seconds, and not by one double click
-using Clock = std::chrono::steady_clock;
-constexpr std::chrono::milliseconds quit_soonest{350}, quit_latest{6000};
-std::optional<Clock::time_point> quit_asked;
-
-bool quit_waits() { return quit_asked && Clock::now() - *quit_asked < quit_latest; }
-void quit() {
-    if (!quit_waits()) {
-        quit_asked = Clock::now();
-    } else if (Clock::now() - *quit_asked >= quit_soonest) {
-        quit_asked.reset();
-        port_window_quit();
-    }
-}
-const char *quit_note() { return quit_waits() ? "Press again to quit." : nullptr; }
+const char *quit_note() { return asks(port_window_quit) ? "Press again to quit." : nullptr; }
 
 const SettingRow quit_rows[] = {
     {"Quit to Desktop",
      "Closes Eternal Ring, when pressed twice.\nNothing is saved for you: what you did since your last save or quick "
      "save is lost.",
-     RowKind::action, {}, {}, nullptr, nullptr, quit, nullptr, nullptr, nullptr, quit_note},
+     RowKind::action, {}, {}, nullptr, nullptr, twice<port_window_quit>, nullptr, nullptr, nullptr, quit_note},
 };
 
 void know_gpus() {
     for (SettingRow &row : graphics_rows) {
         if (row.get == get_gpu) {
             row.choices = gpu_choices();
+        }
+    }
+}
+
+void know_window_sizes() {
+    for (SettingRow &row : graphics_rows) {
+        if (row.get == get_window_size) {
+            row.choices = window_choices();
         }
     }
 }

@@ -7,6 +7,7 @@
 #include "port/pacing.h"
 #include "port/pictures.h"
 #include "port/platform.h"
+#include "port/problem_report.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/ui.h"
@@ -49,6 +50,7 @@ int port_hold_while_open(void) {
         held_pictures++;
         port_settings_apply();
         port_host_keys_vblank();
+        port_report_vblank();
         port_menu_sound_due();
         if (port_window_is_open()) {
             double left;

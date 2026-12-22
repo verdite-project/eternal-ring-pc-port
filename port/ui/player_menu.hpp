@@ -50,6 +50,10 @@ class PlayerMenu {
     // Each picture it shows, before the context's Update: what changed is written again. dp: the picture's pixels to one
     // of the style sheet's.
     void update(float dp);
+    // The picture has another size: what comes under a pointer at rest by that does not take the focus
+    void resized();
+    // After the context's Update: the row that the wheel brought under the pointer takes the focus
+    void laid_out();
     // Each picture: whether the "how to open" hint (menu_hint.hpp) shows
     bool update_hint();
 

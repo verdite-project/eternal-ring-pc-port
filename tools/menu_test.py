@@ -1561,21 +1561,24 @@ def menu_sounds(c):
 
 @case
 def report(c):
-    """the port's menu, Make a Report: what is in the zip, of a moment in play and of one in a shop"""
+    """the port's menu, Make a Report: what is in the zip, of a moment in play and of one in a shop; and the game waits"""
     for name, there in (("play", True), ("shop", False)):
-        with c.game("--start-stage", 5, part=name, env={"ER_REPORT_NO_OPEN": "1"}) as g:
+        with c.game("--start-stage", 5, "--set", "menu.pause_when_open=false", part=name, env={"ER_REPORT_NO_OPEN": "1"}) as g:
             g.begin()
             if not there:
                 open_shop(c, g, 5)
             for key in ("player_menu", "menu.page.report", "menu.confirm"):
                 g.tell(f"key {key}")
             folder = g.folder / "data" / "reports"
+            since = len(g.log)
             zips = []
             for _ in range(60):
                 g.run(10)
                 zips = list(folder.glob("*.zip.url.txt"))
                 if zips:
                     break
+            # (the menu was open again, and nobody is there in this run to come back and close it)
+            c.check(said(g, since, "menu: nobody is there to close it"), f"{name}: the game did not wait")
             if not zips:
                 c.check(False, f"{name}: no report")
                 continue
