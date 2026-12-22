@@ -18,6 +18,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../include/port/screen_look.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -44,10 +46,15 @@ typedef struct {
 typedef struct {
     int width, height;   /* the picture drawn; 0: 640x448, or the window's size */
     float aspect;        /* the picture's shape; 0: 4:3 */
+    float side_area;     /* the widest that what is anchored to the sides stands apart, as a shape; 0: at the edges */
     float fov_scale;     /* the tangent of half the view over the game's own; 0: 1 */
     int anisotropy;      /* 1 (off), 2, 4, 8, 16: the 3D's textures, with mipmaps */
     int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */
     bool vsync;
+    bool adaptive_sync;  /* the screen waits for the pictures (FreeSync, G-Sync), which must come a little slower than it
+                            can refresh: vsync's place in either case */
+    float sharpening;    /* of the picture as the window shows it: 0 (off) to 1. Not with a screen shader */
+    PortScreenLook screen; /* the picture as an old screen shows it, in the window (render_read_window too) */
     bool bent_textures;  /* people's and effects' textures bend as on the PS2 (RenderInstance.flat_texture) */
     bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
     bool tags;           /* developers: each draw in its tag's colour, to see which of the game's draws a pixel is */

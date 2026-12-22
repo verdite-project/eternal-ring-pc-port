@@ -1,0 +1,21 @@
+<rml>
+<head>
+	<title>Eternal Ring stopped</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="disc.rcss"/>
+	<link type="text/rcss" href="stopped.rcss"/>
+</head>
+<!-- The page after a crash (port/ui/stopped_page.cpp fills #why and #log; port/ui/page.cpp the rest) -->
+<body>
+	<div id="page">
+		<div id="head">Eternal Ring stopped unexpectedly</div>
+		<div id="why"></div>
+		<div id="log"></div>
+		<p id="says">Your saves are not touched. The log is saved as game.log. Please include it if you report this problem.</p>
+		<button id="again">Start Again</button>
+		<button id="folder">Open the Log's Folder</button>
+		<button id="close">Close</button>
+	</div>
+	<div id="prompts"></div>
+</body>
+</rml>

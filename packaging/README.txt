@@ -36,6 +36,11 @@ CONTROLLER
 SAVES AND SETTINGS
   They are in the data folder:  %APPDATA%\eternal-ring on Windows, ~/.local/share/eternal-ring on Linux.
 
+IF SOMETHING GOES WRONG
+  game.log in the data folder is the log of the last run, game.prev.log the one before it. Please send them with a report:
+  https://github.com/verdite-project/eternal-ring-pc-port/issues
+  Your name and folders are taken out of them.
+
 LICENCES
   The port and the decompilation it is built from are under the MIT licence. Neither gives any right to FromSoftware's
   game or Sony's libraries. The licences of everything in this package are in the folder licences.

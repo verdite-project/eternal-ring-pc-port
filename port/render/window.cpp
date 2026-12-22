@@ -83,9 +83,10 @@ void Window::detach() {
     chain_ = VK_NULL_HANDLE;
 }
 
-void Window::set_vsync(bool on) {
-    stale_ |= on != vsync_;
+void Window::set_vsync(bool on, bool adaptive) {
+    stale_ |= on != vsync_ || adaptive != adaptive_;
     vsync_ = on;
+    adaptive_ = adaptive;
 }
 
 Window::Made Window::make() {
@@ -126,6 +127,8 @@ Window::Made Window::make() {
     VkPresentModeKHR want = vsync_ ? VK_PRESENT_MODE_MAILBOX_KHR : VK_PRESENT_MODE_IMMEDIATE_KHR;
     if (!vsync_ && std::find(modes.begin(), modes.end(), want) == modes.end())
         want = VK_PRESENT_MODE_MAILBOX_KHR;
+    if (adaptive_)
+        want = VK_PRESENT_MODE_FIFO_KHR;
     VkPresentModeKHR mode =
         std::find(modes.begin(), modes.end(), want) != modes.end() ? want : VK_PRESENT_MODE_FIFO_KHR;
     queues = mode == VK_PRESENT_MODE_FIFO_KHR;

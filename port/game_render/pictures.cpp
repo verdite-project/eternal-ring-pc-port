@@ -9,6 +9,7 @@
 #include "render.h"
 extern "C" {
 #include "port/controls.h"
+#include "port/fps.h"
 #include "port/platform.h"
 #include "port/settings.h"
 }
@@ -44,7 +45,7 @@ thread_local bool of_pictures;
 
 std::atomic<bool> running{false}, lost{false};
 // The settings, as the game's thread last read them
-std::atomic<int> rate_wanted{PORT_FRAME_RATE_SCREEN}, vsync_wanted{1}, hand_wanted{0};
+std::atomic<int> rate_wanted{PORT_FRAME_RATE_SCREEN}, vsync_wanted{1}, adaptive_wanted{0}, hand_wanted{0};
 
 // The last times something took, and the one that only a few are above
 template <int N> class Usual {
@@ -148,13 +149,17 @@ private:
             std::lock_guard<std::mutex> hold(lock);
             now = screen_now;
         }
-        if (!(now == screen_)) {
+        const int adaptive = adaptive_wanted;
+        if (!(now == screen_) || adaptive != adaptive_) {
             screen_ = now;
+            adaptive_ = adaptive;
             refresh_clock_init(&clock_, now.hz);
             seen_ = 0;
             if (now.width > 0)
                 (void)port_screen_vblank_open(now.width, now.height, int(std::lround(now.hz)));
         }
+        if (adaptive)
+            return;
         double at;
         if (port_screen_vblank_last(&at) && at > seen_ + 0.25 / screen_.hz) {
             refresh_clock_add(&clock_, at);
@@ -165,21 +170,34 @@ private:
     // When the next picture is to be seen
     double next(double now, int wanted) {
         double hz = on_window_ ? screen_.hz : headless_rate_;
-        const bool vsync = on_window_ && vsync_wanted;
-        bool by_screen = on_window_;
+        // With adaptive sync the screen's refreshes come with the pictures: there are none to keep step with, and at its full
+        // rate the pictures would have to wait for them after all.
+        const bool adaptive = on_window_ && adaptive_wanted;
+        if (adaptive) {
+            hz = adaptive_sync_most(screen_.hz);
+            if (wanted != PORT_FRAME_RATE_SCREEN)
+                hz = std::min(hz, double(wanted));
+            wanted = PORT_FRAME_RATE_SCREEN;
+        }
+        const bool vsync = on_window_ && vsync_wanted && !adaptive;
+        bool by_screen = on_window_ && !adaptive;
+        int every = 1; // (refreshes a picture is on the screen for)
         if (on_window_ && wanted != PORT_FRAME_RATE_SCREEN && !(vsync && wanted >= hz * 0.99)) {
+            every = vsync ? refresh_clock_every(hz, wanted) : 0;
+            by_screen = every > 0;
             hz = wanted;
-            by_screen = false;
         }
         locked_ = by_screen && vsync && refresh_clock_locked(&clock_);
-        period_ = locked_ ? refresh_clock_period_s(&clock_) : 1 / hz;
-        // Begun so long before it is seen that it is done in time: what one takes here, and something for the GPU
-        lead_ = std::clamp(took_.high(0) * 1.2 + 0.001, period_ * 0.6, std::max(period_, 0.002));
+        refresh_ = locked_ ? refresh_clock_period_s(&clock_) : on_window_ ? std::min(1 / hz, 1 / screen_.hz) : 1 / hz;
+        period_ = locked_ ? refresh_ * every : 1 / hz;
+        // Begun so long before it is seen that it is done in time: what one takes here, and something for the GPU. No
+        // sooner than about a refresh before, or the screen would show it a refresh early.
+        lead_ = std::clamp(took_.high(0) * 1.2 + 0.001, refresh_ * 0.6, std::max(period_, 0.002));
         double when;
         if (locked_) {
-            when = refresh_clock_next_s(&clock_, now + lead_);
+            when = refresh_clock_next_of_s(&clock_, now + lead_, every);
             if (when < last_ + period_ / 2)
-                when = refresh_clock_next_s(&clock_, last_ + period_ / 2);
+                when = refresh_clock_next_of_s(&clock_, last_ + period_ / 2, every);
         } else {
             when = last_ + period_;
             if (when < now + lead_) // (late, or the first: the pictures that cannot be in time are left out)
@@ -211,10 +229,12 @@ private:
             port_sleep(0.02);
             return true;
         }
+        if (shown == RENDER_SHOWN)
+            port_fps_picture();
         took_.add(ended - begun);
         // A picture that came too late for its refresh is seen at the next, and where pictures queue up all after it would
-        // be a refresh late as well: one is left out.
-        if (locked_ && when > 0 && ended > when && render_window_queues())
+        // be a refresh late as well: one is left out. (With refreshes to spare before the next, it catches up by itself.)
+        if (locked_ && when > 0 && ended > when + (period_ - refresh_) && render_window_queues())
             last_ += period_;
         return true;
     }
@@ -233,8 +253,9 @@ private:
     const double headless_rate_;
     Screen screen_{-1, -1, 60};
     RefreshClock clock_{};
-    double seen_ = 0, last_ = 0, period_ = 1.0 / 60, lead_ = 0.005;
+    double seen_ = 0, last_ = 0, period_ = 1.0 / 60, refresh_ = 1.0 / 60, lead_ = 0.005;
     bool locked_ = false;
+    int adaptive_ = 0;
     Usual<128> took_;
     HandDelay hand_delay_;
     std::FILE *log_ = nullptr;
@@ -244,6 +265,7 @@ private:
 void read_settings() {
     rate_wanted = port_setting(SETTING_FRAME_RATE);
     vsync_wanted = port_setting(SETTING_VSYNC);
+    adaptive_wanted = port_setting(SETTING_ADAPTIVE_SYNC);
     hand_wanted = port_controls()->mouse_look && port_controls()->mouse_lead;
 }
 

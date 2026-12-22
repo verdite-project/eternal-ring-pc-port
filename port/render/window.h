@@ -16,7 +16,8 @@ public:
 
     void attach(Gpu *gpu, void *sdl_window);
     void detach();
-    void set_vsync(bool on);
+    // adaptive: every picture in its turn, each shown as it comes by a screen that waits for it
+    void set_vsync(bool on, bool adaptive);
     // Its size in pixels, as the thread that owns the window last saw it; 0 when it is minimised.
     void see_size(int w, int h) {
         seen_w_ = w;
@@ -54,7 +55,7 @@ private:
     std::vector<VkSemaphore> drawn_;
     VkSemaphore ready_[Gpu::SLOTS] = {};
     uint32_t image_ = 0;
-    bool vsync_ = true, stale_ = true;
+    bool vsync_ = true, adaptive_ = false, stale_ = true;
 };
 
 } // namespace render

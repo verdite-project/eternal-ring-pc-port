@@ -53,6 +53,12 @@ static int take(const char *path) {
 #endif
 }
 
+static int own_number;
+
+int port_copies_number(void) {
+    return own_number;
+}
+
 int port_copies_start(const char *folder, int played) {
     int first = played ? 0 : 1;
     int number = first;
@@ -73,6 +79,7 @@ int port_copies_start(const char *folder, int played) {
             break;
         }
     }
+    own_number = number;
     port_temp_number(number);
     return number;
 }

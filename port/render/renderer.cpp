@@ -6,6 +6,7 @@
 #include "layers.h"
 #include "scene.h"
 #include "texmem.h"
+#include "screen.h"
 #include "ui.h"
 #include "window.h"
 
@@ -306,6 +307,7 @@ public:
     Gpu gpu;
     Window window;
     UiDrawer menu;
+    ScreenDrawer screen;
     bool has_window = false;
     TextureMemory memory;
     std::shared_ptr<Frame> next_;
@@ -341,6 +343,9 @@ private:
     void capture(VkCommandBuffer cmd, uint32_t index);
     void fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height, VkImageLayout end,
              bool with_menu);
+    bool by_shader(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height, VkRect2D place,
+                   float shape);
+    void copy(VkCommandBuffer cmd, VkImage to, uint32_t width, uint32_t height, VkRect2D place);
     bool read_back(VkCommandBuffer cmd, VkImage from, uint32_t *pixels, uint32_t width, uint32_t height,
                    uint32_t alpha);
     void blit(VkCommandBuffer cmd, VkImage from, uint32_t fw, uint32_t fh, VkImage to, int x, int y, int w, int h);
@@ -381,6 +386,7 @@ private:
 
     Image colour_, depth_, picture_, captures_[CAPTURES + 1]; // the last: the newest capture of any frame
     Image halved_[4]; // the picture at a half, a quarter ...: made when it is shown that much smaller
+    Image scaled_;    // as large as it is shown, to be sharpened from
     uint32_t wanted_samples_ = 0; // (samples_ is less when there is no memory for them)
     bool new_captures_ = false;
     uint64_t captured_ = 0; // the frame whose capture the last image has, drawn as it is; 0: none's
@@ -405,6 +411,7 @@ bool Renderer::init(const RenderConfig &c) {
     if (!gpu.init(g) || !make_layouts())
         return false;
     menu.attach(&gpu);
+    screen.attach(&gpu);
     if (c.sdl_window || c.window_nowhere) {
         window.attach(&gpu, c.sdl_window);
         has_window = true;
@@ -435,6 +442,7 @@ Renderer::~Renderer() {
         vkDestroyDescriptorPool(gpu.device, set_pool_, nullptr);
         vkDestroyDescriptorSetLayout(gpu.device, set_layout_, nullptr);
         menu.drop();
+        screen.drop();
         window.detach();
     }
     gpu.shutdown();
@@ -1074,7 +1082,7 @@ void Renderer::take_settings() {
     if (samplers)
         make_samplers();
     if (has_window)
-        window.set_vsync(s.vsync);
+        window.set_vsync(s.vsync, s.adaptive_sync);
 }
 
 void Renderer::picture_size(const RenderSettings &with, int &w, int &h) {
@@ -1106,6 +1114,7 @@ void Renderer::drop_targets() {
     gpu.release(picture_);
     for (Image &i : captures_)
         gpu.release(i);
+    gpu.release(scaled_);
     for (Image &i : halved_)
         gpu.release(i);
 }
@@ -1140,7 +1149,8 @@ bool Renderer::make_targets(int w, int h, uint32_t samples) {
     drop_targets();
     samples_ = VkSampleCountFlagBits(samples);
     const VkFormat rgba = VK_FORMAT_R8G8B8A8_UNORM;
-    picture_ = gpu.make_image(rgba, w, h, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+    picture_ = gpu.make_image(rgba, w, h, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                             VK_IMAGE_USAGE_SAMPLED_BIT);
     depth_ = gpu.make_image(VK_FORMAT_D32_SFLOAT, w, h, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, 1, 1, samples_);
     if (samples > 1)
         colour_ = gpu.make_image(rgba, w, h, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, 1, 1, samples_);
@@ -1357,6 +1367,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
     stats.unpaired = moved.unpaired;
 
     const float wide = shape_of(settings), view = now.info.game_fov ? 1.0f : fov_of(settings);
+    // how far from the middle what is anchored to a side has its edge
+    const float side = settings.side_area > 0 ? std::clamp(settings.side_area / (4.0f / 3) / wide, 1 / wide, 1.0f) : 1;
     GpuScene scene{};
     scene.pixels[0] = RENDER_SCREEN_W / 2 * wide * view;
     scene.pixels[1] = RENDER_SCREEN_H / 2 * view;
@@ -1429,8 +1441,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         float across = f.stretch ? 1 : wide;
         float nearer = f.style.anchor == RENDER_ANCHOR_WORLD && !f.stretch ? 1 / view : 1;
         float edge = f.stretch                               ? 0
-                     : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
-                     : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
+                     : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - side
+                     : f.style.anchor == RENDER_ANCHOR_RIGHT ? side - 1 / wide
                                                              : 0;
         Part part = f.style.smooth && !settings.strict ? part_shown(now, f) : Part{};
         memcpy(g.point, part.texels, sizeof g.point);
@@ -1615,11 +1627,69 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
 // The picture on another image, as large as fits in it, black around it, and the menu over both.
 void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height,
                    VkImageLayout end, bool with_menu) {
-    gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,
-                VK_ACCESS_2_TRANSFER_WRITE_BIT);
     float shape = settings.strict ? 4.0f / 3 : std::max(settings.aspect, 4.0f / 3);
     int w = std::min(int(width), int(std::lround(float(height) * shape)));
     int h = std::min(int(height), int(std::lround(float(width) / shape)));
+    const VkRect2D place{{(int(width) - w) / 2, (int(height) - h) / 2}, {uint32_t(w), uint32_t(h)}};
+    VkImageLayout now = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    VkPipelineStageFlags2 stage = DRAWN;
+    VkAccessFlags2 access = DRAWN_WRITE;
+    if (!by_shader(cmd, to, format, width, height, place, shape)) {
+        copy(cmd, to, width, height, place);
+        now = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        stage = TRANSFER;
+        access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    }
+    if (with_menu && menu.showing()) {
+        gpu.barrier(to, now, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, stage, access, DRAWN, DRAWN_ANY);
+        menu.draw(cmd, to, format, width, height);
+        now = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        stage = DRAWN;
+        access = DRAWN_WRITE;
+    }
+    bool shown = end == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    gpu.barrier(to, now, end, stage, access, shown ? VK_PIPELINE_STAGE_2_NONE : TRANSFER,
+                shown ? 0 : VK_ACCESS_2_TRANSFER_READ_BIT);
+}
+
+// By a screen shader, or sharpened. False: neither is asked for, or it cannot be, and nothing was drawn.
+bool Renderer::by_shader(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height,
+                         VkRect2D place, float shape) {
+    const bool looks = settings.screen.shader != PORT_SCREEN_OFF;
+    const int shader = looks ? settings.screen.shader : ScreenDrawer::SHARPEN;
+    if (settings.strict || (!looks && settings.sharpening <= 0) || !screen.ready(shader, format))
+        return false;
+    const Image *from = &picture_;
+    // A screen shader scales by itself; sharpening is of the picture as large as it is shown.
+    const uint32_t w = place.extent.width, h = place.extent.height;
+    if (!looks && (picture_.width != w || picture_.height != h)) {
+        if (scaled_.width != w || scaled_.height != h) {
+            gpu.release(scaled_);
+            scaled_ = gpu.make_image(picture_.format, w, h, VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT);
+        }
+        if (!scaled_.image)
+            return false;
+        copy(cmd, scaled_.image, w, h, {{0, 0}, {w, h}});
+        from = &scaled_;
+    }
+    constexpr VkPipelineStageFlags2 READ = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+    gpu.barrier(from->image, from == &picture_ ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, from == &picture_ ? DRAWN | TRANSFER : TRANSFER,
+                from == &picture_ ? DRAWN_WRITE : VK_ACCESS_2_TRANSFER_WRITE_BIT, READ, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, TRANSFER, 0, DRAWN, DRAWN_ANY);
+    const bool drawn = screen.draw(cmd, shader, settings.screen, settings.sharpening, *from, shape,
+                                   config.now ? config.now() : 0, to, format, width, height, place);
+    if (from == &picture_)
+        gpu.barrier(picture_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, READ,
+                    0, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);
+    return drawn;
+}
+
+// As it is, only scaled.
+void Renderer::copy(VkCommandBuffer cmd, VkImage to, uint32_t width, uint32_t height, VkRect2D place) {
+    const int w = int(place.extent.width), h = int(place.extent.height);
+    gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT);
     if (w != int(width) || h != int(height)) {
         VkClearColorValue black{};
         VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -1645,22 +1715,7 @@ void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t wi
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);
         from = &half;
     }
-    blit(cmd, from->image, from->width, from->height, to, (int(width) - w) / 2, (int(height) - h) / 2, w, h);
-    VkImageLayout now = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-    VkPipelineStageFlags2 stage = TRANSFER;
-    VkAccessFlags2 access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    if (with_menu && menu.showing()) {
-        constexpr VkPipelineStageFlags2 DRAW = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
-        gpu.barrier(to, now, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, stage, access, DRAW,
-                    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
-        menu.draw(cmd, to, format, width, height);
-        now = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        stage = DRAW;
-        access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
-    }
-    bool shown = end == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    gpu.barrier(to, now, end, stage, access, shown ? VK_PIPELINE_STAGE_2_NONE : TRANSFER,
-                shown ? 0 : VK_ACCESS_2_TRANSFER_READ_BIT);
+    blit(cmd, from->image, from->width, from->height, to, place.offset.x, place.offset.y, w, h);
 }
 
 RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int height, bool as_window) {

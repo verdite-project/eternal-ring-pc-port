@@ -63,6 +63,7 @@ typedef enum {
     ACTION_GAME_LOAD,
     ACTION_STATE_SAVE,  /* save states: F5, F7 */
     ACTION_STATE_LOAD,
+    ACTION_SHOW_FPS,    /* the frame rate counter: F3 */
     ACTION_FULLSCREEN,  /* F11 */
     /* the play actions (port/include/port/play_controls.h): amounts from 0 to 1, read by the game's player code in
        play in place of the pad; the menus never see them */
@@ -178,6 +179,8 @@ void port_controls_binding_label(int binding, char *out, size_t size);
 struct cJSON;
 void port_controls_from_json(const struct cJSON *object, PortControls *controls);
 struct cJSON *port_controls_to_json(const PortControls *controls);
+/* 1 when the action's slots are not its defaults (a play action's: not its preset's) */
+int port_controls_changed(const PortControls *controls, int action);
 /* 1 when two tables are the same */
 int port_controls_same(const PortControls *a, const PortControls *b);
 

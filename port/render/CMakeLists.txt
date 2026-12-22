@@ -27,19 +27,24 @@ function(er_render_shader file name strict)
         OUTPUT ${header_dir}/${name}.h
         COMMAND ${ER_GLSLANG} -V --target-env vulkan1.3 -DSTRICT=${strict} --vn ${name} -o ${header_dir}/${name}.h
                 ${shader_dir}/${file}
-        DEPENDS ${shader_dir}/${file} ${shader_dir}/scene.glsl
+        DEPENDS ${shader_dir}/${file} ${ARGN}
         VERBATIM)
     set(shader_headers ${shader_headers} ${header_dir}/${name}.h PARENT_SCOPE)
 endfunction()
-er_render_shader(mesh.vert mesh_vert 0)
-er_render_shader(mesh.vert mesh_vert_strict 1)
-er_render_shader(flat.vert flat_vert 0)
-er_render_shader(draw.frag draw_frag 0)
-er_render_shader(draw.frag draw_frag_strict 1)
+er_render_shader(mesh.vert mesh_vert 0 ${shader_dir}/scene.glsl)
+er_render_shader(mesh.vert mesh_vert_strict 1 ${shader_dir}/scene.glsl)
+er_render_shader(flat.vert flat_vert 0 ${shader_dir}/scene.glsl)
+er_render_shader(draw.frag draw_frag 0 ${shader_dir}/scene.glsl)
+er_render_shader(draw.frag draw_frag_strict 1 ${shader_dir}/scene.glsl)
 er_render_shader(ui.vert ui_vert 0)
 er_render_shader(ui.frag ui_frag 0)
+er_render_shader(fullscreen.vert fullscreen_vert 0)
+foreach(name scanlines crt crt_curved hyllian hyllian_lines retro sharpen)
+    er_render_shader(screen_${name}.frag screen_${name}_frag 0 ${shader_dir}/screen.glsl ${shader_dir}/crt_lottes.glsl
+                     ${shader_dir}/hyllian.glsl)
+endforeach()
 
-add_library(er_render STATIC renderer.cpp between.cpp frame_clock.cpp layers.cpp gpu.cpp texmem.cpp ui.cpp window.cpp third_party/volk/volk.c
+add_library(er_render STATIC renderer.cpp between.cpp frame_clock.cpp layers.cpp gpu.cpp texmem.cpp ui.cpp window.cpp flat_pipeline.cpp screen.cpp third_party/volk/volk.c
                              ${shader_headers})
 target_include_directories(er_render PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE ${header_dir})
 target_include_directories(er_render SYSTEM PUBLIC third_party/volk third_party/vulkan-headers/include)
@@ -71,7 +76,7 @@ if(ER_RENDER_TESTS)
         endif()
     endif()
     # Split so that they run side by side; the GPU ones say "skipped" (77) where there is no Vulkan 1.3.
-    foreach(group memory between view clock threads meshes blends cut_outs flat frames layers movie menu window)
+    foreach(group memory between view clock threads meshes blends cut_outs flat frames layers movie menu screen window)
         add_test(NAME render_${group} COMMAND er_render_test ${group})
         set_tests_properties(render_${group} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     endforeach()

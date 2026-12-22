@@ -23,6 +23,9 @@ static void action(int action) {
     case ACTION_FULLSCREEN:
         port_setting_choose(SETTING_FULLSCREEN, !port_window_fullscreen()); /* (settings_apply.c does it) */
         break;
+    case ACTION_SHOW_FPS:
+        port_setting_choose(SETTING_SHOW_FPS, !port_setting(SETTING_SHOW_FPS));
+        break;
     case ACTION_GAME_SAVE:
         port_quick_request_save(port_setting(SETTING_QUICK_SLOT));
         break;
