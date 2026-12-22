@@ -30,6 +30,7 @@ static int soft_open(PortGsPacing pacing, uint32_t scale_x, uint32_t scale_y) {
         fprintf(stderr, "[soft] no memory for the software renderer\n");
         return 0;
     }
+    gs_soft_no_mipmaps(gs, getenv("ER_SOFT_NO_MIPMAPS") != NULL);
     return 1;
 }
 
@@ -49,6 +50,10 @@ static int soft_vsync(const uint64_t *privileged, int field, PortGsFrame *frame)
     return gs_soft_scanout(gs, privileged, field, GS_SOFT_SCAN_PLAIN, frame->rgba, &frame->width, &frame->height)
                ? PORT_GS_PIXELS
                : 0;
+}
+
+static void soft_skip_drawing(int skip) {
+    gs_soft_skip_drawing(gs, skip);
 }
 
 static size_t soft_read_back(void *data, size_t bytes) {
@@ -78,6 +83,7 @@ static void soft_state(PortStateIo *io) {
 
 const PortGsRenderer port_gs_soft = {
     .name = "soft",
+    .skip_drawing = soft_skip_drawing,
     .open = soft_open,
     .close = soft_close,
     .gif = soft_gif,

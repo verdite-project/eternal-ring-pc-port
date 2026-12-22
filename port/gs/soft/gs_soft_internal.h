@@ -103,6 +103,8 @@ struct GsSoft {
         uint32_t fbp, x, y;
     } probe;
     GsSoftStats stats;
+    int skip_drawing;
+    int no_mipmaps;
 };
 
 /* ---- gs_soft_draw.c */

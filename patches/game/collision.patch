@@ -38,7 +38,7 @@ index 6641bc2d605f4637c55cf7fc4f1054c5262883ef..55db65bc491d41b511ad192fbf35ffe5
  
  void bone_fx_release_all(BoneFxSetCtrl *ctrl);
 diff --git a/src/game/collision/collision_ops7.c b/src/game/collision/collision_ops7.c
-index 1c01f82dd888c057a8de6985ff2a162ed49711e8..ca1ae5c93e6ce5ee9ca81c47baa7a5d759341777 100644
+index 1c01f82dd888c057a8de6985ff2a162ed49711e8..6ef39e0aec00a1f54379471405596fc249b7ae8f 100644
 --- a/src/game/collision/collision_ops7.c
 +++ b/src/game/collision/collision_ops7.c
 @@ -1,6 +1,7 @@
@@ -49,17 +49,20 @@ index 1c01f82dd888c057a8de6985ff2a162ed49711e8..ca1ae5c93e6ce5ee9ca81c47baa7a5d7
  #include "sdk/libvu0.h"
  #include "actor.h"
  #include "game/collision.h"
-@@ -10,8 +11,7 @@
+@@ -9,9 +10,9 @@
+ #include "game/entity.h"
  #include "game/effect.h"
  
- extern void map_w47_j_colossus_update_bone_fx(void *actor, s32 *timer, s32 bone_idx, f32 *offset);
+-extern void map_w47_j_colossus_update_bone_fx(void *actor, s32 *timer, s32 bone_idx, f32 *offset);
 -// match: caller forwards implicit $a0 ctrl into bone_fx_release_all
 -extern void bone_fx_release_all(void);
++extern void map_w47_j_colossus_update_bone_fx(
++        ModelInstance *actor, struct Spell **fx_slot, s32 bone_index, f32 *offset);
 +/* PC: retail's calls name no argument; $a0 still holds the controller */
  
  void colossus_update(ActorCtrl *ctrl, ModelInstance *actor) {
      entity_act_c_step_ctrl(ctrl, actor);
-@@ -20,8 +20,8 @@ void colossus_update(ActorCtrl *ctrl, ModelInstance *actor) {
+@@ -20,8 +21,8 @@ void colossus_update(ActorCtrl *ctrl, ModelInstance *actor) {
      }
  }
  
@@ -70,7 +73,7 @@ index 1c01f82dd888c057a8de6985ff2a162ed49711e8..ca1ae5c93e6ce5ee9ca81c47baa7a5d7
  }
  
  void colossus_on_push(ActorCtrl *ctrl, ModelInstance *actor) {
-@@ -40,7 +40,7 @@ void colossus_on_wake(ActorCtrl *ctrl) {
+@@ -40,7 +41,7 @@ void colossus_on_wake(ActorCtrl *ctrl) {
  
  void colossus_on_death(ActorCtrl *ctrl, ModelInstance *actor) {
      if (ctrl->step_state == 0) {
@@ -79,8 +82,21 @@ index 1c01f82dd888c057a8de6985ff2a162ed49711e8..ca1ae5c93e6ce5ee9ca81c47baa7a5d7
      }
  
      effect_burst_run(ctrl, actor);
+@@ -63,8 +64,10 @@ void colossus_aim_core_bone(ModelInstance *actor, f32 yaw) {
+ 
+ void colossus_update_bone_fx(ActorCtrl *ctrl, ModelInstance *actor) {
+     entity_w31_a_update_actor_matrices(actor);
++    /* PC: retail names the two effects as the timers of ActorWorkAim that share their words */
+     map_w47_j_colossus_update_bone_fx(
+-            actor, &ACTOR_WORK(ctrl, ActorWorkAim)->move_timer, 9, D_0032FEE0);
++            actor, (struct Spell **)&ACTOR_WORK(ctrl, ActorWorkBoneFx)->primary_fx[0], 9, D_0032FEE0);
+     map_w47_j_colossus_update_bone_fx(
+-            actor, &ACTOR_WORK(ctrl, ActorWorkAim)->phase_timer, 0x13, D_0032FEF0);
++            actor, (struct Spell **)&ACTOR_WORK(ctrl, ActorWorkBoneFx)->primary_fx[1], 0x13,
++            D_0032FEF0);
+ }
 diff --git a/src/game/collision/collision_queries.c b/src/game/collision/collision_queries.c
-index 9114867d442481744f6ff981c7373568bdede126..df733c01dc9ed91d12f6f9e790a5100a17b9c388 100644
+index 9114867d442481744f6ff981c7373568bdede126..fcd3eb9d72340f9fa6fe8a515ed6fb2b406ca356 100644
 --- a/src/game/collision/collision_queries.c
 +++ b/src/game/collision/collision_queries.c
 @@ -252,7 +252,7 @@ s32 Collision_FindStageFloor(f32 *pos, f32 *out_y) {
@@ -188,6 +204,15 @@ index 9114867d442481744f6ff981c7373568bdede126..df733c01dc9ed91d12f6f9e790a5100a
                      if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
                          floor = COLLISION_RESULT->point[1];
                          kind = entry->color[2];
+@@ -603,7 +603,7 @@ void func_00121720(void) {
+     game_camera.pos[0] = pos[0];
+     game_camera.pos[2] = pos[2];
+     game_work_state.cur_area =
+-            stage_model_slots[player_render_work.stage_floor_index].info->flags.fields.area;
++            Stage_ModelArea(player_render_work.stage_floor_index);
+     game_work_state.previous_area = 0xFF;
+     Stage_CullModelsByArea(current_stage_id);
+ }
 @@ -688,7 +688,7 @@ void Collision_SetActorFloorHeights(void) {
  
          Vu0_LoadMatrix(model->world_mat);
@@ -269,7 +294,7 @@ index 050022cd2f10de7e0573420462442b87e5519d25..95ab117afbc151e9456c65747ecf5083
  
  typedef struct {
 diff --git a/src/game/collision/movement.c b/src/game/collision/movement.c
-index 6a0e191e5b7e7c4402c90fe3fb01fffb5b17340e..b1c74da8839980b7f981c70bb0370c20462d7e22 100644
+index 6a0e191e5b7e7c4402c90fe3fb01fffb5b17340e..edfbe4565bd0ec9cd32658d3f4179bdc1c5ec745 100644
 --- a/src/game/collision/movement.c
 +++ b/src/game/collision/movement.c
 @@ -10,9 +10,1380 @@
@@ -642,7 +667,7 @@ index 6a0e191e5b7e7c4402c90fe3fb01fffb5b17340e..b1c74da8839980b7f981c70bb0370c20
 +    game_camera.pos[0] = pos[0];
 +    game_camera.pos[2] = pos[2];
 +    game_work_state.cur_area =
-+            stage_model_slots[player_render_work.stage_floor_index].info->flags.fields.area;
++            Stage_ModelArea(player_render_work.stage_floor_index);
 +}
 +
 +/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0011D9E0.md) */
@@ -1021,7 +1046,7 @@ index 6a0e191e5b7e7c4402c90fe3fb01fffb5b17340e..b1c74da8839980b7f981c70bb0370c20
 +    game_camera.pos[0] = pos[0];
 +    game_camera.pos[2] = pos[2];
 +    game_work_state.cur_area =
-+            stage_model_slots[player_render_work.stage_floor_index].info->flags.fields.area;
++            Stage_ModelArea(player_render_work.stage_floor_index);
 +}
 +
 +/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0011E488.md) */

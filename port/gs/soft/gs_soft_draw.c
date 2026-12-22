@@ -784,6 +784,9 @@ static void set_state(DrawState *st, GsSoft *gs) {
     st->aa1 = (prim & GS_AA1) != 0 && bits(s->prim, 0, 3) != GS_SPRITE && bits(s->prim, 0, 3) != GS_POINT;
     if (st->textured) {
         set_texture(st, s, c, gs->vram);
+        if (gs->no_mipmaps) {
+            st->mxl = 0;
+        }
     }
 }
 
@@ -849,6 +852,9 @@ void draw_primitive(GsSoft *gs, uint32_t type) {
     GsmPages frame, depth, writes;
     int covered, alone;
 
+    if (gs->skip_drawing) {
+        return;
+    }
     if (d->primitive_count == PRIMITIVES_MOST || (!d->state_current && d->state_count == STATES_MOST)) {
         draw_flush(gs);
     }

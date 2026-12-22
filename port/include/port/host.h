@@ -50,6 +50,21 @@ EEWord ee_word_of(const void *ptr, const char *file, int line);
 /* The same, without the trap: 1 and the EEWord, or 0 for a pointer with none (the stack, the heap). */
 int ee_word_try(const void *ptr, EEWord *word);
 
+/* A float to an int as the EE's cvt.w.s does it: cut off, and the largest or smallest int for a number too large
+   for one, which a float of exponent 255 always is (the EE has no infinities or NaNs). x86 gives INT_MIN for all
+   of them. For the conversions that see such numbers in play; --float-check finds them. */
+static inline int32_t ee_float_to_int(float x) {
+    union {
+        float value;
+        uint32_t bits;
+    } f = {x};
+
+    if (((f.bits >> 23) & 0xFF) >= 158) {
+        return (int32_t)((f.bits >> 31) + 0x7FFFFFFFu);
+    }
+    return (int32_t)x;
+}
+
 /* ---- The scratchpad -------------------------------------------------------------------------
    The EE's 16 KB of fast RAM at 0x70000000. SPR(T, offset) is a pointer into it:
    ((f32 *)0x70000000) becomes SPR(f32 *, 0). */

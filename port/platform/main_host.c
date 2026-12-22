@@ -8,7 +8,7 @@
 #include <string.h>
 
 #include "port/crash_note.h"
-#include "port/data_dir.h"
+#include "port/dev_options.h"
 #include "port/game_data.h"
 #include "port/host.h"
 #include "port/input.h"
@@ -16,6 +16,7 @@
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/sanitize.h"
+#include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/thread_name.h"
 #include "port/vblank_list.h"
@@ -66,12 +67,23 @@ static void usage(FILE *out) {
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
         "  --dump-at V,V,...  with --dump-frames: only these vblanks' pictures\n"
+        "  --draw-for-dumps   draw only the frames a dumped picture needs (soft): much faster\n"
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
         "  --saves DIR        the memory card is the folder DIR/mc0 (the data folder's saves/mc0)\n"
+        "  --settings FILE    this run's settings, in place of the data folder's settings.json (docs/SETTINGS.md)\n"
+        "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
+        "  --list-stages      (developers) the stages, and how many entrances each has\n"
+        "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
+        "  --invincible       (developers) health and magic stay full\n"
+        "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
+        "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
+        "                     below 200, weapons to 299, rings to 499, then gems)\n"
+        "  --do WHEN:WHAT     (developers) at vblank WHEN, or +N: N after play began (docs/STAGES.md; repeatable)\n"
+        "  --do @FILE         one a line\n"
         "ER_DATA_DIR names the folder for saves and settings.\n",
         out);
 }
@@ -105,6 +117,11 @@ static int parse_clock(const char *text) {
     return 1;
 }
 
+/* --set's, made once the settings file is read */
+#define MOST_SETS 64
+static const char *sets[MOST_SETS];
+static int set_count;
+
 static void bad_option(const char *option, const char *wants, const char *got) {
     fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
     exit(2);
@@ -129,6 +146,10 @@ static void parse_options(int argc, char **argv) {
         {"--headless", &port_options.headless},
         {"--no-audio", &port_options.no_audio},
         {"--trace-kernel", &port_options.trace_kernel},
+        {"--draw-for-dumps", &port_options.draw_for_dumps},
+        {"--list-stages", &dev_options.list_stages},
+        {"--invincible", &dev_options.invincible},
+        {"--float-check", &dev_options.float_check},
     };
     static const struct {
         const char *name;
@@ -137,6 +158,7 @@ static void parse_options(int argc, char **argv) {
         {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
+        {"--settings", &port_options.settings},
         {"--record-gs", &port_options.record_gs},
     };
     static const struct {
@@ -181,9 +203,30 @@ static void parse_options(int argc, char **argv) {
                     known = 1;
                 }
             }
-            if (strcmp(arg, "--clock") == 0) {
+            if (strcmp(arg, "--set") == 0) {
+                if (set_count == MOST_SETS) {
+                    bad_option(arg, "no more than 64 changes", value);
+                }
+                sets[set_count++] = value;
+                known = 1;
+            } else if (strcmp(arg, "--clock") == 0) {
                 if (!parse_clock(value)) {
                     bad_option(arg, "YYYY-MM-DDTHH:MM:SS (2000 to 2099)", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--start-stage") == 0) {
+                if (!dev_option_start_stage(value)) {
+                    bad_option(arg, "N[:ENTRANCE] or N:X,Y,Z[,YAW[,PITCH]]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--give") == 0) {
+                if (!dev_option_give(value)) {
+                    bad_option(arg, "all or ID[:COUNT]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--do") == 0) {
+                if (!dev_option_do(value)) {
+                    bad_option(arg, "WHEN:WHAT or @FILE (docs/STAGES.md)", value);
                 }
                 known = 1;
             } else if (strcmp(arg, "--press") == 0) {
@@ -299,25 +342,14 @@ static LONG WINAPI crash_on_fiber(EXCEPTION_POINTERS *e) {
 }
 #endif
 
-static const char *read_env(const char *name) {
-    return getenv(name);
-}
-
-const char *port_data_dir(void) {
-    static char folder[4096];
-
-    if (folder[0] == 0 && !data_dir_resolve(data_dir_this_system(), read_env, folder, sizeof(folder))) {
-        PORT_FATAL("the data folder's name is too long");
-    }
-    return folder;
-}
-
 static int read_disc(void *disc, uint32_t lsn, uint32_t sectors, void *buffer) {
     (void)disc;
     return port_disc_read(lsn, sectors, buffer);
 }
 
 int main(int argc, char **argv) {
+    const char *bad_set;
+
     port_name_thread("eternal-ring"); /* (the game's thread: the frame profiler's lane) */
 #ifdef _WIN32
     SetUnhandledExceptionFilter(crash_report);
@@ -331,12 +363,19 @@ int main(int argc, char **argv) {
 #endif
     port_log("Eternal Ring %s%s(%s)%s; data folder %s", port_version, port_version[0] ? " " : "", port_build_rev,
              port_build_optimized ? "" : ", NOT OPTIMIZED: slow, a developer's Debug build", port_data_dir());
+    bad_set = port_settings_start(sets, set_count);
+    if (bad_set != NULL) {
+        bad_option("--set", "NAME=VALUE, a setting and a value it can have (docs/SETTINGS.md)", bad_set);
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
     port_disc_open(port_options.disc);
     if (!port_data_init(read_disc, NULL)) {
         PORT_FATAL("the game's data: %s", port_data_error());
+    }
+    if (dev_options.list_stages) {
+        return port_dev_list_stages();
     }
     port_gs_init();
     if (!port_options.headless && !port_window_open(port_native_on)) {
