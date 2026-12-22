@@ -59,7 +59,8 @@ static unsigned char *alloc_fixed(uintptr_t address, size_t size) {
 }
 
 void port_memory_init(void) {
-    unsigned char *block = alloc_fixed(EE_RAM_FIXED_ADDRESS, EE_RAM_SIZE);
+    /* (tests: ER_RAM_ELSEWHERE as on a PC where something else is at that address) */
+    unsigned char *block = getenv("ER_RAM_ELSEWHERE") != NULL ? NULL : alloc_fixed(EE_RAM_FIXED_ADDRESS, EE_RAM_SIZE);
 
     if (block != NULL) {
         ee_ram = block;
