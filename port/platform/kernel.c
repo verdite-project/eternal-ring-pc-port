@@ -25,6 +25,7 @@
 #include <string.h>
 
 #include "port/host.h"
+#include "port/hold.h"
 #include "port/host_keys.h"
 #include "port/pacing.h"
 #include "port/platform.h"
@@ -355,6 +356,9 @@ static void vblank_start(void) {
     port_host_keys_vblank();
     port_quick_vblank();
     port_gs_vblank();
+    if (port_hold_while_open()) {
+        port_pacing_start(&pacing, port_wall_seconds());
+    }
     if (!port_options.fast) {
         pace();
     }

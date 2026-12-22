@@ -1,0 +1,180 @@
+// The whole menu (port/include/port/ui.h), without a window or a game: opened, moved about in and closed by SDL's
+// events, its rows' settings changed, and its picture drawn on the CPU
+#include <SDL3/SDL.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+extern "C" {
+#include "port/controls.h"
+#include "port/notice.h"
+#include "port/platform.h"
+#include "port/settings.h"
+#include "port/ui.h"
+}
+
+namespace {
+
+int failures;
+
+#define CHECK(cond)                                                                                                    \
+    do {                                                                                                               \
+        if (!(cond)) {                                                                                                 \
+            std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #cond);                                            \
+            failures++;                                                                                                \
+        }                                                                                                              \
+    } while (0)
+
+int key(SDL_Scancode code) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.scancode = code;
+    event.key.down = true;
+    const int taken = port_ui_event(&event);
+    event.type = SDL_EVENT_KEY_UP;
+    event.key.down = false;
+    port_ui_event(&event);
+    return taken;
+}
+
+int pad(SDL_GamepadButton button, bool down) {
+    SDL_Event event{};
+    event.type = down ? SDL_EVENT_GAMEPAD_BUTTON_DOWN : SDL_EVENT_GAMEPAD_BUTTON_UP;
+    event.gbutton.button = uint8_t(button);
+    event.gbutton.down = down;
+    return port_ui_event(&event);
+}
+
+int mouse(uint8_t button, float x, float y) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.x = x;
+    event.motion.y = y;
+    port_ui_event(&event);
+    event = SDL_Event{};
+    event.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    event.button.button = button;
+    event.button.down = true;
+    event.button.x = x;
+    event.button.y = y;
+    const int taken = port_ui_event(&event);
+    event.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    event.button.down = false;
+    port_ui_event(&event);
+    return taken;
+}
+
+void show() { CHECK(port_ui_frame(1280, 720) != nullptr); } // (what a picture does: the page is written and laid out)
+
+void opened_and_closed() {
+    CHECK(!port_ui_is_open() && port_ui_frame(1280, 720) == nullptr);
+    CHECK(!key(SDL_SCANCODE_F1)); // (bound: it comes as the port's action)
+    CHECK(!key(SDL_SCANCODE_W) && !port_ui_is_open());
+    port_ui_toggle();
+    CHECK(port_ui_is_open() && port_ui_holds_game());
+    show();
+    CHECK(key(SDL_SCANCODE_W) && key(SDL_SCANCODE_F2)); // open, it takes every key
+    CHECK(!key(SDL_SCANCODE_F11));                      // but the window's
+    CHECK(key(SDL_SCANCODE_F1) && !port_ui_is_open());
+    port_ui_toggle();
+    CHECK(key(SDL_SCANCODE_ESCAPE) && !port_ui_is_open() && !port_ui_holds_game());
+    port_ui_toggle();
+    show();
+    CHECK(mouse(SDL_BUTTON_RIGHT, 5, 5) && !port_ui_is_open());
+
+    pad(SDL_GAMEPAD_BUTTON_LEFT_STICK, true);
+    CHECK(!port_ui_is_open());
+    CHECK(pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK, true) && port_ui_is_open());
+    pad(SDL_GAMEPAD_BUTTON_LEFT_STICK, false);
+    pad(SDL_GAMEPAD_BUTTON_RIGHT_STICK, false);
+    CHECK(pad(SDL_GAMEPAD_BUTTON_EAST, true) && !port_ui_is_open());
+    pad(SDL_GAMEPAD_BUTTON_EAST, false);
+
+    // with no key bound to it F1 still opens it, or it could never be opened again
+    port_controls_set_binding(ACTION_PLAYER_MENU, 0, BINDING_NONE);
+    port_controls_set_binding(ACTION_PLAYER_MENU, 1, BINDING_NONE);
+    CHECK(key(SDL_SCANCODE_F1) && port_ui_is_open());
+    CHECK(key(SDL_SCANCODE_F1) && !port_ui_is_open());
+    const PortControls defaults = port_controls_defaults();
+    port_controls_set(&defaults);
+}
+
+void rows_changed() {
+    CHECK(port_ui_input("page.sound") && port_ui_is_open());
+    show();
+    key(SDL_SCANCODE_LEFT);
+    CHECK(port_setting(SETTING_VOLUME_MASTER) == 95);
+    key(SDL_SCANCODE_DOWN);
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_setting(SETTING_MUTE) == 1);
+    show();
+    port_setting_reset(SETTING_MUTE);
+    port_setting_reset(SETTING_VOLUME_MASTER);
+
+    // a key for a slot: Confirm waits, the next key is it; F1 stops the wait and nothing else
+    CHECK(port_ui_input("page.bindings"));
+    show();
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_controls_listening(nullptr, nullptr));
+    show();
+    port_ui_toggle(); // (closed in the middle: no slot waits on)
+    CHECK(!port_controls_listening(nullptr, nullptr));
+
+    port_setting_choose(SETTING_PAUSE_WHEN_OPEN, 0);
+    port_ui_toggle();
+    CHECK(port_ui_is_open() && !port_ui_holds_game());
+    port_ui_toggle();
+    port_setting_reset(SETTING_PAUSE_WHEN_OPEN);
+}
+
+void drawn() {
+    std::vector<uint32_t> first(1280 * 720, 0xFF000000u), again = first, small(640 * 360, 0xFF000000u);
+    CHECK(port_ui_input("page.graphics"));
+    port_ui_draw_pixels(first.data(), 1280, 720);
+    port_ui_draw_pixels(again.data(), 1280, 720);
+    int lit = 0;
+    for (uint32_t pixel : first) {
+        lit += (pixel & 0xFFFFFF) != 0;
+    }
+    CHECK(lit > 1280 * 720 / 2);
+    CHECK(first == again);
+    port_ui_draw_pixels(small.data(), 640, 360); // another size in the same run
+    port_ui_draw_pixels(again.data(), 1280, 720);
+    CHECK(small[320 + 180 * 640] != 0xFF000000u);
+    port_ui_input("close");
+    CHECK(!port_ui_is_open());
+}
+
+void names() {
+    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("click.10.20"));
+    CHECK(!port_ui_input_known("page.nothing") && !port_ui_input_known("jump") && !port_ui_input_known("click.10"));
+}
+
+void notice() {
+    CHECK(port_ui_frame(1280, 720) == nullptr);
+    port_notice("One & only <notice>");
+    show();
+}
+
+} // namespace
+
+// (the program's own, main_host.c)
+extern "C" PortOptions port_options;
+PortOptions port_options;
+extern "C" void port_log(const char *, ...) {}
+
+int main() {
+    const PortControls defaults = port_controls_defaults();
+    port_settings_defaults();
+    port_controls_set(&defaults);
+    names();
+    port_ui_init(0);
+    opened_and_closed();
+    rows_changed();
+    drawn();
+    notice();
+    port_ui_shutdown();
+    std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);
+    return failures != 0;
+}

@@ -5,10 +5,13 @@
 
 #include "cJSON.h"
 #include "port/controls.h"
+#include "port/host_keys.h"
 #include "port/input.h"
+#include "port/notice.h"
 #include "port/platform.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
+#include "port/window.h"
 
 /* ---- What each setting does ---------------------------------------------------------------------------------------- */
 static void apply_volume(PortSetting setting, int percent) {
@@ -29,6 +32,11 @@ static void apply_master(PortSetting setting, int value) {
                       port_setting(SETTING_MUTE) ? 0.0f : (float)port_setting(SETTING_VOLUME_MASTER) / 100.0f);
 }
 
+static void apply_fullscreen(PortSetting setting, int on) {
+    (void)setting;
+    port_window_set_fullscreen(on);
+}
+
 /* the settings something must be told of; the rest are asked for where they are used */
 static const struct {
     PortSetting setting;
@@ -37,6 +45,7 @@ static const struct {
     {SETTING_VOLUME_MASTER, apply_master}, {SETTING_MUTE, apply_master},
     {SETTING_VOLUME_MUSIC, apply_volume},  {SETTING_VOLUME_EFFECTS, apply_volume},
     {SETTING_VOLUME_VOICE, apply_volume},  {SETTING_VOLUME_MOVIES, apply_volume},
+    {SETTING_FULLSCREEN, apply_fullscreen},
 };
 #define APPLIER_COUNT (sizeof(appliers) / sizeof(appliers[0]))
 
@@ -71,6 +80,7 @@ static void keep_controls(void) {
 
 void port_settings_apply(void) {
     static int applied[APPLIER_COUNT], started;
+    const char *problem;
 
     for (size_t i = 0; i < APPLIER_COUNT; i++) {
         int value = port_setting(appliers[i].setting);
@@ -83,14 +93,17 @@ void port_settings_apply(void) {
     started = 1;
     keep_controls();
     port_settings_poll(port_wall_seconds());
+    problem = port_settings_take_problem();
+    if (problem != NULL) {
+        port_notice("%s", problem);
+    }
 }
 
 /* ---- The start ----------------------------------------------------------------------------------------------------- */
-/* A run a person plays: a test or a measurement must be the same whatever the player chose, and change nothing. */
-static int run_is_played(void) {
+int port_run_is_played(void) {
     return !port_options.headless && !port_options.fast && port_options.frames == 0 &&
            port_options.dump_frames == NULL && port_options.record_gs == NULL && port_options.compare == NULL &&
-           !port_input_scripted();
+           !port_input_scripted() && port_host_keys_left() == 0;
 }
 
 static void flush_at_exit(void) {
@@ -98,6 +111,12 @@ static void flush_at_exit(void) {
 }
 
 /* --renderer goes before the setting, and a renderer this build has not leaves gs.c its own default */
+static int renderer_chosen;
+
+int port_settings_chose_renderer(void) {
+    return renderer_chosen;
+}
+
 static void choose_renderer(void) {
     const PortSettingInfo *info = port_setting_info(SETTING_RENDERER);
     int value = port_setting(SETTING_RENDERER);
@@ -108,6 +127,7 @@ static void choose_renderer(void) {
     for (const PortSettingName *n = info->names; n->name != NULL; n++) {
         if (n->value == value && port_gs_has_renderer(n->name)) {
             port_options.renderer = n->name;
+            renderer_chosen = 1;
             return;
         }
     }
@@ -118,7 +138,7 @@ const char *port_settings_start(const char *const *assignments, int count) {
     char path[4096];
 
     port_settings_defaults();
-    if (port_options.settings != NULL || run_is_played()) {
+    if (port_options.settings != NULL || port_run_is_played()) {
         int n = port_options.settings != NULL
                     ? snprintf(path, sizeof(path), "%s", port_options.settings)
                     : snprintf(path, sizeof(path), "%s/settings.json", port_data_dir());

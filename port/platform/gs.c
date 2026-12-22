@@ -20,6 +20,7 @@
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/png.h"
+#include "port/shots.h"
 #include "port/vblank_list.h"
 #include "port/window.h"
 #include "port/zones.h"
@@ -57,6 +58,7 @@ int port_native_on, port_native_packets_too;
 static const PortGsRenderer *renderer, *reference; /* reference: --compare's */
 static uint32_t *frame_pixels, *reference_pixels;  /* PORT_GS_FRAME_PIXELS each */
 static long long vblanks;
+static PortGsFrame last; /* the GS renderer's last picture: its pixels are frame_pixels */
 static GsStreamWriter *recording; /* --record-gs */
 
 /* ---- --record-gs ------------------------------------------------------------------------------- */
@@ -162,9 +164,11 @@ void port_gs_init(void) {
     }
     /* after the renderers open: a graphics driver's own exit handlers, registered as it loads, must run after these
        close */
-    if (atexit(port_gs_shutdown) != 0) {
+    static int at_exit;
+    if (!at_exit && atexit(port_gs_shutdown) != 0) {
         PORT_FATAL("atexit");
     }
+    at_exit = 1;
     frame_pixels = alloc_picture();
     if (reference != NULL) {
         reference_pixels = alloc_picture();
@@ -276,6 +280,21 @@ static void draw_or_skip(void) {
     }
 }
 
+PortGsFrame port_gs_last_picture(void) {
+    return last;
+}
+
+void port_gs_show_again(void) {
+    static const PortGsFrame none = {0, 0, NULL, PORT_GS_PIXELS}; /* (the window keeps its picture) */
+
+    if (port_window_is_open()) {
+        port_window_present(&none);
+        if (port_native_on) {
+            port_native_present();
+        }
+    }
+}
+
 /* The native renderer's vblank: the newest frame shown, and the pictures asked for */
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
@@ -325,7 +344,10 @@ void port_gs_vblank(void) {
     }
     dumping = dumping_at(vblanks);
     zoned = port_zone_begin(port_zone_named(&zone, "gs: the renderer's vsync", ZONE_WORK));
-    got = renderer->vsync(privileged, field, dumping || showing ? &frame : NULL);
+    got = renderer->vsync(privileged, field, dumping || showing || port_shots_on() ? &frame : NULL);
+    if (got) {
+        last = frame;
+    }
     if (zoned) {
         port_zone_end(zone);
     }

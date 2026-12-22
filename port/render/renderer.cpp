@@ -4,6 +4,7 @@
 #include "gpu.h"
 #include "scene.h"
 #include "texmem.h"
+#include "ui.h"
 #include "window.h"
 
 #include <algorithm>
@@ -247,11 +248,13 @@ public:
     float fov() const { return settings.strict ? 1.0f : settings.fov_scale; }
     void set_settings(const RenderSettings &s);
     uint32_t tags(RenderTag *out, uint32_t room) const;
-    bool picture(float t, uint32_t *pixels, int width, int height); // pixels null: to the window
+    // pixels null: to the window. `as_window`: what a window of that size shows, the menu in it
+    bool picture(float t, uint32_t *pixels, int width, int height, bool as_window = false);
     void record(VkCommandBuffer cmd, const Frame &now, const Frame *before, float t);
 
     Gpu gpu;
     Window window;
+    UiDrawer menu;
     bool has_window = false;
     RenderSettings settings{};
     TextureMemory memory;
@@ -270,6 +273,8 @@ private:
     void flush(VkCommandBuffer cmd);
     void begin_pass(VkCommandBuffer cmd, bool clear, const uint8_t colour[3]);
     void capture(VkCommandBuffer cmd, uint32_t index);
+    void fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height, VkImageLayout end,
+             bool with_menu);
     void blit(VkCommandBuffer cmd, VkImage from, uint32_t fw, uint32_t fh, VkImage to, int x, int y, int w, int h);
 
     void (*log_)(const char *) = nullptr;
@@ -310,6 +315,7 @@ bool Renderer::init(const RenderConfig &c) {
         return false;
     if (!gpu.init(g) || !make_layouts())
         return false;
+    menu.attach(&gpu);
     if (c.sdl_window) {
         window.attach(&gpu, c.sdl_window);
         has_window = true;
@@ -336,6 +342,7 @@ Renderer::~Renderer() {
         vkDestroyPipelineLayout(gpu.device, layout_, nullptr);
         vkDestroyDescriptorPool(gpu.device, set_pool_, nullptr);
         vkDestroyDescriptorSetLayout(gpu.device, set_layout_, nullptr);
+        menu.drop();
         window.detach();
     }
     gpu.shutdown();
@@ -1330,7 +1337,40 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         kept_drawn_ = true;
 }
 
-bool Renderer::picture(float t, uint32_t *pixels, int width, int height) {
+// The picture on another image, as large as fits in it, black around it, and the menu over both.
+void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height,
+                   VkImageLayout end, bool with_menu) {
+    gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    float shape = settings.strict ? 4.0f / 3 : std::max(settings.aspect, 4.0f / 3);
+    int w = std::min(int(width), int(std::lround(float(height) * shape)));
+    int h = std::min(int(height), int(std::lround(float(width) / shape)));
+    if (w != int(width) || h != int(height)) {
+        VkClearColorValue black{};
+        VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        vkCmdClearColorImage(cmd, to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
+        gpu.barrier(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
+    }
+    blit(cmd, picture_.image, picture_.width, picture_.height, to, (int(width) - w) / 2, (int(height) - h) / 2, w, h);
+    VkImageLayout now = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    VkPipelineStageFlags2 stage = TRANSFER;
+    VkAccessFlags2 access = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+    if (with_menu && menu.showing()) {
+        constexpr VkPipelineStageFlags2 DRAW = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        gpu.barrier(to, now, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, stage, access, DRAW,
+                    VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+        menu.draw(cmd, to, format, width, height);
+        now = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        stage = DRAW;
+        access = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+    }
+    bool shown = end == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+    gpu.barrier(to, now, end, stage, access, shown ? VK_PIPELINE_STAGE_2_NONE : TRANSFER,
+                shown ? 0 : VK_ACCESS_2_TRANSFER_READ_BIT);
+}
+
+bool Renderer::picture(float t, uint32_t *pixels, int width, int height, bool as_window) {
     if (!now_ || gpu.lost || !make_targets())
         return false;
     // A capture an earlier frame made is drawn if it never was, or was at another size.
@@ -1354,23 +1394,7 @@ bool Renderer::picture(float t, uint32_t *pixels, int width, int height) {
     record(cmd, *now_, before_.get(), std::clamp(t, 0.0f, 1.0f));
 
     if (to) {
-        gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        // As large as fits in the window, black around it.
-        float shape = settings.strict ? 4.0f / 3 : std::max(settings.aspect, 4.0f / 3);
-        int w = std::min(int(window.width), int(std::lround(float(window.height) * shape)));
-        int h = std::min(int(window.height), int(std::lround(float(window.width) / shape)));
-        if (w != int(window.width) || h != int(window.height)) {
-            VkClearColorValue black{};
-            VkImageSubresourceRange all{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-            vkCmdClearColorImage(cmd, to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &all);
-            gpu.barrier(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER,
-                        VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
-        }
-        blit(cmd, picture_.image, picture_.width, picture_.height, to, (int(window.width) - w) / 2,
-             (int(window.height) - h) / 2, w, h);
-        gpu.barrier(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, TRANSFER,
-                    VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_NONE, 0);
+        fit(cmd, to, window.format, window.width, window.height, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, window.attachable);
         gpu.submit(ready, drawn);
         window.present();
         return !gpu.lost;
@@ -1382,7 +1406,14 @@ bool Renderer::picture(float t, uint32_t *pixels, int width, int height) {
 
     Image scaled;
     VkImage from = picture_.image;
-    if (picture_.width != uint32_t(width) || picture_.height != uint32_t(height)) {
+    if (as_window) {
+        scaled = gpu.make_image(VK_FORMAT_R8G8B8A8_UNORM, uint32_t(width), uint32_t(height),
+                                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
+        from = scaled.image;
+        if (from)
+            fit(cmd, from, scaled.format, scaled.width, scaled.height, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
+    } else if (picture_.width != uint32_t(width) || picture_.height != uint32_t(height)) {
         scaled = gpu.make_image(VK_FORMAT_R8G8B8A8_UNORM, uint32_t(width), uint32_t(height),
                                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         from = scaled.image;
@@ -1394,7 +1425,7 @@ bool Renderer::picture(float t, uint32_t *pixels, int width, int height) {
     }
     size_t count = size_t(width) * size_t(height);
     Buffer back = gpu.make_buffer(count * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true);
-    if (back.buffer) {
+    if (back.buffer && from) {
         VkBufferImageCopy c{};
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         c.imageExtent = {uint32_t(width), uint32_t(height), 1};
@@ -1413,7 +1444,7 @@ bool Renderer::picture(float t, uint32_t *pixels, int width, int height) {
     }
     gpu.submit();
     gpu.wait_idle();
-    bool good = back.buffer && !gpu.lost;
+    bool good = back.buffer && from && !gpu.lost;
     if (good) {
         memcpy(pixels, back.memory.mapped, count * 4);
         for (size_t i = 0; i < count; i++)
@@ -1575,6 +1606,15 @@ bool render_read_picture(float t, uint32_t *pixels, int width, int height) {
     return width > 0 && height > 0 && self->picture(t, pixels, width, height);
 }
 void render_picture_size(int *width, int *height) { self->picture_size(*width, *height); }
+
+void render_ui(const void *ui_frame) {
+    if (self)
+        self->menu.set(static_cast<const ui::Frame *>(ui_frame));
+}
+
+bool render_read_window(float t, uint32_t *pixels, int width, int height) {
+    return width > 0 && height > 0 && self->picture(t, pixels, width, height, true);
+}
 
 void render_stats(RenderStats *stats) {
     self->count();

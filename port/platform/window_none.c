@@ -22,6 +22,18 @@ void port_window_present(const PortGsFrame *frame) {
     (void)frame;
 }
 
+int port_window_fullscreen(void) {
+    return 0;
+}
+
+void port_window_set_fullscreen(int on) {
+    (void)on;
+}
+
+double port_window_refresh_rate(void) {
+    return 60.0;
+}
+
 PortPadState port_input_host_state(void) {
     PortPadState none = {0, 0x80, 0x80, 0x80, 0x80};
 

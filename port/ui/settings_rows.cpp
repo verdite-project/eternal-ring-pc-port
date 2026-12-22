@@ -1,0 +1,591 @@
+// The player menu's settings (settings_rows.hpp): the sections and their rows, and the shown sections' shown rows (one
+// row's functions: setting_row.cpp). The parts at the end are from Holyland, by way of Citadel, and so are many of the
+// rows' words.
+#include "settings_rows.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+#include <iterator>
+#include <optional>
+
+#include "key_glyphs.hpp"
+
+extern "C" {
+#include "port/controls.h"
+#include "port/native.h"
+#include "port/platform.h"
+#include "port/play_controls.h"
+#include "port/quick_history.h"
+#include "port/quicksave.h"
+#include "port/settings.h"
+#include "port/ui.h"
+#include "port/window.h"
+}
+
+namespace ui {
+namespace {
+
+// Whether the game reads the play actions of port/include/port/play_controls.h (walking, turning, attacking bound
+// directly, the mouse's view). Until it does, the rows for them are not shown.
+constexpr bool PLAY_ACTIONS_READ = false;
+// Whether there are save states for F5 and F7
+constexpr bool SAVE_STATES = false;
+
+bool play_actions() { return PLAY_ACTIONS_READ; }
+
+// ---- What the rows share --------------------------------------------------------------------------------------------
+
+constexpr Choice off_on[] = {{"Off", 0}, {"On", 1}};
+void describe_percent(int percent, char *out, size_t size) { std::snprintf(out, size, "%d%%", percent); }
+
+// A setting of the table as a row's value: what it will be at the next start, for those that wait until then
+template <PortSetting Setting> int get() { return port_setting_next(Setting); }
+template <PortSetting Setting> void set(int value) { port_setting_choose(Setting, value); }
+
+// ---- Graphics -------------------------------------------------------------------------------------------------------
+
+// The native renderer draws this run, and it takes the setting
+template <PortSetting Setting> bool native_takes() {
+    return port_native_on != 0 && port_setting_info(Setting)->when != SETTING_NOT_YET;
+}
+bool native_quality() {
+    return native_takes<SETTING_RESOLUTION>() || native_takes<SETTING_ANTIALIASING>() ||
+           native_takes<SETTING_ANISOTROPY>() || native_takes<SETTING_BENT_TEXTURES>() || native_takes<SETTING_VSYNC>();
+}
+bool has_native() { return port_gs_has_renderer("native") != 0; }
+bool has_soft() { return port_gs_has_renderer("soft") != 0; }
+bool never() { return false; }
+constexpr Choice renderers[] = {{"Modern (Vulkan)", PORT_RENDERER_NATIVE, has_native},
+                                {"PlayStation 2 (software)", PORT_RENDERER_SOFT, has_soft},
+                                {"paraLLEl-GS (developers)", PORT_RENDERER_GS, never}};
+const char *renderer_note() {
+    return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER) ? "Used from the next start on."
+                                                                                 : nullptr;
+}
+
+constexpr Choice resolutions[] = {{"The window's", PORT_RESOLUTION_WINDOW},
+                                  {"1x (448 lines)", 1},
+                                  {"2x (896 lines)", 2},
+                                  {"3x (1344 lines)", 3},
+                                  {"4x (1792 lines)", 4},
+                                  {"5x (2240 lines)", 5},
+                                  {"6x (2688 lines)", 6},
+                                  {"8x (3584 lines)", 8},
+                                  {"10x (4480 lines)", 10}};
+void describe_resolution(int scale, char *out, size_t size) {
+    if (scale == 7 || scale == 9) { // (from settings.json)
+        std::snprintf(out, size, "%dx (%d lines)", scale, scale * 448);
+    }
+}
+constexpr Choice shapes[] = {{"4:3 (the game's)", PORT_SHAPE_4_3}, {"16:9", PORT_SHAPE_16_9},
+                             {"16:10", PORT_SHAPE_16_10},          {"21:9", PORT_SHAPE_21_9},
+                             {"32:9", PORT_SHAPE_32_9},            {"The window's", PORT_SHAPE_WINDOW}};
+void describe_view(int degrees, char *out, size_t size) {
+    std::snprintf(out, size, degrees == PORT_FIELD_OF_VIEW_GAME ? "%d (the game's)" : "%d", degrees);
+}
+constexpr Choice samples[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}};
+constexpr Choice taps[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}};
+
+const SettingRow graphics_rows[] = {
+    {"Fullscreen",
+     "The game over the whole screen.\nF11 does the same.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_FULLSCREEN>,
+     set<SETTING_FULLSCREEN>},
+    {"Picture Shape",
+     "How wide the picture is. Wider than 4:3 shows more of the world at both sides.",
+     RowKind::choice,
+     shapes,
+     {},
+     get<SETTING_SHAPE>,
+     set<SETTING_SHAPE>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_SHAPE>},
+    {"Field of View",
+     "How much of the world a 4:3 picture shows across, in degrees. A wider picture adds its sides to that.",
+     RowKind::number,
+     {},
+     {50, 110, 2},
+     get<SETTING_FIELD_OF_VIEW>,
+     set<SETTING_FIELD_OF_VIEW>,
+     nullptr,
+     describe_view,
+     native_takes<SETTING_FIELD_OF_VIEW>},
+    {"Quality", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, native_quality},
+    {"Resolution",
+     "The lines the picture is drawn with, then fitted to the window. The window's: as many as it has.\n"
+     "More than the window has makes edges smoother, and asks more of the graphics card.",
+     RowKind::choice,
+     resolutions,
+     {},
+     get<SETTING_RESOLUTION>,
+     set<SETTING_RESOLUTION>,
+     nullptr,
+     describe_resolution,
+     native_takes<SETTING_RESOLUTION>},
+    {"Anti-Aliasing",
+     "Smooths the jagged edges of things.",
+     RowKind::choice,
+     samples,
+     {},
+     get<SETTING_ANTIALIASING>,
+     set<SETTING_ANTIALIASING>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_ANTIALIASING>},
+    {"Anisotropic Filtering",
+     "Keeps floors and walls sharp where they run away from you.",
+     RowKind::choice,
+     taps,
+     {},
+     get<SETTING_ANISOTROPY>,
+     set<SETTING_ANISOTROPY>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_ANISOTROPY>},
+    {"VSync",
+     "Each picture waits for the screen, so none is torn. Off: pictures are shown a little sooner.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_VSYNC>,
+     set<SETTING_VSYNC>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_VSYNC>},
+    {"PlayStation 2 Textures",
+     "The textures of people, spells and the sky bend and swim as they come close, as on the PlayStation 2.\nOff: they "
+     "stay straight.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_BENT_TEXTURES>,
+     set<SETTING_BENT_TEXTURES>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_BENT_TEXTURES>},
+    {"Renderer",
+     "What draws the game.\nModern: the graphics card, at any resolution and shape.\nPlayStation 2: the picture as the "
+     "PlayStation 2 made it, drawn by the processor. Slow; for comparing.",
+     RowKind::choice,
+     renderers,
+     {},
+     get<SETTING_RENDERER>,
+     set<SETTING_RENDERER>,
+     nullptr,
+     nullptr,
+     nullptr,
+     nullptr,
+     renderer_note},
+};
+
+// ---- Sound ----------------------------------------------------------------------------------------------------------
+
+constexpr NumberRange volume_range = {0, 100, 5};
+#define HELD "\nThe game is silent while this menu holds it: the new volume is heard when it closes."
+
+const SettingRow sound_rows[] = {
+    {"Master Volume", "Everything you hear. The volumes below are parts of this one." HELD, RowKind::number, {},
+     volume_range, get<SETTING_VOLUME_MASTER>, set<SETTING_VOLUME_MASTER>, nullptr, describe_percent},
+    {"Mute", "No sound at all. The volumes stay as they are for when it is turned off again.", RowKind::toggle, off_on,
+     {}, get<SETTING_MUTE>, set<SETTING_MUTE>},
+    {"Volumes", "", RowKind::heading},
+    {"Music", "The music of each place." HELD, RowKind::number, {}, volume_range, get<SETTING_VOLUME_MUSIC>,
+     set<SETTING_VOLUME_MUSIC>, nullptr, describe_percent},
+    {"Sound Effects", "Steps, blows, spells, creatures, doors." HELD, RowKind::number, {}, volume_range,
+     get<SETTING_VOLUME_EFFECTS>, set<SETTING_VOLUME_EFFECTS>, nullptr, describe_percent},
+    {"Voices", "What people say." HELD, RowKind::number, {}, volume_range, get<SETTING_VOLUME_VOICE>,
+     set<SETTING_VOLUME_VOICE>, nullptr, describe_percent},
+    {"Movies", "The sound of the movies." HELD, RowKind::number, {}, volume_range, get<SETTING_VOLUME_MOVIES>,
+     set<SETTING_VOLUME_MOVIES>, nullptr, describe_percent},
+};
+#undef HELD
+
+// ---- Controls -------------------------------------------------------------------------------------------------------
+// The controls' table (port/include/port/controls.h): each row changes a copy of the one in use and sets it
+
+template <int PortControls::*Field> int get_control() { return port_controls()->*Field; }
+template <int PortControls::*Field> void set_control(int value) {
+    PortControls c = *port_controls();
+    c.*Field = value;
+    port_controls_set(&c);
+}
+bool mouse_look_on() { return port_controls()->mouse_look != 0; }
+int get_sensitivity() { return int(std::lround(port_controls()->mouse_sensitivity * 100.0)); }
+void set_sensitivity(int percent) {
+    PortControls c = *port_controls();
+    c.mouse_sensitivity = percent / 100.0;
+    port_controls_set(&c);
+}
+
+// The play actions' presets; Custom once a slot is changed (shown, never chosen)
+const auto preset_choices = [] {
+    std::array<Choice, PLAY_PRESET_COUNT + 1> choices{};
+    for (int preset = 0; preset < PLAY_PRESET_COUNT; preset++) {
+        choices[size_t(preset)] = {play_preset_label(preset), preset};
+    }
+    choices[PLAY_PRESET_COUNT] = {"Custom", -1, never};
+    return choices;
+}();
+int get_preset() { return port_controls_preset_of(port_controls()); }
+void set_preset(int preset) {
+    PortControls c = *port_controls();
+    port_controls_apply_preset(&c, preset);
+    port_controls_set(&c);
+}
+
+void reset_controls() {
+    const PortControls defaults = port_controls_defaults();
+    port_controls_set(&defaults);
+}
+
+const SettingRow controls_rows[] = {
+    {"Control Preset",
+     "Keys and buttons for walking, looking and fighting, all at once. Any of them can be changed in Key Bindings.\n"
+     "Twin-stick: walk with the left stick, look with the right.\nOriginal A to D: the game's own four.",
+     RowKind::choice, preset_choices, {}, get_preset, set_preset, nullptr, nullptr, play_actions},
+    {"Controller", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, play_actions},
+    {"Turning Speed", "How fast the right stick turns you when pushed all the way. 100% is the game's own.",
+     RowKind::number, {}, {PORT_STICK_TURN_SPEED_MIN, PORT_STICK_TURN_SPEED_MAX, 10},
+     get_control<&PortControls::stick_turn_speed>, set_control<&PortControls::stick_turn_speed>, nullptr,
+     describe_percent, play_actions},
+    {"Invert Right Stick X", "Pushing the right stick left turns you right.", RowKind::toggle, off_on, {},
+     get_control<&PortControls::invert_stick_x>, set_control<&PortControls::invert_stick_x>, nullptr, nullptr,
+     play_actions},
+    {"Invert Right Stick Y", "Pushing the right stick up looks down.", RowKind::toggle, off_on, {},
+     get_control<&PortControls::invert_stick_y>, set_control<&PortControls::invert_stick_y>, nullptr, nullptr,
+     play_actions},
+    {"Rumble", "The controller shakes when the game says so.", RowKind::toggle, off_on, {},
+     get_control<&PortControls::rumble>, set_control<&PortControls::rumble>, nullptr, nullptr, play_actions},
+    {"Trigger Press Point",
+     "How far a trigger is pulled before it counts as pressed. Less presses sooner.",
+     RowKind::number, {}, {PORT_TRIGGER_PRESS_MIN, PORT_TRIGGER_PRESS_MAX, 5},
+     get_control<&PortControls::trigger_press>, set_control<&PortControls::trigger_press>, nullptr, describe_percent},
+    {"Mouse", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, play_actions},
+    {"Mouse Look", "Moving the mouse turns you and looks up and down.", RowKind::toggle, off_on, {},
+     get_control<&PortControls::mouse_look>, set_control<&PortControls::mouse_look>, nullptr, nullptr, play_actions},
+    {"Mouse Sensitivity", "How far a move of the mouse turns you.", RowKind::number, {}, {25, 400, 5}, get_sensitivity,
+     set_sensitivity, nullptr, describe_percent, play_actions, mouse_look_on},
+    {"Invert Mouse Y", "Moving the mouse up looks down.", RowKind::toggle, off_on, {},
+     get_control<&PortControls::invert_y>, set_control<&PortControls::invert_y>, nullptr, nullptr, play_actions,
+     mouse_look_on},
+    {"Reset", "", RowKind::heading},
+    {"Reset All Controls", "This page and all key bindings as they were at the first start.", RowKind::action, {}, {},
+     nullptr, nullptr, reset_controls},
+};
+
+// ---- Key Bindings ---------------------------------------------------------------------------------------------------
+// A row for each action under a heading for each group: made from the action list, so a new action is a new row
+
+#define SLOTS                                                                                                          \
+    "\nTwo keys or mouse buttons, then two controller buttons. Left and Right choose the slot. Confirm waits for the " \
+    "next key or button pressed."
+constexpr const char *PLAY_HELP = "What you do in play." SLOTS;
+constexpr const char *PAD_HELP =
+    "A button of the PlayStation 2's controller, as the game knows it: its menus, messages and prompts name it." SLOTS;
+constexpr const char *OWN_HELP = "One of this version's own keys." SLOTS;
+#undef SLOTS
+
+const char *listening_note() {
+    int action = -1;
+    if (port_controls_listening(&action, nullptr) == 0) {
+        return nullptr;
+    }
+    static char text[96];
+    std::snprintf(text, sizeof(text), "Waiting for the key or button for %s...", port_controls_action_label(action));
+    return text;
+}
+
+struct BindingGroup {
+    const char *heading;
+    int first, last; // actions, both included
+    const char *help;
+    bool (*shown)();
+};
+constexpr BindingGroup binding_groups[] = {
+    {"Movement", ACTION_WALK_FORWARD, ACTION_WALK_SLOWLY, PLAY_HELP, play_actions},
+    {"Actions", ACTION_INTERACT, ACTION_GAME_MENU, PLAY_HELP, play_actions},
+    {"The Controller's Buttons", ACTION_UP, ACTION_SELECT, PAD_HELP, nullptr},
+    {"The Controller's Sticks", ACTION_LEFT_STICK_UP, ACTION_RIGHT_STICK_RIGHT, PAD_HELP, nullptr},
+    {"This Version's Own", PORT_ACTION_HOST_FIRST, PORT_ACTION_PLAY_FIRST - 1, OWN_HELP, nullptr},
+};
+bool save_states() { return SAVE_STATES; }
+
+std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> make_binding_rows() noexcept {
+    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> rows{};
+    size_t n = 0;
+    for (const BindingGroup &group : binding_groups) {
+        rows[n] = {group.heading, "", RowKind::heading};
+        rows[n++].shown = group.shown;
+        for (int action = group.first; action <= group.last; action++) {
+            SettingRow &r = rows[n++];
+            r = {port_controls_action_label(action), group.help, RowKind::binding};
+            r.shown = action == ACTION_STATE_SAVE || action == ACTION_STATE_LOAD ? save_states : group.shown;
+            r.note = listening_note;
+            r.action = action;
+        }
+    }
+    return rows;
+}
+const auto binding_rows = make_binding_rows();
+
+// ---- Gameplay: quick saves (port/include/port/quicksave.h, quick_history.h) -----------------------------------------
+
+constexpr std::array<Choice, PORT_QUICK_SLOTS> quick_slots = [] {
+    constexpr const char *names[] = {"Slot 0", "Slot 1", "Slot 2", "Slot 3", "Slot 4",
+                                     "Slot 5", "Slot 6", "Slot 7", "Slot 8", "Slot 9"};
+    static_assert(std::size(names) == PORT_QUICK_SLOTS);
+    std::array<Choice, PORT_QUICK_SLOTS> choices{};
+    for (int slot = 0; slot < PORT_QUICK_SLOTS; slot++) {
+        choices[size_t(slot)] = {names[slot], slot};
+    }
+    return choices;
+}();
+void describe_slot(int slot, char *out, size_t size) {
+    PortQuickInfo info{};
+    if (port_quick_info(slot, &info) == 0) {
+        std::snprintf(out, size, "Slot %d: empty", slot);
+    } else {
+        std::snprintf(out, size, "Slot %d: %.*s", slot, int(sizeof(info.place)), info.place);
+    }
+}
+// "Level 12, HP 80/120, MP 30/40. Played 3:05:20."
+const char *describe_save(const PortQuickInfo &info) {
+    static char text[128];
+    const unsigned played = info.clock / PORT_QUICK_CLOCK_RATE;
+    std::snprintf(text, sizeof(text), "%.*s: level %d, HP %d/%d, MP %d/%d. Played %u:%02u:%02u.",
+                  int(sizeof(info.place)), info.place, int(info.level), int(info.hp), int(info.hp_max), int(info.mp),
+                  int(info.mp_max), played / 3600, played / 60 % 60, played % 60);
+    return text;
+}
+const char *slot_note() {
+    PortQuickInfo info{};
+    return port_quick_info(port_setting(SETTING_QUICK_SLOT), &info) != 0 ? describe_save(info) : nullptr;
+}
+bool slot_full() {
+    PortQuickInfo info{};
+    return port_quick_info(port_setting(SETTING_QUICK_SLOT), &info) != 0;
+}
+// (the game has to run for it: the menu closes)
+void quick_save() {
+    port_quick_request_save(port_setting(SETTING_QUICK_SLOT));
+    port_ui_toggle();
+}
+void quick_load() {
+    port_quick_request_load(port_setting(SETTING_QUICK_SLOT));
+    port_ui_toggle();
+}
+
+// The history's saves, newest first, chosen by their place
+int history_choice = 0;
+bool history_any() { return port_quick_history_count() > 0; }
+int history_top() { return std::max(port_quick_history_count() - 1, 0); }
+int get_history_choice() {
+    history_choice = std::min(history_choice, history_top());
+    return history_choice;
+}
+void set_history_choice(int index) { history_choice = index; }
+// how long ago it was saved, by the computer's clock: "Just now", "12 min ago", "2 h 5 min ago", "3 days ago"
+void describe_history_choice(int index, char *out, size_t size) {
+    PortQuickInfo info{};
+    if (port_quick_history_info(index, &info) == 0) {
+        std::snprintf(out, size, "-");
+        return;
+    }
+    constexpr long long HOUR = 60, DAY = 24 * HOUR;
+    const long long minutes = std::max(0LL, (long long)(std::time(nullptr) - info.time) / 60);
+    if (minutes < 1) {
+        std::snprintf(out, size, "Just now");
+    } else if (minutes < HOUR) {
+        std::snprintf(out, size, "%lld min ago", minutes);
+    } else if (minutes < DAY && minutes % HOUR == 0) {
+        std::snprintf(out, size, "%lld h ago", minutes / HOUR);
+    } else if (minutes < DAY) {
+        std::snprintf(out, size, "%lld h %lld min ago", minutes / HOUR, minutes % HOUR);
+    } else if (minutes < 2 * DAY) {
+        std::snprintf(out, size, "1 day ago");
+    } else {
+        std::snprintf(out, size, "%lld days ago", minutes / DAY);
+    }
+}
+const char *history_note() {
+    PortQuickInfo info{};
+    return port_quick_history_info(get_history_choice(), &info) != 0 ? describe_save(info) : nullptr;
+}
+void history_load() {
+    port_quick_history_request_load(get_history_choice());
+    port_ui_toggle();
+}
+
+const SettingRow gameplay_rows[] = {
+    {"Quick Saves", "", RowKind::heading},
+    {"Slot",
+     "The slot that the quick save keys and the rows below use.\nA quick save is the game's own save, made where you "
+     "stand. The save points' saves are not touched.",
+     RowKind::choice, quick_slots, {}, get<SETTING_QUICK_SLOT>, set<SETTING_QUICK_SLOT>, nullptr, describe_slot,
+     nullptr, nullptr, slot_note},
+    {"Quick Save", "Closes this menu and saves. Not while someone talks, in the game's menus or as you die.",
+     RowKind::action, {}, {}, nullptr, nullptr, quick_save, nullptr, nullptr, nullptr, slot_note},
+    {"Quick Load", "Closes this menu and loads. Creatures are back where the place puts them.", RowKind::action, {},
+     {}, nullptr, nullptr, quick_load, nullptr, nullptr, slot_full, slot_note},
+    {"Earlier Save",
+     "Every quick save is kept here as well, in case one was made at a bad moment: the newest few, then one for every "
+     "ten minutes of play, and the last one in each place before you left it.",
+     RowKind::number, {}, {0, 0, 1}, get_history_choice, set_history_choice, nullptr, describe_history_choice,
+     history_any, nullptr, history_note, -1, history_top},
+    {"Load Earlier Save", "Closes this menu and loads. Creatures are back where the place puts them.",
+     RowKind::action, {}, {}, nullptr, nullptr, history_load, nullptr, history_any, nullptr, history_note},
+    {"This Menu", "", RowKind::heading},
+    {"Pause While Open",
+     "The game holds still while this menu is open, its sound too.\nOff: it goes on behind the menu, and you cannot "
+     "move.",
+     RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
+};
+
+// A section's id is also its ring's name (ring_pictures.cpp)
+const SettingTab tabs[] = {
+    {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
+    {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
+    {"gameplay", "Gameplay", gameplay_rows},
+};
+
+} // namespace
+
+std::span<const SettingTab> setting_tabs() { return tabs; }
+
+// ---- The shown tabs' shown rows -------------------------------------------------------------------------------------
+namespace {
+
+bool tab_shown(const SettingTab &t) { return t.shown == nullptr || t.shown(); }
+
+bool row_shown(const SettingRow &r) { return r.shown == nullptr || r.shown(); }
+
+// The shown tab at that place among the shown, or nullptr
+const SettingTab *shown_tab(int tab) {
+    for (const SettingTab &t : tabs) {
+        if (tab_shown(t) && tab-- == 0) {
+            return &t;
+        }
+    }
+    return nullptr;
+}
+
+// The shown row at that place among the tab's shown, or nullptr
+const SettingRow *shown_row(int tab, int row) {
+    const SettingTab *t = shown_tab(tab);
+    if (t == nullptr) {
+        return nullptr;
+    }
+    for (const SettingRow &r : t->rows) {
+        if (row_shown(r) && row-- == 0) {
+            return &r;
+        }
+    }
+    return nullptr;
+}
+
+const SettingRow empty_row = {"", "", RowKind::heading};
+
+} // namespace
+
+int SettingsRows::tab_count() const {
+    int count = 0;
+    for (const SettingTab &t : tabs) {
+        count += tab_shown(t) ? 1 : 0;
+    }
+    return count;
+}
+
+int SettingsRows::row_count(int tab) const {
+    const SettingTab *t = shown_tab(tab);
+    int count = 0;
+    for (size_t i = 0; t != nullptr && i < t->rows.size(); i++) {
+        count += row_shown(t->rows[i]) ? 1 : 0;
+    }
+    return count;
+}
+
+RowShape SettingsRows::shape(int tab, int row) const { return row_shape(this->row(tab, row)); }
+
+void SettingsRows::choose(int tab, int row, int choice) { row_choose(this->row(tab, row), choice); }
+
+void SettingsRows::step(int tab, int row, int delta) { row_step(this->row(tab, row), delta); }
+
+void SettingsRows::activate(int tab, int row) { row_activate(this->row(tab, row)); }
+
+void SettingsRows::listen(int tab, int row, int slot) {
+    const SettingRow &r = this->row(tab, row);
+    if (r.kind == RowKind::binding) {
+        port_controls_listen(r.action, slot);
+    }
+}
+
+void SettingsRows::clear(int tab, int row, int slot) {
+    const SettingRow &r = this->row(tab, row);
+    if (r.kind == RowKind::binding) {
+        port_controls_set_binding(r.action, slot, BINDING_NONE);
+    }
+}
+
+std::string SettingsRows::slot_text(int tab, int row, int slot) const {
+    return row_slot_text(this->row(tab, row), slot);
+}
+
+bool SettingsRows::slot_listening(int tab, int row, int slot) const {
+    return row_slot_listening(this->row(tab, row), slot);
+}
+
+std::string SettingsRows::slot_rml(int tab, int row, int slot) const {
+    const SettingRow &r = this->row(tab, row);
+    if (r.kind != RowKind::binding || r.action < 0 || r.action >= ACTION_COUNT || slot < 0 || slot >= BINDING_SLOTS) {
+        return {};
+    }
+    const int binding = port_controls()->bindings[r.action][slot];
+    const std::optional<PadButton> button = pad_button_of_binding(binding);
+    if (button) {
+        return pad_glyph_rml(pad_family_, *button);
+    }
+    if (BINDING_KIND(binding) != BINDING_KEY && BINDING_KIND(binding) != BINDING_MOUSE) {
+        return {}; // (none, or a button with no picture: its words)
+    }
+    char label[64] = "";
+    port_controls_binding_label(binding, label, sizeof(label));
+    return key_glyph_rml(label);
+}
+
+bool SettingsRows::choice_enabled(int tab, int row, int choice) const {
+    return row_choice_enabled(this->row(tab, row), choice);
+}
+
+const SettingRow &SettingsRows::row(int tab, int row) const {
+    const SettingRow *r = shown_row(tab, row);
+    return r != nullptr ? *r : empty_row;
+}
+
+std::string SettingsRows::value_text(int tab, int row) const { return row_value_text(this->row(tab, row)); }
+
+float SettingsRows::number_fraction(int tab, int row) const { return row_number_fraction(this->row(tab, row)); }
+
+const SettingTab &SettingsRows::tab(int tab) const {
+    static const SettingTab none = {"", "", {}};
+    const SettingTab *t = shown_tab(tab);
+    return t != nullptr ? *t : none;
+}
+
+int SettingsRows::tab_of(const char *id) const {
+    for (int i = 0; i < tab_count(); i++) {
+        if (std::strcmp(tab(i).id, id) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+
+} // namespace ui
