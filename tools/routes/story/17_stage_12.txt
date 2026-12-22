@@ -1,11 +1,18 @@
 #! --frames 90000
-# Stage 12: a long scene at its end, that leads to stage 13 by itself (flags 12.21 to 12.25)
+# Stage 12: the altar at its end (actor 25), a long scene, the drake that hunts the player through the hall (flag 12.20
+# is 11), and at the way out another scene that leads to stage 13 by itself (12.21 to 12.25)
 level 26
 do give:51:8
 safe on
 meet -1000 11700
 until free = 1 within 9000
+meet -1000 11700
+until free = 1 within 9000
 use actor 25
+until flag12.20 = 11 within 20000
+until free = 1 within 9000
+save 1
+meet 9600 11750
 until stage = 13 within 40000
 until free = 1 within 9000
 check flag12.25 = 1

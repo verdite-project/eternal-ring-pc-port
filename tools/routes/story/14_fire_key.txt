@@ -24,8 +24,16 @@ walk 1050 -300 60 -630
 use prop 43
 until flag11.29 = 1
 until free = 1
+# It lies on the lower floor: down the shaft of the first lift, which is below again (it cannot be called from above)
+walk 300 2550 40 0
+drop 300 2150
+walk 1523 1340 60 870
 use item 0
 until have6 = 1
+walk 300 2150 40 870
+use prop 11
+until flag11.2 = 1 within 600
+until flag11.2 = 2 within 3000
 use prop 20 item 6
 until flag11.28 = 1
 until free = 1

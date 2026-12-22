@@ -497,6 +497,26 @@ static void next_line(void) {
     }
 }
 
+/* straight on over an edge to x, z, deeper than `walk` would fall; 1 once the player stands below */
+static int drop(f32 x, f32 z) {
+    static f32 from;
+    static int line = -1;
+    f32 target[4] = {x, game_camera.pos[1], z, 1.0f};
+
+    if (line != line_at) {
+        line = line_at;
+        from = player_render_work.eye_height_offset;
+    }
+    if (player_render_work.falling) {
+        return 0;
+    }
+    if (player_render_work.eye_height_offset > from + 100.0f) {
+        return 1;
+    }
+    steer(target, 1, 0);
+    return 0;
+}
+
 /* one decision on the way to x, z; 1 when there */
 static long long door_until;
 static int no_doors;
@@ -588,6 +608,11 @@ static int walk(f32 x, f32 z, f32 near) {
     }
     steer(target, 1, 0);
     return 0;
+}
+
+/* for port/dev/story.c: 1 while the player fights somebody else, who stands in the way */
+int dev_route_in_the_way(const ModelInstance *wanted) {
+    return (long long)port_vblank_count() < fight_until && enemy_near(350.0f) != wanted && fight();
 }
 
 /* for port/dev/story.c */
@@ -782,6 +807,8 @@ void dev_route_frame(void) {
         storey = NAN;
         done = sscanf(text, "%*s %f %f %f %f", &a, &b, &c, &storey) >= 2 && walk(a, b, c);
         storey = NAN;
+    } else if (strcmp(word, "drop") == 0) {
+        done = sscanf(text, "%*s %f %f", &a, &b) == 2 && drop(a, b);
     } else if (strcmp(word, "face") == 0) {
         f32 target[4] = {0.0f, game_camera.pos[1], 0.0f, 1.0f};
 

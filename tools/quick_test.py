@@ -3,11 +3,14 @@
 
   tools/quick_test.py --exe out/windows-clang/eternal-ring.exe --disc "Eternal Ring.iso" --out DIR
 
-- a run with a quick save draws the same pictures after it as one without
+- a run with a quick save draws the same pictures after it as one without, and so does one whose game RAM is not at its
+  usual address, as on a PC where something else is there
 - a load in play and one from the title put the player where the save was made, and a save made right after a load is
   the same as the first one, but for what the game counts in frames
 - a save is refused, with the reason, on the title, in a menu, in an event and while dying; a load from an empty slot
   and from a damaged file is refused
+- a save is refused in a boss's fight and taken after it (stage 22, whose boss wakes at once), but not among the beach's enemies
+- a save in a house of the town, which is another layer of the stage, is loaded there: the player can go out by its door
 """
 import argparse
 import os
@@ -33,7 +36,7 @@ def main():
     args = parser.parse_args()
     failures = []
 
-    def run(name, frames, *options, data=None, pictures=None):
+    def run(name, frames, *options, data=None, pictures=None, **more):
         folder = os.path.join(args.out, name)
         os.makedirs(folder, exist_ok=True)
         command = [os.path.abspath(args.exe), "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames", str(frames),
@@ -41,7 +44,7 @@ def main():
         command += ["--renderer", "soft", "--draw-for-dumps", "--dump-frames", folder, "--dump-at", pictures] \
             if pictures else ["--renderer", "none"]
         done = subprocess.run(command, capture_output=True, timeout=170,
-                              env=dict(os.environ, ER_DATA_DIR=data or os.path.join(folder, "data")))
+                              env=dict(os.environ, ER_DATA_DIR=data or os.path.join(folder, "data"), **more))
         log = (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
         with open(os.path.join(folder, "log.txt"), "w", encoding="utf-8") as f:
             f.write(log)
@@ -55,15 +58,23 @@ def main():
             if detail:
                 print("        " + detail.strip().replace("\n", "\n        "))
 
-    def says(what, log, line):
-        check(what, f"notice: {line}" in log, log[-700:])
+    def says(what, log, line, prefix="notice: "):
+        check(what, prefix + line in log, log[-700:])
+
+    def route(name, *lines):
+        path = os.path.join(args.out, name + ".txt")
+        os.makedirs(args.out, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        return path
 
     def image(folder, slot):
         with open(os.path.join(folder, "quicksaves", f"quick{slot}.erquick"), "rb") as f:
             data = f.read()
         return data[-IMAGE:]
 
-    for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged"):
+    for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged", "elsewhere", "fight",
+                 "beach", "house"):
         # only what this test makes
         for part in ("data",):
             shutil.rmtree(os.path.join(args.out, name, part), ignore_errors=True)
@@ -72,17 +83,30 @@ def main():
     with ThreadPoolExecutor(3) as pool:
         plain = pool.submit(run, "plain", 1100, *walk, pictures=shots)
         saved = pool.submit(run, "saved", 1100, *walk, "--quick-save-at", "600:1", pictures=shots)
+        elsewhere = pool.submit(run, "elsewhere", 1100, *walk, "--quick-save-at", "600:1", pictures=shots,
+                                ER_RAM_ELSEWHERE="1")
         refused = pool.submit(run, "refused", 900, "--start-stage", "0", "--press", "300:start", "--keys",
                               "340:game_save,345:game_load")
         dying = pool.submit(run, "dying", 700, "--start-stage", "0", "--do", "300:hurt:9999", "--keys", "330:game_save")
         event = pool.submit(run, "event", 700, "--start-stage", "71", "--keys", "500:game_save")
+        # the fight begins at vblank 462, and what follows the boss's death is over at 1130
+        fight = pool.submit(run, "fight", 1500, "--start-stage", "22", "--do", "700:kill:1", "--press", "1000:cross", "--press",
+                            "1050:cross", "--keys", "600:game_save,1400:game_save")
+        # and enemies that the stage's start script wakes are no such fight: the beach on the way back (flag 71.1)
+        beach = pool.submit(run, "beach", 800, "--start-stage", "72", "--do", "60:flag:4545:1", "--do",
+                            "200:stage:71:-2200,-150,296,-1.5", "--keys", "650:game_save")
+        house = pool.submit(run, "house", 1500, "--start-stage", "70", "--route",
+                            route("house", "do near:prop:66", "wait 30", "use prop 66", "until free = 1", "save 1", "end"))
         empty = pool.submit(run, "empty", 1100, "--keys", "700:game_save,1000:game_load")
-        plain, saved = plain.result()[0], saved.result()
+        plain, saved, elsewhere = plain.result()[0], saved.result(), elsewhere.result()[0]
         says("saved in play", saved[1], "Quick saved to slot 1")
         for v in shots.split(","):
             name = f"frame_{int(v):06d}.png"
-            with open(os.path.join(plain, name), "rb") as a, open(os.path.join(saved[0], name), "rb") as b:
-                check(f"the picture at {v} is as without the save", a.read() == b.read())
+            with open(os.path.join(plain, name), "rb") as a, open(os.path.join(saved[0], name), "rb") as b, \
+                    open(os.path.join(elsewhere, name), "rb") as c:
+                picture = a.read()
+                check(f"the picture at {v} is as without the save", picture == b.read())
+                check(f"the picture at {v} is the same with game RAM elsewhere", picture == c.read())
         data = os.path.join(saved[0], "data")
 
         def with_save(name):
@@ -101,6 +125,9 @@ def main():
             byte = f.read(1)[0]
             f.seek(0x3000)
             f.write(bytes([byte ^ 1]))
+        in_house = os.path.join(house.result()[0], "data")
+        out = pool.submit(run, "out", 1500, "--quick-load", "600:1", "--route",
+                          route("out", "use prop 71", "until free = 1", "walk 3633 1900 60", "end"), data=in_house)
         damaged = pool.submit(run, "damaged", 700, "--start-stage", "20", "--set", "quick_saves.slot=1", "--keys",
                               "300:game_load", data=bad)
         for name, job in (("in play", again), ("from the title", title)):
@@ -119,6 +146,11 @@ def main():
     says("no load in a menu", refused.result()[1], "Can't quick load now: a menu is open")
     says("no save while dying", dying.result()[1], "Can't quick save now: you are dying")
     says("no save in an event", event.result()[1], "Can't quick save now: an event is under way")
+    says("no save in a fight", fight.result()[1], "Can't quick save now: this fight must end first")
+    says("a save after the fight", fight.result()[1], "Quick saved to slot 0")
+    says("a save on the beach", beach.result()[1], "Quick saved to slot 0")
+    says("loaded in a house", out.result()[1], "Quick loaded slot 1\n")
+    says("and out by its door", out.result()[1], "route: done", prefix="")
     says("no save on the title", empty.result()[1], "Can't quick save now: only in play")
     says("an empty slot", empty.result()[1], "Nothing to quick load: slot 0 is empty")
     print(f"{len(failures)} failed" if failures else "all passed")

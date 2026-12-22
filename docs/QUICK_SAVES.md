@@ -32,13 +32,14 @@ An event is refused because its script would not go on after the load. The scrip
 event: the stage starts them again. (A door's script waits by it to close it, so near a door just opened a save is refused
 too: loaded, that door would stand open and turn on from there.)
 
-A boss sleeps until a script wakes it, and that script or one it starts then waits for its death, to open the doors, show the
-key, move the lift. A load starts neither: the player stood before a boss that slept, in an arena that stayed shut. So the
-patched script VM marks the script that switches an actor on and all that it starts from then on; while one of them runs, or
-the boss lives, the save is refused (`port_script_fight`). That covers stages 1, 11, 13, 18, 22, 23 and 73, the only ones whose
-scripts do this in play; enemies that wake by themselves do not count. Before the fight a save is as good as anywhere: the
-trigger waits again. In stage 12 a script wakes the drake that hunts the player, but the stage's start does it again after a
-load, so there saving stays allowed.
+A boss sleeps until a script wakes it, and that script or one it starts then waits for its death, to open the doors, show
+the key, move the lift. A load starts neither: the player stood before a boss that slept, in an arena that stayed shut. So
+the patched script VM marks the script that switches an actor on and all that it starts from then on (after the boss's death
+only what a marked script waits for, not what is for show); while one of them runs, or the boss lives, the save is refused
+(`port_script_fight`). That covers stages 1, 11, 13, 18, 22, 23 and 73, the only ones that play leads to whose scripts do
+this; enemies that wake by themselves do not count. Before the fight a save is as good as anywhere: the trigger waits again.
+In stage 12 a script wakes the drake that hunts the player, and on the beach (71) the enemies there once the player comes
+back; the stage's start does both again after a load, so there saving stays allowed.
 
 Some stages have two layers with their own models, enemies and textures: the town's houses, the hall of stage 11's boss. A
 stage starts in the first and its doors change it, so a load puts the saved layer back (`port_quick_stage_loaded`).

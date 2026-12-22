@@ -140,12 +140,16 @@ void dev_story_heal(void) {
     }
 }
 
-int dev_story_cast(void) {
+static int can_cast(void) {
     int worn = game_work_state.equipped_rings[game_work_state.ring_slot];
     RingDef *ring = &spell_entry_table[worn];
 
     return worn != 0 && ring->spell_idx != 0xFF && game_work_state.ring_charge >= 100 &&
-           game_work_state.cur_mp >= ring->mp_cost && dev_route_tap("square");
+           game_work_state.cur_mp >= ring->mp_cost;
+}
+
+int dev_story_cast(void) {
+    return can_cast() && dev_route_tap("square");
 }
 
 static void bout_line(const char *what) {
@@ -197,6 +201,9 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
         PORT_FATAL("--route: the fight does not end (last hurt %lld vblanks ago)", now - bout.last_hurt);
     }
     dev_story_heal();
+    if (dev_route_in_the_way(model)) {
+        return 0;
+    }
     memcpy(aim, model->pos, sizeof(aim));
     aim[1] = game_camera.pos[1] < model->pos[1] - model->height ? model->pos[1] - model->height * 0.9f
              : game_camera.pos[1] > model->pos[1]               ? model->pos[1] - model->height * 0.1f
@@ -215,13 +222,13 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
         dev_route_back();
         return 0;
     }
-    blocked = dev_gathered_wall_between(game_camera.pos, model->pos);
-    if (blocked || far > (spells_only ? 1500.0f : 130.0f)) {
-        dev_route_go(aim[0], aim[2], model->radius + 100.0f);
-        before = !blocked && dev_route_steer(aim, 0, 1);
-    } else {
-        before = dev_route_steer(aim, 0, 1);
+    blocked = far > 200.0f && dev_gathered_wall_between(game_camera.pos, model->pos); /* (an eye in its door is near one) */
+    /* (nearer when the spells do nothing: they may hit a corner) */
+    if (blocked || far > (spells_only || can_cast() ? now - bout.last_hurt > 1500 ? 250.0f : 900.0f : 130.0f)) {
+        dev_route_go(aim[0], aim[2], model->radius + 100.0f); /* (it turns the player its own way) */
+        return 0;
     }
+    before = dev_route_steer(aim, 0, 1);
     if (!before) {
         return 0;
     }
@@ -328,6 +335,22 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
     if (strcmp(word, "crossing") == 0) {
         crossing = strcmp(rest, "on") == 0;
         return 1;
+    }
+    if (strcmp(word, "shoot") == 0) { /* shoot ACTOR until NAME OP NUMBER: spells at what does not die of them */
+        const char *until = strstr(rest, "until ");
+
+        yes = until != NULL && sscanf(rest, "%d", &number) == 1 ? holds(until + 6, said, sizeof(said)) : -1;
+        if (yes < 0 || number < 0 || number >= stage_control->active_slots) {
+            PORT_FATAL("--route: not understood: %s", text);
+        }
+        if (yes) {
+            bout.actor = -1;
+            return 1;
+        }
+        if (value_of("free", &yes)) {
+            fight_to_end(number, 1, now, PATIENCE);
+        }
+        return 0;
     }
     if (strcmp(word, "boss") == 0) { /* boss ACTOR [spells] [within VBLANKS] */
         const char *within = strstr(rest, "within ");
