@@ -19,6 +19,7 @@
 #include "port/movie.h"
 #include "port/native.h"
 #include "port/platform.h"
+#include "port/savestate.h"
 #include "port/png.h"
 #include "port/shots.h"
 #include "port/vblank_list.h"
@@ -204,6 +205,35 @@ void port_gs_read_back(void *data, size_t bytes) {
 
     if (got < bytes) {
         memset((uint8_t *)data + got, 0, bytes - got);
+    }
+}
+
+/* ---- Save states (port/include/port/savestate.h) --------------------------------------------------------------- */
+const char *port_gs_state_refused(void) {
+    if (port_options.record_gs != NULL) {
+        return "the GS is being recorded";
+    }
+    if ((renderer != NULL && renderer->state == NULL) || (reference != NULL && reference->state == NULL)) {
+        return "this renderer has none";
+    }
+    return NULL;
+}
+
+void port_gs_state_name(char *out, size_t size) {
+    snprintf(out, size, "%s%s%s", port_native_on ? "native" : renderer != NULL ? renderer->name : "none",
+             reference != NULL ? "+" : "", reference != NULL ? reference->name : "");
+}
+
+void port_gs_state(PortStateIo *io) {
+    PORT_STATE(io, vblanks);
+    if (renderer != NULL) {
+        renderer->state(io);
+    }
+    if (reference != NULL) {
+        reference->state(io);
+    }
+    if (port_native_on) {
+        port_native_state(io);
     }
 }
 

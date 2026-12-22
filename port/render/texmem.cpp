@@ -138,6 +138,12 @@ TextureMemory::TextureMemory() : mem_(BLOCKS * BLOCK_BYTES), hashes_(BLOCKS), st
 
 void TextureMemory::clear() { *this = TextureMemory(); }
 
+void TextureMemory::state(void (*bytes)(void *, void *, size_t), void *user) {
+    bytes(user, mem_.data(), mem_.size());
+    bytes(user, loaded_.data(), loaded_.size());
+    std::fill(stale_.begin(), stale_.end(), uint8_t(1));
+}
+
 bool TextureMemory::known(int f) { return f == CT32 || f == CT24 || f == CT16 || f == CT16S || f == T8 || f == T4; }
 
 TextureMemory::Tex0::Tex0(uint64_t v)

@@ -23,6 +23,7 @@
 #include "port/play_priority.h"
 #include "port/play_input.h"
 #include "port/quicksave.h"
+#include "port/savestate.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
 #include "port/shots.h"
@@ -82,7 +83,8 @@ static void usage(FILE *out) {
         "  --dump-state FILE  (developers) the game's memory at the end of --frames, for tools/state_diff.py\n"
         "  --pictures RATE    (developers) headless: so many pictures a second are drawn between the game's frames, and\n"
         "                     nobody sees them (ER_PICTURES_LOG=FILE: what each showed)\n"
-        "  --draw-for-dumps   draw only the frames a dumped picture needs (soft): much faster\n"
+        "  --draw-for-dumps   draw only the frames a dumped picture needs (soft): much faster; what is\n"
+        "                     behind an open menu is wrong then\n"
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
         "  --saves DIR        the memory cards are the folders DIR/mc0 and DIR/mc1 (the data folder's saves/mc0, mc1)\n"
@@ -90,11 +92,15 @@ static void usage(FILE *out) {
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
         "  --quick-load [V:]SLOT,...  quick load, the same way; or a quick save's file (docs/QUICK_SAVES.md)\n"
-        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4); or the\n"
-        "                     menu's: menu.down, menu.page.sound...; or shot[=NAME] (docs/PLAYER_MENU.md)\n"
+        "  --state-save-at V[:SLOT],...  save the whole state at vblank V (slots 0 to 99; docs/SAVE_STATES.md)\n"
+        "  --state-load [V:]SLOT  load a state before the game starts, or at vblank V\n"
+        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4), state_save\n"
+        "                     (F5), state_load (F7); or the menu's: menu.down, menu.page.sound...; or\n"
+        "                     shot[=NAME] (docs/PLAYER_MENU.md)\n"
         "  --shots DIR        where --keys' shots go: pictures of the window's contents, menu included, in the sizes\n"
         "                     of --shot-sizes WxH,... (1280x720)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
+        "  --press @FILE      the same from a file, one a line\n"
         "  --window-sizes P:WxH,...  (developers) a hidden window, this large from picture P on\n"
         "  --act V:ACTION[=AMOUNT][:H]  (developers) a play action by its name in settings.json, e.g.\n"
         "                     700:walk_forward=0.5:60 (repeatable); play then goes by the port's controls\n"
@@ -107,6 +113,7 @@ static void usage(FILE *out) {
         "  --list-stages      (developers) the stages, and how many entrances each has\n"
         "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
         "  --invincible       (developers) health and magic stay full\n"
+        "  --route FILE       (developers) press the pad's buttons so as to follow the way in FILE (docs/STAGES.md)\n"
         "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
         "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
         "                     below 200, weapons to 299, rings to 499, then gems)\n"
@@ -153,6 +160,9 @@ static int set_count;
 /* --quick-save-at and --quick-load */
 static const char *quick_save_at, *quick_load;
 
+/* --state-save-at and --state-load */
+static const char *state_save_at, *state_load;
+
 /* --shots and --shot-sizes */
 static const char *shots, *shot_sizes;
 static int hidden_window; /* --window-sizes */
@@ -197,6 +207,7 @@ static void parse_options(int argc, char **argv) {
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
         {"--quick-load", &quick_load},            {"--shots", &shots},
         {"--shot-sizes", &shot_sizes},
+        {"--state-save-at", &state_save_at},      {"--state-load", &state_load},
         {"--record-gs", &port_options.record_gs},
         {"--dump-state", &dev_options.dump_state},
     };
@@ -287,6 +298,9 @@ static void parse_options(int argc, char **argv) {
                     bad_option(arg, "all or ID[:COUNT]", value);
                 }
                 known = 1;
+            } else if (strcmp(arg, "--route") == 0) {
+                dev_options.route = value;
+                dev_options.active = known = 1;
             } else if (strcmp(arg, "--do") == 0) {
                 if (!dev_option_do(value)) {
                     bad_option(arg, "WHEN:WHAT or @FILE (docs/STAGES.md)", value);
@@ -298,8 +312,8 @@ static void parse_options(int argc, char **argv) {
                 }
                 known = 1;
             } else if (strcmp(arg, "--press") == 0) {
-                if (!port_input_script_add(value)) {
-                    bad_option(arg, "VBLANK:BUTTON[+BUTTON...][:HOLD]", value);
+                if (!(value[0] == '@' ? port_input_script_file(value + 1) : port_input_script_add(value))) {
+                    bad_option(arg, "VBLANK:BUTTON[+BUTTON...][:HOLD] or @FILE", value);
                 }
                 known = 1;
             }
@@ -466,6 +480,10 @@ int main(int argc, char **argv) {
     }
     if (!port_quick_options(quick_save_at, quick_load)) {
         bad_option("--quick-save-at", "V[:SLOT],... and --quick-load [V:]SLOT|FILE,..., slots 0 to 9, in order", "this");
+    }
+    if (!port_state_options(state_save_at, state_load)) {
+        fputs("--state-save-at wants V[:SLOT],... in order, and --state-load [V:]SLOT (slots 0 to 99)\n", stderr);
+        exit(2);
     }
     if (!port_shots_options(shots, shot_sizes)) {
         bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);

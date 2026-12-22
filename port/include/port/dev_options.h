@@ -15,6 +15,7 @@ typedef struct {
 
 typedef enum {
     DEV_STAGE,  /* stage:N[:PLACE]   go to a stage */
+    DEV_HOME,   /* home              back to the stage --start-stage said, when the game has gone to another */
     DEV_CAST,   /* cast:RING         put the ring on and cast it */
     DEV_WEAR,   /* wear:SLOT:RING    put the ring in slot 1 to 5, with the magic to cast it; an action casts it */
     DEV_USE,    /* use:ITEM          use one of the item */
@@ -28,6 +29,9 @@ typedef enum {
     DEV_HURT,   /* hurt:N            take N damage */
     DEV_GAIN,   /* gain:N            gain N experience, and the levels it is worth */
     DEV_PRESS,  /* press:B[+B][:H]   hold buttons, as --press */
+    DEV_FLAG,   /* flag:N[:VALUE]    set one of the world's flags, which the scripts read and set (1 by default; -1 only logs it) */
+    DEV_LOOK,   /* look:DEGREES      turn there, looking level */
+    DEV_SURVEY, /* survey            log the stage's light, fog and floors, and the floor under each entrance */
     DEV_SAVE,   /* save:PLACE        open the save screen, as the save point with that place's name does */
     DEV_REPORT, /* report            a line in the log: where the player is and how things are */
     DEV_VERBS
@@ -58,6 +62,7 @@ typedef struct {
     const char *dump_state; /* --dump-state: port/dev/state_dump.c */
     DevAction actions[DEV_MAX_ACTIONS];
     int action_count;
+    const char *route; /* --route FILE: port/dev/route.c */
     int active; /* any of them was given */
 } DevOptions;
 extern DevOptions dev_options;

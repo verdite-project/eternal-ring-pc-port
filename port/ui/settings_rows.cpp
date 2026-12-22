@@ -21,6 +21,7 @@ extern "C" {
 #include "port/play_controls.h"
 #include "port/quick_history.h"
 #include "port/quicksave.h"
+#include "port/savestate.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/ui.h"
@@ -34,7 +35,6 @@ namespace {
 // directly, the mouse's view). Until it does, the rows for them are not shown.
 constexpr bool PLAY_ACTIONS_READ = true;
 // Whether there are save states for F5 and F7
-constexpr bool SAVE_STATES = false;
 
 bool play_actions() { return PLAY_ACTIONS_READ; }
 
@@ -380,7 +380,6 @@ constexpr BindingGroup binding_groups[] = {
     {"The Controller's Sticks", ACTION_LEFT_STICK_UP, ACTION_RIGHT_STICK_RIGHT, PAD_HELP, nullptr},
     {"This Version's Own", PORT_ACTION_HOST_FIRST, PORT_ACTION_PLAY_FIRST - 1, OWN_HELP, nullptr},
 };
-bool save_states() { return SAVE_STATES; }
 
 std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> make_binding_rows() noexcept {
     std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> rows{};
@@ -391,7 +390,7 @@ std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> make_binding_ro
         for (int action = group.first; action <= group.last; action++) {
             SettingRow &r = rows[n++];
             r = {port_controls_action_label(action), group.help, RowKind::binding};
-            r.shown = action == ACTION_STATE_SAVE || action == ACTION_STATE_LOAD ? save_states : group.shown;
+            r.shown = group.shown;
             r.note = listening_note;
             r.action = action;
         }
@@ -457,14 +456,9 @@ int get_history_choice() {
 }
 void set_history_choice(int index) { history_choice = index; }
 // how long ago it was saved, by the computer's clock: "Just now", "12 min ago", "2 h 5 min ago", "3 days ago"
-void describe_history_choice(int index, char *out, size_t size) {
-    PortQuickInfo info{};
-    if (port_quick_history_info(index, &info) == 0) {
-        std::snprintf(out, size, "-");
-        return;
-    }
+void describe_age(int64_t time, char *out, size_t size) {
     constexpr long long HOUR = 60, DAY = 24 * HOUR;
-    const long long minutes = std::max(0LL, (long long)(std::time(nullptr) - info.time) / 60);
+    const long long minutes = std::max(0LL, (long long)(std::time(nullptr) - time) / 60);
     if (minutes < 1) {
         std::snprintf(out, size, "Just now");
     } else if (minutes < HOUR) {
@@ -479,12 +473,47 @@ void describe_history_choice(int index, char *out, size_t size) {
         std::snprintf(out, size, "%lld days ago", minutes / DAY);
     }
 }
+void describe_history_choice(int index, char *out, size_t size) {
+    PortQuickInfo info{};
+    if (port_quick_history_info(index, &info) == 0) {
+        std::snprintf(out, size, "-");
+    } else {
+        describe_age(info.time, out, size);
+    }
+}
 const char *history_note() {
     PortQuickInfo info{};
     return port_quick_history_info(get_history_choice(), &info) != 0 ? describe_save(info) : nullptr;
 }
 void history_load() {
     port_quick_history_request_load(get_history_choice());
+    port_ui_toggle();
+}
+
+// Save states (port/include/port/savestate.h): the one slot of the keys
+bool state_there() {
+    int64_t time = 0;
+    return port_state_check(0, &time) == nullptr;
+}
+const char *state_note() {
+    static char text[128];
+    int64_t time = 0;
+    const char *why = port_state_check(0, &time);
+    if (why != nullptr) {
+        std::snprintf(text, sizeof(text), "None to load: %s.", why);
+    } else {
+        char age[40];
+        describe_age(time, age, sizeof(age));
+        std::snprintf(text, sizeof(text), "Saved: %s.", age);
+    }
+    return text;
+}
+void state_save() {
+    port_state_request_save(0);
+    port_ui_toggle();
+}
+void state_load() {
+    port_state_request_load(0);
     port_ui_toggle();
 }
 
@@ -506,6 +535,13 @@ const SettingRow gameplay_rows[] = {
      history_any, nullptr, history_note, -1, history_top},
     {"Load Earlier Save", "Closes this menu and loads. Creatures are back where the place puts them.",
      RowKind::action, {}, {}, nullptr, nullptr, history_load, nullptr, history_any, nullptr, history_note},
+    {"Save States", "", RowKind::heading},
+    {"Save State",
+     "Closes this menu and keeps this very moment, in events and the game's menus too.\nIt is lost with the next update "
+     "of this program and with another renderer. To keep your progress, use a quick save or a save point.",
+     RowKind::action, {}, {}, nullptr, nullptr, state_save, nullptr, nullptr, nullptr, state_note},
+    {"Load State", "Closes this menu and goes back to that very moment.", RowKind::action, {}, {}, nullptr, nullptr,
+     state_load, nullptr, state_there, nullptr, state_note},
     {"This Menu", "", RowKind::heading},
     {"Pause While Open",
      "The game holds still while this menu is open, its sound too.\nOff: it goes on behind the menu, and you cannot "

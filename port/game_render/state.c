@@ -1,10 +1,13 @@
 /* The frame, the GS's state as the game last set it, its texture memory and its cameras, said to the renderer. */
+#include <stdlib.h>
 #include <string.h>
 
 #include "bridge.h"
+#include "port/host.h"
 #include "port/mouse_hand.h"
 #include "port/pictures.h"
 #include "port/platform.h"
+#include "port/savestate.h"
 
 /* Where the game keeps its frames in texture memory (docs/render/CENSUS.md, part 1). */
 enum { FRAME_A = 0x0, FRAME_B = 0x8C0, FRAME_KEPT = 0x1180 };
@@ -23,6 +26,14 @@ static struct {
     .alpha = {0x44, 0x44},
     .test = {0x70000, 0x70000},
 };
+
+/* The kept frame of a loaded state, until the game keeps another */
+static struct {
+    uint32_t *pixels; /* or NULL */
+    int width, height;
+    RenderTexture texture;
+} loaded_frame;
+static int state_loaded; /* the rest of the frame under way was begun before it */
 
 NativeDrawStats bridge_stats;
 
@@ -68,6 +79,7 @@ void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
     info.at = port_step_due();
     now.test[0] = test;
     now.number++;
+    state_loaded = 0;
     now.building = 1;
     now.half_line = half_line != 0;
     now.camera_new = now.have_camera;
@@ -76,8 +88,14 @@ void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
 
 void native_frame_backup(void) {
     if (port_native_on && now.building) {
+        free(loaded_frame.pixels);
+        memset(&loaded_frame, 0, sizeof loaded_frame);
         (void)render_capture();
     }
+}
+
+static RenderTexture kept_frame(void) {
+    return loaded_frame.pixels != NULL ? loaded_frame.texture : render_last_capture();
 }
 
 void native_frame_restore(void) {
@@ -88,8 +106,9 @@ void native_frame_restore(void) {
     if (!port_native_on || !now.building) {
         return;
     }
-    style.texture = render_last_capture();
+    style.texture = kept_frame();
     style.nearest = true;
+    style.clamp_texture = true;
     style.anchor = RENDER_ANCHOR_STRETCH;
     style.tag = "kept frame";
     render_sprite(&style, corners);
@@ -102,6 +121,9 @@ int bridge_drawing(const char *tag) {
         return 0;
     }
     if (!now.building) {
+        if (state_loaded) {
+            return 0;
+        }
         bridge_stats.dropped++;
         if (!said) {
             said = 1;
@@ -243,7 +265,7 @@ RenderTexture bridge_texture(const char *tag, uint64_t tex0, bool *of_frame) {
 
     *of_frame = true;
     if (block == FRAME_KEPT) {
-        return render_last_capture();
+        return kept_frame();
     }
     if (block == FRAME_A || block == FRAME_B) {
         return render_capture(); /* (one for each draw: each sees what the one before it drew) */
@@ -320,6 +342,67 @@ RenderCameraId bridge_eye_camera(NativeMatrix screen, float z_scale, float z_off
     c.z_scale = z_scale;
     c.z_offset = z_offset;
     return render_add_camera(&c, id);
+}
+
+/* ---- Save states (port/include/port/savestate.h) ---- */
+
+static void state_bytes(void *io, void *data, size_t size) {
+    port_state_bytes(io, data, size);
+}
+
+/* The kept frame is on the GPU, or not drawn yet: it goes into the state as a picture. */
+static void kept_frame_state(PortStateIo *io) {
+    int size[2] = {loaded_frame.width, loaded_frame.height};
+    uint32_t *pixels = loaded_frame.pixels;
+
+    if (!io->loading && pixels == NULL) {
+        render_picture_size(&size[0], &size[1]);
+        pixels = malloc((size_t)size[0] * (size_t)size[1] * sizeof *pixels);
+        if (pixels == NULL || !render_read_last_capture(pixels, size[0], size[1])) {
+            size[0] = size[1] = 0; /* (nothing was kept yet) */
+        }
+    }
+    PORT_STATE(io, size);
+    if (io->loading) {
+        free(loaded_frame.pixels);
+        memset(&loaded_frame, 0, sizeof loaded_frame);
+        pixels = NULL;
+        if (size[0] > 0) {
+            pixels = malloc((size_t)size[0] * (size_t)size[1] * sizeof *pixels);
+            if (pixels == NULL) {
+                PORT_FATAL("no memory for a save state's kept frame");
+            }
+        }
+    }
+    if (size[0] > 0) {
+        port_state_bytes(io, pixels, (size_t)size[0] * (size_t)size[1] * sizeof *pixels);
+    }
+    if (io->loading && pixels != NULL) {
+        loaded_frame.pixels = pixels;
+        loaded_frame.width = size[0];
+        loaded_frame.height = size[1];
+        loaded_frame.texture = render_texture_rgba(pixels, size[0], size[1]);
+    } else if (pixels != loaded_frame.pixels) {
+        free(pixels);
+    }
+}
+
+/* Of the frame under way the draws are not in a state: after a load the rest of it is left out, and the picture before
+ * the load stays for that one frame. Meshes and textures are found by their content, so those of before a load may
+ * stay. */
+void port_native_state(PortStateIo *io) {
+    const uint32_t number = now.number; /* (it only ever counts on: what was unused for long goes by it) */
+
+    render_texmem_state(state_bytes, io);
+    kept_frame_state(io);
+    PORT_STATE(io, now);
+    if (io->loading) {
+        now.number = number;
+        now.building = 0;
+        now.cut_next = 1;
+        now.camera_new = now.have_camera;
+        state_loaded = 1;
+    }
 }
 
 void native_draw_stats(NativeDrawStats *stats) {

@@ -245,6 +245,8 @@ public:
     void check_alpha(const char *tag, RenderBlend blend, float most);
     void end();
 
+    bool last_capture(uint32_t *pixels, uint32_t width, uint32_t height);
+
     // pictures
     void count() {
         stats.textures = uint32_t(by_content_.size());
@@ -308,6 +310,8 @@ private:
     void capture(VkCommandBuffer cmd, uint32_t index);
     void fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height, VkImageLayout end,
              bool with_menu);
+    bool read_back(VkCommandBuffer cmd, VkImage from, uint32_t *pixels, uint32_t width, uint32_t height,
+                   uint32_t alpha);
     void blit(VkCommandBuffer cmd, VkImage from, uint32_t fw, uint32_t fh, VkImage to, int x, int y, int w, int h);
 
     struct Scrolled {
@@ -1076,7 +1080,8 @@ bool Renderer::make_targets() {
         colour_ = gpu.make_image(rgba, w, h, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, 1, 1, samples_);
     bool good = picture_.image && depth_.image && (samples == 1 || colour_.image);
     for (uint32_t i = 0; i <= CAPTURES; i++) {
-        captures_[i] = gpu.make_image(rgba, w, h, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
+        captures_[i] = gpu.make_image(rgba, w, h, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                                                      VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         good = good && captures_[i].image;
         if (good)
             name_image(FIRST_CAPTURE + i, captures_[i].view);
@@ -1559,12 +1564,20 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
         gpu.barrier(from, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, TRANSFER,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);
     }
+    bool good = read_back(cmd, from, pixels, uint32_t(width), uint32_t(height), 0xFF000000u);
+    gpu.release(scaled);
+    return good ? RENDER_SHOWN : gpu.lost ? RENDER_LOST : RENDER_NOTHING_SHOWN;
+}
+
+// The last of `cmd`: an image ready to be copied from, copied to memory with this alpha, and waited for.
+bool Renderer::read_back(VkCommandBuffer cmd, VkImage from, uint32_t *pixels, uint32_t width, uint32_t height,
+                         uint32_t alpha) {
     size_t count = size_t(width) * size_t(height);
     Buffer back = gpu.make_buffer(count * 4, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true, true);
     if (back.buffer && from) {
         VkBufferImageCopy c{};
         c.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        c.imageExtent = {uint32_t(width), uint32_t(height), 1};
+        c.imageExtent = {width, height, 1};
         vkCmdCopyImageToBuffer(cmd, from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, back.buffer, 1, &c);
         VkMemoryBarrier2 b{};
         b.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
@@ -1584,11 +1597,10 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
     if (good) {
         memcpy(pixels, back.memory.mapped, count * 4);
         for (size_t i = 0; i < count; i++)
-            pixels[i] |= 0xFF000000u;
+            pixels[i] = (pixels[i] & 0xFFFFFFu) | alpha;
     }
     gpu.release(back);
-    gpu.release(scaled);
-    return good ? RENDER_SHOWN : gpu.lost ? RENDER_LOST : RENDER_NOTHING_SHOWN;
+    return good;
 }
 
 bool Renderer::newest(float t, uint32_t *pixels, int width, int height, bool as_window) {
@@ -1633,6 +1645,37 @@ RenderShown Renderer::show(const RenderShow &what) {
         showing.turn[1] = shot.turn.up;
     }
     return picture(shot, nullptr, 0, 0);
+}
+
+// The newest capture there is, the frame being built included.
+bool Renderer::last_capture(uint32_t *pixels, uint32_t width, uint32_t height) {
+    std::lock_guard<std::mutex> hold(drawing);
+    const bool building = next_ && next_->captures;
+    Shot shot;
+    {
+        std::lock_guard<std::mutex> now(state);
+        shot.now = building ? next_ : kept_;
+    }
+    take_settings();
+    if (!shot.now || gpu.lost || !make_targets() || picture_.width != width || picture_.height != height)
+        return false;
+    VkCommandBuffer cmd = gpu.begin();
+    flush(cmd);
+    if (building || captured_ != shot.now->serial)
+        record(cmd, shot);
+    if (building)
+        captured_ = 0; // (the frame may make another before it ends)
+    VkImage from = captures_[CAPTURES].image;
+    gpu.barrier(from, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER,
+                VK_ACCESS_2_TRANSFER_READ_BIT);
+    if (!read_back(cmd, from, pixels, width, height, 0x80000000u))
+        return false;
+    cmd = gpu.begin();
+    gpu.barrier(from, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, TRANSFER, 0,
+                VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+    gpu.submit();
+    return true;
 }
 
 } // namespace
@@ -1726,6 +1769,12 @@ RenderTexture render_capture(void) {
 }
 
 RenderTexture render_last_capture(void) { return render::LAST_CAPTURE; }
+
+void render_texmem_state(void (*bytes)(void *, void *, size_t), void *user) { self->memory.state(bytes, user); }
+
+bool render_read_last_capture(uint32_t *pixels, int width, int height) {
+    return width > 0 && height > 0 && self->last_capture(pixels, uint32_t(width), uint32_t(height));
+}
 
 RenderMesh render_mesh_create(const RenderVertex *vertices, uint32_t vertex_count, const uint32_t *indices,
                               uint32_t index_count, const RenderMeshPart *parts, uint32_t part_count) {

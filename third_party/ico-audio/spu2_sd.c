@@ -388,3 +388,9 @@ void spu2_sd_init(int hot)
         wr(core, SPU2_R_BVOLR, 0);
     }
 }
+
+void spu2_sd_state(void (*bytes)(void *user, void *data, size_t size), void *user)
+{
+    bytes(user, &sd_time, sizeof sd_time);
+    bytes(user, effect_attr, sizeof effect_attr);
+}
