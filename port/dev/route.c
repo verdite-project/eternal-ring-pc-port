@@ -623,7 +623,20 @@ int dev_route_steer(const float *target, int go, int look) {
 }
 
 void dev_route_back(void) {
+    if (modern) {
+        act("walk_back", PERIOD);
+        return;
+    }
     hold("down", PERIOD);
+}
+
+/* a step to the side, for a fight: 1 right, -1 left */
+void dev_route_aside(int side) {
+    if (modern) {
+        act(side > 0 ? "strafe_right" : "strafe_left", PERIOD);
+    } else {
+        hold(side > 0 ? "r1" : "l1", PERIOD);
+    }
 }
 
 int dev_route_go(float x, float z, float near) {
