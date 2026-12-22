@@ -4,20 +4,11 @@
 
 #include <SDL3/SDL.h>
 
-#include <RmlUi/Core.h>
-
-#include <cmath>
 #include <cstdio>
 #include <mutex>
 #include <optional>
 
-#include "key_glyphs.hpp"
-#include "pad_glyphs.hpp"
-#include "ring_pictures.hpp"
-#include "rows_rml.hpp"
-#include "ui_render.hpp"
-#include "ui_sdl.hpp"
-#include "ui_ties.hpp"
+#include "page.hpp"
 
 extern "C" {
 #include "port/disc_check.h"
@@ -27,78 +18,13 @@ extern "C" {
 
 namespace ui {
 
-namespace {
-constexpr float EMBLEM_DP = 200; // its side in disc.rcss
-constexpr const char *buttons[] = {"choose", "quit"};
-} // namespace
-
-struct DiscPage::State {
-    SystemTies system;
-    AssetFiles files;
-    MenuPictures pictures;
-    Recorder recorder;
-    bool started = false;
-    Rml::Context *context = nullptr;
-    Rml::ElementDocument *document = nullptr;
-    int focus = 0;
-    std::optional<PadFamily> pad; // a controller was used last
-    std::string problem, shown_emblem, shown_problem, shown_prompts;
-
-    void part(const char *id, std::string &shown, const std::string &now) {
-        Rml::Element *element = document->GetElementById(id);
-        if (element != nullptr && shown != now) {
-            shown = now;
-            element->SetInnerRML(now);
-        }
-    }
-    int button_under_mouse() const {
-        for (Rml::Element *e = context->GetHoverElement(); e != nullptr; e = e->GetParentNode()) {
-            for (int b = 0; b < 2; b++) {
-                if (e->GetId() == buttons[b]) {
-                    return b;
-                }
-            }
-        }
-        return -1;
-    }
-    std::string prompts() const {
-        auto prompt = [](const std::string &keys, const char *words) {
-            return "<prompt>" + keys + "<words>" + words + "</words></prompt>";
-        };
-        if (pad) {
-            return prompt(pad_glyph_rml(*pad, PadButton::dpad_vertical), "Move") +
-                   prompt(pad_glyph_rml(*pad, PadButton::south), "Choose");
-        }
-        return prompt(key_glyph_rml("Up") + key_glyph_rml("Down"), "Move") + prompt(key_glyph_rml("Return"), "Choose");
-    }
-};
-
-DiscPage::DiscPage(const std::string &problem) : state_(std::make_unique<State>()) {
-    State &s = *state_;
-    s.problem = problem;
-    Rml::SetSystemInterface(&s.system);
-    Rml::SetFileInterface(&s.files);
-    s.recorder.set_images(&s.pictures);
-    Rml::SetRenderInterface(&s.recorder);
-    s.started = Rml::Initialise();
-    s.context = s.started ? Rml::CreateContext("disc", Rml::Vector2i(1280, 720)) : nullptr;
-    if (s.context != nullptr && load_fonts()) {
-        s.document = s.context->LoadDocument("disc.rml");
-    }
-    if (s.document != nullptr) {
-        s.document->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
+DiscPage::DiscPage(const std::string &problem) : page_("disc.rml", {"choose", "quit"}) {
+    if (ready()) {
+        say(problem);
     }
 }
 
-DiscPage::~DiscPage() {
-    if (state_->started) {
-        Rml::Shutdown();
-    }
-}
-
-bool DiscPage::ready() const { return state_->document != nullptr; }
-
-void DiscPage::say(const std::string &problem) { state_->problem = problem; }
+void DiscPage::say(const std::string &problem) { page_.set_text("problem", problem); }
 
 bool DiscPage::take(const std::string &path) {
     const char *why = port_disc_check(path.c_str());
@@ -110,89 +36,15 @@ bool DiscPage::take(const std::string &path) {
 }
 
 DiscPage::Wants DiscPage::event(const SDL_Event &event) {
-    State &s = *state_;
-    auto pressed = [&s] { return s.focus == 0 ? Wants::chooser : Wants::quit; };
-    switch (event.type) {
-    case SDL_EVENT_QUIT:
+    switch (page_.event(event)) {
+    case 0:
+        return Wants::chooser;
+    case 1:
+    case Page::CLOSED:
         return Wants::quit;
-    case SDL_EVENT_KEY_DOWN:
-        s.pad.reset();
-        switch (event.key.scancode) {
-        case SDL_SCANCODE_UP:
-        case SDL_SCANCODE_W:
-            s.focus = 0;
-            break;
-        case SDL_SCANCODE_DOWN:
-        case SDL_SCANCODE_S:
-            s.focus = 1;
-            break;
-        case SDL_SCANCODE_RETURN:
-        case SDL_SCANCODE_KP_ENTER:
-        case SDL_SCANCODE_SPACE:
-            return event.key.repeat ? Wants::nothing : pressed();
-        default:
-            break;
-        }
-        break;
-    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-        s.pad = pad_family(SDL_GetGamepadTypeForID(event.gbutton.which));
-        switch (event.gbutton.button) {
-        case SDL_GAMEPAD_BUTTON_DPAD_UP:
-            s.focus = 0;
-            break;
-        case SDL_GAMEPAD_BUTTON_DPAD_DOWN:
-            s.focus = 1;
-            break;
-        case SDL_GAMEPAD_BUTTON_SOUTH:
-            return pressed();
-        default:
-            break;
-        }
-        break;
-    case SDL_EVENT_MOUSE_MOTION:
-    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
-        const bool click = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
-        SDL_Window *window = SDL_GetWindowFromID(click ? event.button.windowID : event.motion.windowID);
-        const float density = window != nullptr ? SDL_GetWindowPixelDensity(window) : 1.0f;
-        const float x = (click ? event.button.x : event.motion.x) * density;
-        const float y = (click ? event.button.y : event.motion.y) * density;
-        s.context->ProcessMouseMove(int(x), int(y), 0);
-        const int button = s.button_under_mouse();
-        if (button >= 0) {
-            s.focus = button;
-            if (click && event.button.button == SDL_BUTTON_LEFT) {
-                return pressed();
-            }
-        }
-        break;
-    }
     default:
-        break;
+        return Wants::nothing;
     }
-    return Wants::nothing;
-}
-
-const Frame *DiscPage::frame(int width, int height) {
-    State &s = *state_;
-    const float dp = dp_for(width, height);
-    std::string problem;
-    rml_escaped(problem, s.problem);
-    s.part("emblem", s.shown_emblem,
-           "<img src=\"" + ring_source("title", true, int(std::lround(EMBLEM_DP * dp))) + "\"/>");
-    s.part("problem", s.shown_problem, problem);
-    s.part("prompts", s.shown_prompts, s.prompts());
-    for (int b = 0; b < 2; b++) {
-        if (Rml::Element *element = s.document->GetElementById(buttons[b])) {
-            element->SetClass("focused", b == s.focus);
-        }
-    }
-    s.recorder.begin_frame(width, height);
-    s.context->SetDimensions(Rml::Vector2i(width, height));
-    s.context->SetDensityIndependentPixelRatio(dp);
-    s.context->Update();
-    s.context->Render();
-    s.recorder.end_frame();
-    return &s.recorder.frame();
 }
 
 namespace {
@@ -228,8 +80,7 @@ void show_chooser(SDL_Window *window) {
 }
 
 // The page's window until it has the disc (its path) or is closed (none)
-std::optional<std::string> ask(DiscPage &page, SDL_Window *window, SDL_Renderer *renderer) {
-    SdlDrawer drawer;
+std::optional<std::string> ask(DiscPage &page, PageWindow &window) {
     for (;;) {
         SDL_Event event;
         std::optional<std::string> file;
@@ -244,7 +95,7 @@ std::optional<std::string> ask(DiscPage &page, SDL_Window *window, SDL_Renderer 
                     case DiscPage::Wants::quit:
                         return std::nullopt;
                     case DiscPage::Wants::chooser:
-                        show_chooser(window);
+                        show_chooser(window.window());
                         break;
                     case DiscPage::Wants::nothing:
                         break;
@@ -266,13 +117,7 @@ std::optional<std::string> ask(DiscPage &page, SDL_Window *window, SDL_Renderer 
         if (file && page.take(*file)) {
             return file;
         }
-        int width = 0, height = 0;
-        SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
-        SDL_RenderClear(renderer);
-        if (SDL_GetCurrentRenderOutputSize(renderer, &width, &height) && width > 0 && height > 0) {
-            drawer.draw(*page.frame(width, height), renderer);
-        }
-        SDL_RenderPresent(renderer);
+        window.show(page.page());
     }
 }
 
@@ -281,34 +126,19 @@ std::optional<std::string> ask(DiscPage &page, SDL_Window *window, SDL_Renderer 
 } // namespace ui
 
 extern "C" int port_disc_page(const char *why, char *path, size_t size) {
-    int result = -1;
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    ui::PageWindow window;
+    if (!window.ready()) {
         port_log("disc: no window to ask for it in: %s", SDL_GetError());
         return -1;
     }
-    SDL_Window *window =
-        SDL_CreateWindow("Eternal Ring", 1120, 700, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    SDL_Renderer *renderer = window != nullptr ? SDL_CreateRenderer(window, nullptr) : nullptr;
-    if (renderer != nullptr) {
-        SDL_SetRenderVSync(renderer, 1);
-        ui::DiscPage page(why != nullptr ? why : "");
-        if (page.ready()) {
-            const std::optional<std::string> file = ui::ask(page, window, renderer);
-            result = 0;
-            if (file && file->size() < size) {
-                std::snprintf(path, size, "%s", file->c_str());
-                result = 1;
-            }
-        }
-    } else {
-        port_log("disc: no window to ask for it in: %s", SDL_GetError());
+    ui::DiscPage page(why != nullptr ? why : "");
+    if (!page.ready()) {
+        return -1;
     }
-    if (renderer != nullptr) {
-        SDL_DestroyRenderer(renderer);
+    const std::optional<std::string> file = ui::ask(page, window);
+    if (!file || file->size() >= size) {
+        return 0;
     }
-    if (window != nullptr) {
-        SDL_DestroyWindow(window);
-    }
-    SDL_Quit();
-    return result;
+    std::snprintf(path, size, "%s", file->c_str());
+    return 1;
 }

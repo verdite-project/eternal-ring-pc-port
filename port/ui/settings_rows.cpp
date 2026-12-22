@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -192,9 +193,9 @@ constexpr Choice distances[] = {{"1x (the game's)", 1}, {"2x", 2}};
 constexpr Choice samples[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}};
 constexpr Choice taps[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}};
 
-constexpr Choice frame_rates[] = {{"60 (the game's)", PORT_FRAME_RATE_GAME}, {"90", 90},   {"120", 120}, {"144", 144},
-                                  {"165", 165},                             {"180", 180}, {"240", 240}, {"360", 360},
-                                  {"The screen's", PORT_FRAME_RATE_SCREEN}};
+constexpr Choice frame_rates[] = {{"30", 30},   {"40", 40},   {"45", 45},   {"60 (the game's)", PORT_FRAME_RATE_GAME},
+                                  {"90", 90},   {"120", 120}, {"144", 144}, {"165", 165},
+                                  {"180", 180}, {"240", 240}, {"360", 360}, {"The screen's", PORT_FRAME_RATE_SCREEN}};
 void describe_frame_rate(int rate, char *out, size_t size) {
     if (rate == PORT_FRAME_RATE_SCREEN) {
         std::snprintf(out, size, "The screen's (%d)", int(std::lround(port_window_refresh_rate())));
@@ -202,6 +203,59 @@ void describe_frame_rate(int rate, char *out, size_t size) {
         std::snprintf(out, size, "%d", rate);
     }
 }
+
+// The window's sizes: Holyland's list. The heights alone are as wide as the picture's shape; the rest are screens' own.
+struct WindowSize {
+    int width, height;
+};
+constexpr WindowSize window_sizes[] = {{0, 448},     {0, 720},     {0, 896},     {0, 900},     {0, 1080},    {0, 1440},
+                                       {0, 2160},    {2560, 1440}, {2560, 1600}, {3440, 1440}, {3840, 2160}, {3840, 2400}};
+constexpr Choice window_size_choices[] = {
+    {"448p", 0},        {"720p", 1},        {"896p", 2},        {"900p", 3},         {"1080p", 4},        {"1440p", 5},
+    {"2160p", 6},       {"2560 x 1440", 7}, {"2560 x 1600", 8}, {"3440 x 1440", 9},  {"3840 x 2160", 10}, {"3840 x 2400", 11}};
+static_assert(std::size(window_sizes) == std::size(window_size_choices));
+WindowSize window_size(int index) {
+    WindowSize size = window_sizes[index];
+    if (size.width == 0) {
+        int across = 4, down = 3;
+        switch (port_native_on != 0 ? port_setting(SETTING_SHAPE) : PORT_SHAPE_4_3) {
+        case PORT_SHAPE_16_9:
+        case PORT_SHAPE_WINDOW: // (any will do: the most usual)
+            across = 16, down = 9;
+            break;
+        case PORT_SHAPE_16_10:
+            across = 16, down = 10;
+            break;
+        case PORT_SHAPE_21_9:
+            across = 21, down = 9;
+            break;
+        case PORT_SHAPE_32_9:
+            across = 32, down = 9;
+            break;
+        default:
+            break;
+        }
+        size.width = (size.height * across + down / 2) / down;
+    }
+    return size;
+}
+int get_window_size() {
+    int width = 0, height = 0;
+    port_window_size(&width, &height);
+    for (int i = 0; i < int(std::size(window_sizes)); i++) {
+        if (window_size(i).width == width && window_size(i).height == height) {
+            return i;
+        }
+    }
+    return -1;
+}
+void set_window_size(int index) { port_window_resize(window_size(index).width, window_size(index).height); }
+void describe_window_size(int, char *out, size_t size) {
+    int width = 0, height = 0;
+    port_window_size(&width, &height);
+    std::snprintf(out, size, "%d x %d", width, height);
+}
+bool windowed() { return port_window_is_open() != 0 && port_window_fullscreen() == 0; }
 
 SettingRow graphics_rows[] = {
     {"Fullscreen",
@@ -211,6 +265,18 @@ SettingRow graphics_rows[] = {
      {},
      get<SETTING_FULLSCREEN>,
      set<SETTING_FULLSCREEN>},
+    {"Window Size",
+     "The window's size when not full screen. You can also drag its edges.\nA size larger than the screen becomes the "
+     "largest that fits.",
+     RowKind::choice,
+     window_size_choices,
+     {},
+     get_window_size,
+     set_window_size,
+     nullptr,
+     describe_window_size,
+     nullptr,
+     windowed},
     {"Picture Shape",
      "How wide the picture is. Wider than 4:3 shows more of the world at both sides.",
      RowKind::choice,
@@ -279,7 +345,8 @@ SettingRow graphics_rows[] = {
      native_takes<SETTING_ANISOTROPY>},
     {"Frame Rate",
      "Pictures a second. The game's own steps stay 60 and its speed the same: the pictures between them show things part "
-     "of the way.",
+     "of the way.\nBelow 60 is for a graphics card that does not keep up, or to spare a battery. 40 is even on a 120 Hz "
+     "screen, 45 on a 90 Hz one (Steam Deck OLED).",
      RowKind::choice,
      frame_rates,
      {},
@@ -298,6 +365,13 @@ SettingRow graphics_rows[] = {
      nullptr,
      nullptr,
      native_takes<SETTING_VSYNC>},
+    {"Frame Rate Counter",
+     "The pictures shown a second, in the top right corner.\nF3 does the same.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_SHOW_FPS>,
+     set<SETTING_SHOW_FPS>},
     {"PlayStation 2 Textures",
      "The textures of people, spells and the sky bend and swim as they come close, as on the PlayStation 2.\nOff: they "
      "stay straight.",
@@ -474,6 +548,22 @@ const char *listening_note() {
     return text;
 }
 
+void reset_bindings() {
+    PortControls c = *port_controls();
+    const PortControls defaults = port_controls_defaults();
+    std::copy(&defaults.bindings[0][0], &defaults.bindings[0][0] + ACTION_COUNT * BINDING_SLOTS, &c.bindings[0][0]);
+    port_controls_apply_preset(&c, c.play_preset);
+    port_controls_set(&c);
+}
+bool bindings_changed() {
+    for (int action = 0; action < ACTION_COUNT; action++) {
+        if (port_controls_changed(port_controls(), action) != 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 struct BindingGroup {
     const char *heading;
     int first, last; // actions, both included
@@ -488,9 +578,13 @@ constexpr BindingGroup binding_groups[] = {
     {"This Version's Own", PORT_ACTION_HOST_FIRST, PORT_ACTION_PLAY_FIRST - 1, OWN_HELP, nullptr},
 };
 
-std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> make_binding_rows() noexcept {
-    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT> rows{};
+std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> make_binding_rows() noexcept {
+    std::array<SettingRow, std::size(binding_groups) + ACTION_COUNT + 1> rows{};
     size_t n = 0;
+    rows[n++] = {"Reset Key Bindings",
+                 "Every key and button below as its preset and this version's first start had them. A row that you "
+                 "changed has a gold mark.",
+                 RowKind::action, {}, {}, nullptr, nullptr, reset_bindings, nullptr, nullptr, bindings_changed};
     for (const BindingGroup &group : binding_groups) {
         rows[n] = {group.heading, "", RowKind::heading};
         rows[n++].shown = group.shown;
@@ -656,6 +750,31 @@ const SettingRow gameplay_rows[] = {
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
 };
 
+// ---- Quit -----------------------------------------------------------------------------------------------------------
+
+// Asked for twice, since nothing is saved: within some seconds, and not by one double click
+using Clock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds quit_soonest{350}, quit_latest{6000};
+std::optional<Clock::time_point> quit_asked;
+
+bool quit_waits() { return quit_asked && Clock::now() - *quit_asked < quit_latest; }
+void quit() {
+    if (!quit_waits()) {
+        quit_asked = Clock::now();
+    } else if (Clock::now() - *quit_asked >= quit_soonest) {
+        quit_asked.reset();
+        port_window_quit();
+    }
+}
+const char *quit_note() { return quit_waits() ? "Press again to quit." : nullptr; }
+
+const SettingRow quit_rows[] = {
+    {"Quit to Desktop",
+     "Closes Eternal Ring, when pressed twice.\nNothing is saved for you: what you did since your last save or quick "
+     "save is lost.",
+     RowKind::action, {}, {}, nullptr, nullptr, quit, nullptr, nullptr, nullptr, quit_note},
+};
+
 void know_gpus() {
     for (SettingRow &row : graphics_rows) {
         if (row.get == get_gpu) {
@@ -668,7 +787,7 @@ void know_gpus() {
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
 };
 
 } // namespace
@@ -773,6 +892,14 @@ std::string SettingsRows::slot_rml(int tab, int row, int slot) const {
     char label[64] = "";
     port_controls_binding_label(binding, label, sizeof(label));
     return key_glyph_rml(label);
+}
+
+std::string SettingsRows::row_classes(int tab, int row) const {
+    const SettingRow &r = this->row(tab, row);
+    return r.kind == RowKind::binding && r.action >= 0 && r.action < ACTION_COUNT &&
+                   port_controls_changed(port_controls(), r.action) != 0
+               ? "changed"
+               : "";
 }
 
 bool SettingsRows::choice_enabled(int tab, int row, int choice) const {
