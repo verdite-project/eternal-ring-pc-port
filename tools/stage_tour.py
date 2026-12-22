@@ -10,6 +10,7 @@ no way to die, and plays a script made from the plan's name and the stage's numb
     views   stands before up to 24 things all over the stage: for looking at
     turn    looks all round from the entrance and three places: for looking at
     actors  goes to each actor, waits, fights it and kills it
+    duel    half a minute with one of each kind of enemy
     things  goes to each prop and item and uses it, and reads what is said
     rings   casts every ring (one stage is enough)
     items   uses every item (one stage is enough)
@@ -143,6 +144,30 @@ def plan_actors(stage, info, ids):
     return scripts
 
 
+def plan_duel(stage, info, ids):
+    """half a minute with one of each kind of enemy, near and far: what it does when it is not killed at once"""
+    scripts = []
+    for first in range(0, len(info["kinds"]), 3):
+        s = Script(f"duel {stage} {first}")
+        s.advance(2)
+        for actor in info["kinds"][first:first + 3]:
+            for turn in range(8):
+                s.do("home", 20)
+                s.do(f"near:actor:{actor}", 60 + s.random.randrange(60))
+                if turn % 4 == 1:
+                    s.press("triangle", 6, 50)
+                    s.press("triangle", 6, 50)
+                elif turn % 4 == 2:
+                    s.press("down", 90, 200)  # (away: it follows, or throws something)
+                elif turn % 4 == 3:
+                    s.do(f"cast:{s.random.choice(ids['rings'])}", 120)
+                s.press(s.random.choice(["l1", "r1"]), 40, 80)
+            s.do(f"kill:{actor}", 200)
+        s.do("report", 30)
+        scripts.append(s)
+    return scripts
+
+
 def plan_things(stage, info, ids):
     scripts = []
     things = [f"prop:{i}" for i in range(info["props"])] + [f"item:{i}" for i in range(info["items"])]
@@ -185,7 +210,7 @@ def plan_items(stage, info, ids):
     return [s]
 
 
-PLANS = {"walk": plan_walk, "views": plan_views, "turn": plan_turn, "actors": plan_actors, "things": plan_things, "rings": plan_rings,
+PLANS = {"walk": plan_walk, "views": plan_views, "turn": plan_turn, "actors": plan_actors, "duel": plan_duel, "things": plan_things, "rings": plan_rings,
          "items": plan_items}
 
 
@@ -200,6 +225,7 @@ def list_stages(options):
         words = line.split()
         if len(words) >= 7 and words[0].isdigit():
             row = dict(zip(names, map(int, words[:7])))
+            row["kinds"] = [int(i) for i in words[7].split(",") if i.isdigit()]
             stages[row["stage"]] = row
     return stages
 
