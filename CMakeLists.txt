@@ -366,3 +366,7 @@ er_test(profile LIBS er_profile)
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)
 er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
+# the game's own VU1 programs: skipped without a disc, as game_data_disc (port/data)
+er_test(vu1_disc port/platform/vu1.c port/platform/vif1.c port/platform/dmac.c port/data/sha1.c
+    LIBS er_profile m ARGS ${ER_TEST_DISC})
+set_tests_properties(vu1_disc PROPERTIES SKIP_RETURN_CODE 77)
