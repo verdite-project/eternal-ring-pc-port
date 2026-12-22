@@ -10,6 +10,7 @@ extern "C" {
 #include "port/controls.h"
 #include "port/notice.h"
 #include "port/platform.h"
+#include "port/play_controls.h"
 #include "port/settings.h"
 #include "port/ui.h"
 }
@@ -128,6 +129,41 @@ void rows_changed() {
     port_setting_reset(SETTING_PAUSE_WHEN_OPEN);
 }
 
+// a changed binding is marked, and all go back to their preset at once
+void bindings_reset() {
+    PortControls c = *port_controls();
+    port_controls_apply_preset(&c, c.play_preset == 0 ? 1 : 0);
+    c.mouse_sensitivity = 2.0;
+    port_controls_set(&c);
+    for (int action = 0; action < ACTION_COUNT; action++) {
+        CHECK(!port_controls_changed(port_controls(), action));
+    }
+    port_controls_set_binding(ACTION_CROSS, 1, BINDING_NONE);
+    port_controls_set_binding(ACTION_ATTACK, 0, BINDING_KEY | SDL_SCANCODE_K);
+    CHECK(port_controls_changed(port_controls(), ACTION_CROSS) && port_controls_changed(port_controls(), ACTION_ATTACK) &&
+          !port_controls_changed(port_controls(), ACTION_CIRCLE));
+    CHECK(port_ui_input("page.bindings"));
+    show();
+    for (int i = 0; i < 80; i++) { // (to the first row)
+        key(SDL_SCANCODE_UP);
+    }
+    key(SDL_SCANCODE_RETURN);
+    CHECK(!port_controls_listening(nullptr, nullptr));
+    CHECK(port_controls_same(port_controls(), &c)); // (the preset and the mouse stay)
+    port_ui_toggle();
+    const PortControls defaults = port_controls_defaults();
+    port_controls_set(&defaults);
+}
+
+// The counter shows without the menu, and only while its setting is on
+void counter() {
+    CHECK(port_ui_frame(1280, 720) == nullptr);
+    port_setting_choose(SETTING_SHOW_FPS, 1);
+    show();
+    port_setting_reset(SETTING_SHOW_FPS);
+    CHECK(port_ui_frame(1280, 720) == nullptr);
+}
+
 void drawn() {
     std::vector<uint32_t> first(1280 * 720, 0xFF000000u), again = first, small(640 * 360, 0xFF000000u);
     CHECK(port_ui_input("page.graphics"));
@@ -172,6 +208,8 @@ int main() {
     port_ui_init(0);
     opened_and_closed();
     rows_changed();
+    bindings_reset();
+    counter();
     drawn();
     notice();
     port_ui_shutdown();

@@ -9,6 +9,7 @@
 #include "render.h"
 extern "C" {
 #include "port/controls.h"
+#include "port/fps.h"
 #include "port/platform.h"
 #include "port/settings.h"
 }
@@ -163,19 +164,23 @@ private:
         double hz = on_window_ ? screen_.hz : headless_rate_;
         const bool vsync = on_window_ && vsync_wanted;
         bool by_screen = on_window_;
+        int every = 1; // (refreshes a picture is on the screen for)
         if (on_window_ && wanted != PORT_FRAME_RATE_SCREEN && !(vsync && wanted >= hz * 0.99)) {
+            every = vsync ? refresh_clock_every(hz, wanted) : 0;
+            by_screen = every > 0;
             hz = wanted;
-            by_screen = false;
         }
         locked_ = by_screen && vsync && refresh_clock_locked(&clock_);
-        period_ = locked_ ? refresh_clock_period_s(&clock_) : 1 / hz;
-        // Begun so long before it is seen that it is done in time: what one takes here, and something for the GPU
-        lead_ = std::clamp(took_.high(0) * 1.2 + 0.001, period_ * 0.6, std::max(period_, 0.002));
+        refresh_ = locked_ ? refresh_clock_period_s(&clock_) : on_window_ ? std::min(1 / hz, 1 / screen_.hz) : 1 / hz;
+        period_ = locked_ ? refresh_ * every : 1 / hz;
+        // Begun so long before it is seen that it is done in time: what one takes here, and something for the GPU. No
+        // sooner than about a refresh before, or the screen would show it a refresh early.
+        lead_ = std::clamp(took_.high(0) * 1.2 + 0.001, refresh_ * 0.6, std::max(period_, 0.002));
         double when;
         if (locked_) {
-            when = refresh_clock_next_s(&clock_, now + lead_);
+            when = refresh_clock_next_of_s(&clock_, now + lead_, every);
             if (when < last_ + period_ / 2)
-                when = refresh_clock_next_s(&clock_, last_ + period_ / 2);
+                when = refresh_clock_next_of_s(&clock_, last_ + period_ / 2, every);
         } else {
             when = last_ + period_;
             if (when < now + lead_) // (late, or the first: the pictures that cannot be in time are left out)
@@ -207,10 +212,12 @@ private:
             port_sleep(0.02);
             return true;
         }
+        if (shown == RENDER_SHOWN)
+            port_fps_picture();
         took_.add(ended - begun);
         // A picture that came too late for its refresh is seen at the next, and where pictures queue up all after it would
-        // be a refresh late as well: one is left out.
-        if (locked_ && when > 0 && ended > when && render_window_queues())
+        // be a refresh late as well: one is left out. (With refreshes to spare before the next, it catches up by itself.)
+        if (locked_ && when > 0 && ended > when + (period_ - refresh_) && render_window_queues())
             last_ += period_;
         return true;
     }
@@ -229,7 +236,7 @@ private:
     const double headless_rate_;
     Screen screen_{-1, -1, 60};
     RefreshClock clock_{};
-    double seen_ = 0, last_ = 0, period_ = 1.0 / 60, lead_ = 0.005;
+    double seen_ = 0, last_ = 0, period_ = 1.0 / 60, refresh_ = 1.0 / 60, lead_ = 0.005;
     bool locked_ = false;
     Usual<128> took_;
     HandDelay hand_delay_;

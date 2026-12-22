@@ -1,0 +1,10 @@
+<rml>
+<head>
+	<title>Eternal Ring frame rate</title>
+	<link type="text/rcss" href="fps.rcss"/>
+</head>
+<!-- The frame rate counter (F3): port/ui/ui.cpp writes #fps -->
+<body>
+	<div id="fps"></div>
+</body>
+</rml>
