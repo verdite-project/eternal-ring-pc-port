@@ -1367,6 +1367,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
     stats.unpaired = moved.unpaired;
 
     const float wide = shape_of(settings), view = now.info.game_fov ? 1.0f : fov_of(settings);
+    // how far from the middle what is anchored to a side has its edge
+    const float side = settings.side_area > 0 ? std::clamp(settings.side_area / (4.0f / 3) / wide, 1 / wide, 1.0f) : 1;
     GpuScene scene{};
     scene.pixels[0] = RENDER_SCREEN_W / 2 * wide * view;
     scene.pixels[1] = RENDER_SCREEN_H / 2 * view;
@@ -1439,8 +1441,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         float across = f.stretch ? 1 : wide;
         float nearer = f.style.anchor == RENDER_ANCHOR_WORLD && !f.stretch ? 1 / view : 1;
         float edge = f.stretch                               ? 0
-                     : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
-                     : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
+                     : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - side
+                     : f.style.anchor == RENDER_ANCHOR_RIGHT ? side - 1 / wide
                                                              : 0;
         Part part = f.style.smooth && !settings.strict ? part_shown(now, f) : Part{};
         memcpy(g.point, part.texels, sizeof g.point);

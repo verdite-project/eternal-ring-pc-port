@@ -26,6 +26,8 @@ void port_native_know_gpus(const char *const *names, int count); /* (its own sta
 const char *port_native_gpu(void);
 /* 1: the graphics card is too slow for the default picture, so it is drawn with fewer lines or samples (0: as set). */
 int port_native_eased(int *lines, int *samples);
+/* How many pixels of a window that size are between its right edge and the HUD's area; 0 where that is the picture's edge. */
+int port_native_hud_side(int width, int height);
 /* Each vblank, and as often while the game is held: the window's size and the menu's picture for the pictures' thread
    (port/include/port/pictures.h), which shows them with the newest frames; and a lost graphics device started again. */
 void port_native_present(void);

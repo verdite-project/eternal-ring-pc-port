@@ -15,8 +15,8 @@ was **missing or worse here**. "Now" is kept current.
 | H, C: adaptive sync (FreeSync, G-Sync): the rate kept just under the screen's | none | done: Graphics, VSync, Adaptive |
 | H, C: screen shaders: scanlines, two CRTs, Hyllian's CRT and "Retro", with their settings | none | done: Graphics, Screen Shader |
 | H: sharpening, 0 to 100% | none | done |
-| H, C: the HUD in a wide picture at the edges, or in a middle of 21:9, 16:9 or 4:3 | always at the edges | to do, 3 |
-| H, C: the HUD fades when idle: off, dim, hide | none | to do, 3 |
+| H, C: the HUD in a wide picture at the edges, or in a middle of 21:9, 16:9 or 4:3 | always at the edges | done: Graphics, HUD Area |
+| H, C: the HUD fades when idle: off, dim, hide | none | done: Graphics, HUD Fade |
 
 ## Controls
 

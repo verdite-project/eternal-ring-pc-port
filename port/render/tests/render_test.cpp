@@ -1144,6 +1144,24 @@ void test_flat() {
     CHECK_RGB(p, 158, 700, 16, 16, 16, 1);
     CHECK_RGB(p, 162, 700, 255, 255, 16, 1);
 
+    // The sides' own area: no wider than its shape or the picture, and never narrower than 4:3
+    for (float area : {4 / 3.0f, 1.5f, 16 / 9.0f, 3.0f, 1.0f}) {
+        settings(false, [&](RenderSettings &x) { x.aspect = 16 / 9.0f, x.width = 1280, x.height = 720, x.side_area = area; });
+        begin();
+        s = style_of(RENDER_OPAQUE);
+        s.anchor = RENDER_ANCHOR_LEFT;
+        sprite(s, 0, 0, 40, 20, 0, 255, 0, 128);
+        s.anchor = RENDER_ANCHOR_RIGHT;
+        sprite(s, 600, 0, 640, 20, 0, 0, 255, 128);
+        render_frame_end();
+        p = read("flat_side_area");
+        const int in = 640 - int(720 * std::clamp(area, 4 / 3.0f, 16 / 9.0f) / 2 + 0.5f);
+        CHECK((!in || !p.g(in - 2, 10)) && p.g(in + 2, 10) == 255 && p.g(in + 58, 10) == 255 && !p.g(in + 62, 10),
+              "the left is not %d in with an area of %.2f", in, area);
+        CHECK((!in || !p.b(1281 - in, 10)) && p.b(1277 - in, 10) == 255 && p.b(1221 - in, 10) == 255 && !p.b(1217 - in, 10),
+              "the right is not %d in with an area of %.2f", in, area);
+    }
+
     // Another field of view: a sprite at a place of the world stays on what is there; the rest of the 2D does not move;
     // and a frame that asks for the game's own view is drawn with it.
     RenderMesh there = screen_quad(480, 40, 520, 60, 1000, RED);

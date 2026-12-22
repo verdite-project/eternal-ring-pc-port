@@ -17,6 +17,7 @@
 
 extern "C" {
 #include "port/controls.h"
+#include "port/hud.h"
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
@@ -376,6 +377,11 @@ constexpr SettingRow heading_row(const char *label, bool (*shown)()) {
     return {label, "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, shown};
 }
 
+constexpr Choice hud_areas[] = {
+    {"Edges", PORT_HUD_EDGES}, {"21:9", PORT_HUD_21_9}, {"16:9", PORT_HUD_16_9}, {"4:3", PORT_HUD_4_3}};
+constexpr Choice hud_fades[] = {{"Off", PORT_HUD_FADE_OFF}, {"Dim", PORT_HUD_FADE_DIM}, {"Hide", PORT_HUD_FADE_HIDE}};
+bool wide_picture() { return native_takes<SETTING_HUD_AREA>() && get<SETTING_SHAPE>() != PORT_SHAPE_4_3; }
+
 SettingRow graphics_rows[] = {
     {"Fullscreen",
      "The game over the whole screen.\nF11 does the same.",
@@ -416,6 +422,16 @@ SettingRow graphics_rows[] = {
      nullptr,
      describe_view,
      native_takes<SETTING_FIELD_OF_VIEW>},
+    choice_row<SETTING_HUD_AREA>(
+        "HUD Area",
+        "Where health, magic and the rings are in a wide picture: at its edges, or nearer the middle, as in a picture of "
+        "that shape.",
+        hud_areas, wide_picture),
+    choice_row<SETTING_HUD_FADE>("HUD Fade",
+                                 "Health, magic and the rings fade after a few seconds without a fight or a spell, and "
+                                 "come back with the next, or when you are hurt or healed.\nDim: to a quarter. Hide: "
+                                 "completely, the warning of enemies too.",
+                                 hud_fades, native_takes<SETTING_HUD_FADE>),
     {"Draw Distance",
      "How far away the world is still drawn. Its fog and darkness stay where they are, so many places look the same.",
      RowKind::choice,

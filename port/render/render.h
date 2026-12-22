@@ -46,6 +46,7 @@ typedef struct {
 typedef struct {
     int width, height;   /* the picture drawn; 0: 640x448, or the window's size */
     float aspect;        /* the picture's shape; 0: 4:3 */
+    float side_area;     /* the widest that what is anchored to the sides stands apart, as a shape; 0: at the edges */
     float fov_scale;     /* the tangent of half the view over the game's own; 0: 1 */
     int anisotropy;      /* 1 (off), 2, 4, 8, 16: the 3D's textures, with mipmaps */
     int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */

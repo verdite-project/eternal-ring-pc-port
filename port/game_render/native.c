@@ -13,6 +13,7 @@
 #include "port/pictures.h"
 #include "port/platform.h"
 #include "port/quicksave.h"
+#include "port/hud.h"
 #include "port/settings.h"
 #include "port/shots.h"
 #include "port/ui.h"
@@ -61,6 +62,7 @@ static RenderSettings settings_for(int width, int height, int is_window) {
     RenderSettings s = settings;
 
     s.aspect = shape == PORT_SHAPE_WINDOW ? window_shape(width, height) : shapes[shape];
+    s.side_area = port_hud_area_shape(port_setting(SETTING_HUD_AREA));
     s.width = s.height = 0; /* (the renderer's own: as large as fits in the window) */
     if (scale != PORT_RESOLUTION_WINDOW) {
         s.height = 448 * scale;
@@ -486,6 +488,18 @@ static int opens_on(const RenderConfig *config, const char *name) {
     }
     render_shutdown();
     return 0;
+}
+
+int port_native_hud_side(int width, int height) {
+    const float area = port_hud_area_shape(port_setting(SETTING_HUD_AREA));
+    float shape, picture;
+
+    if (!port_native_on || !(area > 0.0f) || height <= 0) {
+        return 0;
+    }
+    shape = settings_for(width, height, 1).aspect;
+    picture = (float)width / (float)height > shape ? (float)height * shape : (float)width;
+    return area < shape ? (int)(((float)width - picture * area / shape) / 2.0f + 0.5f) : 0;
 }
 
 int port_native_open(void *sdl_window) {

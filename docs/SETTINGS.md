@@ -24,6 +24,8 @@ version reaches everyone who never touched that setting.
 | `graphics.fullscreen` | `true`, `false` | `false` | at once |
 | `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |
 | `graphics.field_of_view` | 50 to 110, degrees across a 4:3 picture | 64, the game's | at once |
+| `graphics.hud_area` | `"edges"`, `"21:9"`, `"16:9"`, `"4:3"`: the widest that the gauges and the rings stand apart in a wide picture; the frame rate goes with them | `"edges"` | at once |
+| `graphics.hud_fade` | `"off"`, `"dim"` (to a quarter), `"hide"`: the gauges and the rings after 4 s without an attack, a spell or its charging, another ring, a hit or healing | `"off"` | at once |
 | `graphics.draw_distance` | `"1x"`, the game's own, or `"2x"`: how far away the stage is drawn | `"2x"` | at once |
 | `graphics.antialiasing` | `"off"`, `"2x"`, `"4x"`, `"8x"` | `"4x"` | at once |
 | `graphics.anisotropic_filtering` | `"off"`, `"2x"`, `"4x"`, `"8x"`, `"16x"` | `"16x"` | at once |
