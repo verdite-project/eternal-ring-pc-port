@@ -20,6 +20,7 @@
 #include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
+#include "port/play_priority.h"
 #include "port/play_input.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
@@ -75,9 +76,16 @@ static void usage(FILE *out) {
         "                     or none; soft by default for now\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
+        "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
+        "                     sampling, and holds the mean colours of 40x28 cells against each other; writes\n"
+        "                     only the pictures where 2% of them differ\n"
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
         "  --dump-at V,V,...  with --dump-frames: only these vblanks' pictures\n"
+        "  --dump-between N   (developers) and N - 1 pictures between it and the frame before (the modern renderer)\n"
+        "  --dump-state FILE  (developers) the game's memory at the end of --frames, for tools/state_diff.py\n"
+        "  --pictures RATE    (developers) headless: so many pictures a second are drawn between the game's frames, and\n"
+        "                     nobody sees them (ER_PICTURES_LOG=FILE: what each showed)\n"
         "  --draw-for-dumps   draw only the frames a dumped picture needs (soft): much faster; what is\n"
         "                     behind an open menu is wrong then\n"
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
@@ -186,6 +194,7 @@ static void parse_options(int argc, char **argv) {
         {"--headless", &port_options.headless},
         {"--no-audio", &port_options.no_audio},
         {"--trace-kernel", &port_options.trace_kernel},
+        {"--as-played", &port_options.as_played},
         {"--draw-for-dumps", &port_options.draw_for_dumps},
         {"--skip-movies", &port_options.skip_movies},
         {"--list-stages", &dev_options.list_stages},
@@ -204,6 +213,7 @@ static void parse_options(int argc, char **argv) {
         {"--shot-sizes", &shot_sizes},
         {"--state-save-at", &state_save_at},      {"--state-load", &state_load},
         {"--record-gs", &port_options.record_gs},
+        {"--dump-state", &dev_options.dump_state},
     };
     static const struct {
         const char *name;
@@ -213,6 +223,8 @@ static void parse_options(int argc, char **argv) {
         {"--dump-every", &port_options.dump_every},
         {"--dump-from", &port_options.dump_from},
         {"--record-from", &port_options.record_from},
+        {"--pictures", &port_options.pictures},
+        {"--dump-between", &port_options.between},
     };
 
     port_options.dump_every = 1;
@@ -450,8 +462,18 @@ static void choose_disc(void) {
     }
 }
 
+/* No window can be opened. A player's game ends: it would run on unseen and unheard. A test's goes on. */
+static void run_without_window(void) {
+    if (port_run_is_played()) {
+        PORT_FATAL("no window can be opened on this system");
+    }
+    port_log("no window: running headless");
+    port_options.headless = 1;
+}
+
 int main(int argc, char **argv) {
     const char *bad_set;
+    int windowed;
 
     port_name_thread("eternal-ring"); /* (the game's thread: the frame profiler's lane) */
 #ifdef _WIN32
@@ -480,6 +502,9 @@ int main(int argc, char **argv) {
     if (!port_shots_options(shots, shot_sizes)) {
         bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);
     }
+    if (port_run_is_played()) {
+        port_fatal_says = port_window_say_fatal;
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
@@ -494,11 +519,12 @@ int main(int argc, char **argv) {
     port_gs_init();
     port_ui_init(port_run_is_played());
     port_host_keys_start();
-    if (!port_options.headless && !port_window_open(port_native_on)) {
-        port_log("no window: running headless");
-        port_options.headless = 1;
+    windowed = !port_options.headless;
+    if (windowed && !port_window_open(port_native_on) && !(port_native_on && port_settings_chose_renderer())) {
+        run_without_window();
     }
-    if (port_native_on && !port_native_open(port_window_handle())) {
+    /* (a PC without Vulkan has no window for it either; the software renderer's is another) */
+    if (port_native_on && ((!port_options.headless && !port_window_is_open()) || !port_native_open(port_window_handle()))) {
         if (!port_settings_chose_renderer() || !port_gs_has_renderer("soft")) {
             PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
         }
@@ -508,12 +534,17 @@ int main(int argc, char **argv) {
         port_options.renderer = "soft";
         port_settings_renderer_is("soft");
         port_gs_init();
-        if (!port_options.headless && !port_window_open(0)) {
-            PORT_FATAL("no window");
+        if (windowed && !port_window_open(0)) {
+            run_without_window();
         }
     }
     /* a headless run is silent */
+    port_sound_describe = port_dev_describe_sounds;
     port_sound_init(!port_options.headless && !port_options.no_audio);
+    if (!port_options.headless) {
+        port_play_process();
+        port_play_thread();
+    }
     port_kernel_init();
     return port_kernel_run(er_game_main);
 }

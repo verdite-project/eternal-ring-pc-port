@@ -7,11 +7,12 @@
 static const PortSettingName renderers[] = {
     {"soft", PORT_RENDERER_SOFT}, {"native", PORT_RENDERER_NATIVE}, {"gs", PORT_RENDERER_GS}, {NULL, 0}};
 static const PortSettingName resolutions[] = {{"window", PORT_RESOLUTION_WINDOW}, {NULL, 0}};
-static const PortSettingName frame_rates[] = {{"screen", PORT_FRAME_RATE_SCREEN}, {NULL, 0}};
+static const PortSettingName frame_rates[] = {{"screen", PORT_FRAME_RATE_SCREEN}, {"game", PORT_FRAME_RATE_GAME}, {NULL, 0}};
 static const PortSettingName shapes[] = {{"4:3", PORT_SHAPE_4_3},     {"16:9", PORT_SHAPE_16_9},
                                          {"16:10", PORT_SHAPE_16_10}, {"21:9", PORT_SHAPE_21_9},
                                          {"32:9", PORT_SHAPE_32_9},   {"window", PORT_SHAPE_WINDOW},
                                          {NULL, 0}};
+static const PortSettingName distances[] = {{"1x", 1}, {"2x", 2}, {NULL, 0}};
 static const PortSettingName samples[] = {{"off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {NULL, 0}};
 static const PortSettingName taps[] = {{"off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}, {NULL, 0}};
 
@@ -24,21 +25,23 @@ static const PortSettingInfo table[SETTING_COUNT] = {
 
     [SETTING_RENDERER] = CHOICE("graphics.renderer", PORT_RENDERER_SOFT, SETTING_AT_NEXT_START, renderers),
     /* the picture drawn: a multiple of the PS2's 448 lines, or the window's own */
-    [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_NOT_YET,
+    [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_AT_ONCE,
                             resolutions},
     [SETTING_FULLSCREEN] = BOOL("graphics.fullscreen", 0, SETTING_AT_ONCE),
-    [SETTING_SHAPE] = CHOICE("graphics.shape", PORT_SHAPE_4_3, SETTING_NOT_YET, shapes),
+    [SETTING_SHAPE] = CHOICE("graphics.shape", PORT_SHAPE_4_3, SETTING_AT_ONCE, shapes),
     /* degrees across a 4:3 picture */
     [SETTING_FIELD_OF_VIEW] = {"graphics.field_of_view", SETTING_IS_NUMBER, 50, 110, 2, PORT_FIELD_OF_VIEW_GAME,
-                               SETTING_NOT_YET, NULL},
-    [SETTING_ANTIALIASING] = CHOICE("graphics.antialiasing", 4, SETTING_NOT_YET, samples),
-    [SETTING_ANISOTROPY] = CHOICE("graphics.anisotropic_filtering", 16, SETTING_NOT_YET, taps),
+                               SETTING_AT_ONCE, NULL},
+    /* how many times as far as the game's own the stage is drawn; its fog stays */
+    [SETTING_DRAW_DISTANCE] = CHOICE("graphics.draw_distance", 2, SETTING_AT_ONCE, distances),
+    [SETTING_ANTIALIASING] = CHOICE("graphics.antialiasing", 4, SETTING_AT_ONCE, samples),
+    [SETTING_ANISOTROPY] = CHOICE("graphics.anisotropic_filtering", 16, SETTING_AT_ONCE, taps),
     /* pictures a second */
     [SETTING_FRAME_RATE] = {"graphics.frame_rate", SETTING_IS_NUMBER, 30, 500, 10, PORT_FRAME_RATE_SCREEN,
-                            SETTING_NOT_YET, frame_rates},
-    [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_NOT_YET),
+                            SETTING_AT_ONCE, frame_rates},
+    [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_AT_ONCE),
     /* people, effects and the sky without perspective in their textures, as the PS2 drew them */
-    [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_NOT_YET),
+    [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_AT_ONCE),
 
     [SETTING_VOLUME_MASTER] = PERCENT("sound.volume"),
     [SETTING_MUTE] = BOOL("sound.mute", 0, SETTING_AT_ONCE),

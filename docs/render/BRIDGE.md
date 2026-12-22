@@ -21,14 +21,17 @@ whose draw it is (`NativeModel_SetOwner`), so that a particle can be found again
 
 | the game's function | the bridge's | |
 | --- | --- | --- |
-| `Display_SwapBuffers`, `Display_SwapMainBuffer` | `native_frame_end`, `native_frame_begin` | the clear colour, TEST and half line from the draw environment |
+| `Display_SwapBuffers`, `Display_SwapMainBuffer` | `native_frame_end`, `native_frame_begin` | TEST and half line from the draw environment; the clear colour of context 2 where both clear (`Display_SwapBuffers`): it is the one that stays |
 | `Vram_BackupFrame` | `native_frame_backup` | block 0x1180 is the kept frame from then on |
 | `Vram_RestoreFrame` | `native_frame_restore` | the kept frame over all of this one |
 | `GsState_SetAlpha`, `_SetTest`, `_SetFogColor`, `_SetStageDefaults`, `_SetBlackFogDefaults` | `native_alpha`, `native_test`, `native_fog_colour` | context 1 is 1, anything else 2 |
 | `sceGsExecLoadImage`, `sceGsExecStoreImage` | `native_upload`, `native_download` | all textures, glyphs, scrolls |
 | `GsVram_CopyRect`, `_CopyRectReverse` | `native_copy` | |
 | any model's draw, when `world_view_matrix` has changed | `native_camera` | from its two parts, `D_001FF180` and `D_001FF100` |
-| stage change, teleport | `native_camera_cut` | not called yet: nothing is drawn between frames so far |
+| the same, before `sceGsSyncV` | `native_frame_done` | the frame is done: pictures need not wait for the vblank |
+| `load_stage` in `main.c` | `native_camera_cut` | teleports inside a stage are seen by how far things went |
+| `GsVram_ShiftDown` | `native_scrolled` | how far a texture was moved round |
+| `Player_UpdateControls` | `port_play_view_turned` | the mouse turned the view in this frame |
 | `ModelPacket_SendToVu1`, `_WithVectors`, and the callers of `game_loop_a_send_vif1_light_packet` | `native_packet` | slots, props, items, unskinned actors, the weapon (Z + 2,000,000) |
 | `Model_DrawLitTexturedStrips` | `native_strips_lit` | skinned actors |
 | `Model_DrawEnvironmentMappedStrips` | `native_strips_lit`, `native_strips_environment` | the second for the parts that shine |
@@ -64,7 +67,9 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | the title's loop with its movies, 7,200 vblanks | 0.00% |
 | the boat scene | 0.00 to 0.31%, with `ER_SOFT_NO_MIPMAPS=1` |
 | play, 749 pictures over 38 stages (`tools/stage_tour.py --plan views`) | median 0.00%, 2 over 1% (stage 12, below) |
-| the menu | 0.7% |
+| all round from four places, 1,280 pictures over 41 stages (`--plan turn`) | median 0.00%, 8 over 1% (stage 88, parts with no texture; one of stage 10) |
+| at enemies, over 580 pictures (`--plan duel`, 16 stages; `--plan rings`, stages 17 and 60 to 62) | none over 1%; the most 0.38% |
+| play with menus, 304 pictures over 38 stages (`--plan walk`), soft drawing every frame | none over 1%; the most, 0.96%, are menus |
 
 What is left, and named:
 
@@ -72,6 +77,9 @@ What is left, and named:
   units away (TEX1's K is -10, so the level is above 0 from W = 1024 on). The native renderer makes its own, and its
   strict picture reads the full size only: up to 7% of the boat scene, all of it speckle on the cliffs. With
   `ER_SOFT_NO_MIPMAPS=1` soft leaves them out too, and the difference goes.
+- **Walls, ceilings, water and leaves next to the eye.** The PS2 drops their triangles and one sees through; ours are cut at
+  the eye and stay. Only pictures as they are played have it (`--compare soft --as-played`): in duels in every stage, 360
+  of 19,458 pictures had more than 5% of their cells off, nearly all for this. The rest were spells, since mended.
 - **Textures without depth.** All that the CPU builds (people, effects, the sky, not shadows) carries Q 1, so its textures bend at
   the triangles' edges: the planks of the boat have kinks. The strict picture has that. The normal one is right, and
   `RenderSettings.bent_textures` brings the PS2's look back.
@@ -80,8 +88,13 @@ What is left, and named:
   them in that of whatever came before, each arm another. The native renderer gives every texture its own. With
   `ER_SOFT_ALL_PALETTES=1` soft does too, and the difference goes.
 - **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
-  is seen, and ours falls the other way. To be settled by a rule.
-- **Stage 20's far rocks** (4.5% in one picture of the walk tour): black here, in the fog's colour in soft. Not explained yet.
+  is seen, and in the strict picture ours falls the other way. The normal picture has a rule (DESIGN.md, "Depth") and shows
+  the wall, as the PS2 does for the most part.
+- **Parts with no texture.** Some of the disc's triangles have a TEX0 of all but nothing, which the PS2 takes for one
+  pixel in the middle of the frame buffer (stage 51's enemy has such a scrap, stage 88 whole pieces of floor: up to 7%).
+  Here they have their material's own colour.
+- **Rows of a floor seen straight on** (stage 10, 1.1% of one picture): two bands of speckle. Not traced; it looks like a
+  texture row that is the same for the whole line and falls between two of the filter's 16 steps.
 
 (All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 

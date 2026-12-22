@@ -110,10 +110,10 @@ index fa3328839ce29f544fed74dad2bc2af66e6d9177..e56d0e01a236258ff412bb79d9ca855f
  
  typedef struct {
 diff --git a/src/game/core/display.c b/src/game/core/display.c
-index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4fc384013 100644
+index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..bb478515807510b6f851faa6451506041a86de6b 100644
 --- a/src/game/core/display.c
 +++ b/src/game/core/display.c
-@@ -4,10 +4,22 @@
+@@ -4,13 +4,23 @@
  #include "sdk/eekernel.h"
  #include "game/core.h"
  #include "game/gfx.h"
@@ -122,37 +122,48 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4
  #define DMA_SPR_BANK_BIT 0x80000000U
  #define DMA_PHYSICAL_ADDR_MASK 0x7FFFFFFFU
  
-+/* PC: the native renderer's frame ends and the next begins, with the clear colour and TEST of the buffer that the
-+   next is drawn into */
-+static void Display_NextNativeFrame(void) {
++/* PC: the native renderer's frame ends and the next begins, with the clear colour given and context 1's TEST for the
++   buffer that the next is drawn into */
++static void Display_NextNativeFrame(u64 clear_rgbaq) {
 +    native_frame_end();
-+    if (context1_buffer_half != 0) {
-+        native_frame_begin(game_dbuff.clear1.rgbaq, game_dbuff.draw1.test, vsync_even_field);
-+    } else {
-+        native_frame_begin(game_dbuff.clear0.rgbaq, game_dbuff.draw0.test, vsync_even_field);
-+    }
++    native_frame_begin(clear_rgbaq, context1_buffer_half != 0 ? game_dbuff.draw1.test : game_dbuff.draw0.test,
++            vsync_even_field);
 +}
 +
  void Display_SwapMainBuffer(void) {
      void *draw_env;
  
-@@ -20,6 +32,7 @@ void Display_SwapMainBuffer(void) {
++    native_frame_done(); /* PC: pictures need not wait for the vblank */
+     vsync_even_field = sceGsSyncV(0) == 0;
+     if (context1_buffer_half != 0) {
+         draw_env = &game_dbuff.draw1;
+@@ -20,6 +30,7 @@ void Display_SwapMainBuffer(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
-+    Display_NextNativeFrame();
++    Display_NextNativeFrame(context1_buffer_half != 0 ? game_dbuff.clear1.rgbaq : game_dbuff.clear0.rgbaq);
      sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
      context1_buffer_half = context1_buffer_half == 0;
  }
-@@ -42,6 +55,7 @@ void Display_SwapBuffers(void) {
+@@ -33,6 +44,7 @@ void Display_SwapBuffers(void) {
+         tex_ops_a_load_vram_half(0);
+     }
+ 
++    native_frame_done(); /* PC: pictures need not wait for the vblank */
+     vsync_even_field = sceGsSyncV(0) == 0;
+     if (context1_buffer_half != 0) {
+         draw_env = &game_dbuff.draw1;
+@@ -42,6 +54,9 @@ void Display_SwapBuffers(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
-+    Display_NextNativeFrame();
++    /* PC: both contexts clear the same buffer, and the second one's colour stays */
++    Display_NextNativeFrame(context2_buffer_half != 0 ? game_dbuff_context2.clear1.rgbaq
++                                                      : game_dbuff_context2.clear0.rgbaq);
      sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
      context1_buffer_half = context1_buffer_half == 0;
      if (context2_buffer_half != 0) {
-@@ -52,6 +66,7 @@ void Display_SwapBuffers(void) {
+@@ -52,6 +67,7 @@ void Display_SwapBuffers(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
@@ -160,7 +171,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4
      sceGsSwapDBuff(&game_dbuff_context2, context2_buffer_half);
      context2_buffer_half = context2_buffer_half == 0;
      if (stage_control != NULL && stage_control->settings.profile_display != 0) {
-@@ -66,6 +81,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
+@@ -66,6 +82,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = addr | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
@@ -168,7 +179,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4
  }
  
  void GifDma_SendNormal(u32 addr, u32 qwc) {
-@@ -75,6 +91,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
+@@ -75,6 +92,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = (addr & DMA_PHYSICAL_ADDR_MASK) | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
@@ -176,7 +187,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4
  }
  
  void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
-@@ -84,6 +101,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+@@ -84,6 +102,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
  
      *D2_QWC = qwc;
      *D2_MADR = addr & DMA_PHYSICAL_ADDR_MASK;
@@ -366,23 +377,24 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9f153b060 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..82ccb5783b76e15924b89adf2996aaf9340c1b42 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
-@@ -21,8 +21,12 @@
+@@ -21,8 +21,13 @@
  #include "game/save.h"
  #include "game/sound.h"
  #include "game/ui.h"
 +#include "port/dev_game.h"
 +#include "port/play_input.h"
 +#include "port/quick_game.h"
++#include "port/native_draw.h"
  
  s32 main(void) {
 +    u32 play_buttons;
      s32 from_ending;
      s32 choice;
      s32 result;
-@@ -69,9 +73,10 @@ card_check:
+@@ -69,9 +74,10 @@ card_check:
                  UiPanel_DrawFrameAtDepth(0x50, 100, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
                  Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
                  Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
@@ -395,7 +407,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9
                  Hud_DrawText(0x14A, 0xA0, "Re-check");
              }
  
-@@ -116,7 +121,19 @@ card_check:
+@@ -116,7 +122,19 @@ card_check:
  title:
      Texture_PreloadArea();
  menu:
@@ -416,15 +428,17 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9
      if (result != 1) {
          System_ClearWorkBuffers();
          Movie_PlayText0();
-@@ -153,6 +170,7 @@ new_game:
+@@ -153,7 +171,9 @@ new_game:
      save_camera_anchor.vec1[2] = 0.0f;
      save_camera_anchor.vec1[3] = 1.0f;
      Player_UpdateElemPower();
 +    port_dev_new_game(); /* PC: --start-stage and --give */
  load_stage:
++    native_camera_cut(); /* PC: no picture lies between this stage and what was before it */
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
-@@ -198,6 +216,15 @@ load_stage:
+     current_stage_id = save_camera_anchor.active_flag;
+@@ -198,6 +218,15 @@ load_stage:
          GamePad_Update();
          pad_buttons_held = PAD_REPORT_HELD(pad_report);
          pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
@@ -440,7 +454,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9
          if (game_work_state.cam_anchor_flag_b == 4) {
              break;
          }
-@@ -215,6 +242,7 @@ load_stage:
+@@ -215,6 +244,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();
@@ -517,11 +531,159 @@ index 46f48084212558b16e5be8115a6fa18fde3851ea..b988b269fa234e3d7400ae87f0924820
          core_w44_b_draw_menu_overlay();
          sceGsSyncPath(0, 0);
          CdArchive_UpdateRead();
+diff --git a/src/game/core/stage_main.c b/src/game/core/stage_main.c
+index a0cea69111e56cd703783db2a9a46463e804bd18..48b29c9f2b2e6ec4f296218922f19c7e6ea806a5 100644
+--- a/src/game/core/stage_main.c
++++ b/src/game/core/stage_main.c
+@@ -4,6 +4,7 @@
+ #include "game_work.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/wide_view.h"
+ #include "game/item.h"
+ #include "game/map.h"
+ #include "game/math.h"
+@@ -481,6 +482,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     D_0035B83C = dist * dist;
+     Vector_Copy(&D_001FF330, stage_control->settings.fog_vec);
+     stage_shadow_receiver_count = 0;
++    WideView_BeginStage(); /* PC: what only a wider picture shows (port/game/wide_view.c) */
+     layer = game_work_state.active_stage_layer;
+     sceGsSyncPath(0, 0);
+     model = stage_model_slots;
+@@ -489,7 +491,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+         if (!(flags & 1)) {
+             if (!(flags & 0x20) && !(model->flags2 & 0x40) &&
+                     (model->info->stage_layer & 1) == layer &&
+-                    (cull == 0 || ModelCull_Test(model) == 0)) {
++                    (cull == 0 || WideView_Cull(model, WIDE_TEST | WIDE_RECEIVER) == 0)) {
+                 /* Post-increment changes the order of the two stores. */
+                 stage_shadow_receiver_count++;
+                 stage_shadow_receivers[stage_shadow_receiver_count - 1] = model;
+@@ -518,7 +520,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     for (k = 0; k < prop_count; k++, model++) {
+         if (!(model->flags & 1) && !(model->flags2 & 0x40) &&
+                 (model->info->stage_layer & 1) == layer &&
+-                (cull == 0 || ModelCull_TestWide(model) == 0)) {
++                (cull == 0 || WideView_Cull(model, WIDE_TEST_PROP) == 0)) {
+             ModelXform_BuildWorldMatrixScaled(model, model->pos, model->rot, model->scale);
+             parts = model->part_count;
+             for (i = 0; i < parts; i++) {
+@@ -544,7 +546,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+                 (model->info->stage_layer & 1) == layer &&
+                 (model->info->flags.fields.unk_05 == 0 ||
+                         (game_work_state.accessory_flags & ACCESSORY_TRUE_SIGHT)) &&
+-                (cull == 0 || ModelCull_Test(model) == 0)) {
++                (cull == 0 || WideView_Cull(model, WIDE_TEST) == 0)) {
+             ModelXform_BuildWorldMatrixScaled(model, model->pos, model->rot, model->scale);
+             for (i = 0; i < model->part_count; i++) {
+                 ModelXform_BuildPartMatrix(model, &model->bones[i], model->bones[i].mat);
+@@ -567,7 +569,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     for (k = 0; k < 128; k++, drop++) {
+         if (drop->active != 0) {
+             model = drop->model;
+-            if (cull == 0 || ModelCull_Test(model) == 0) {
++            if (cull == 0 || WideView_Cull(model, WIDE_TEST) == 0) {
+                 ModelXform_BuildWorldMatrixScaled(model, model->pos, model->rot, model->scale);
+                 for (i = 0; i < model->part_count; i++) {
+                     ModelXform_BuildPartMatrix(model, &model->bones[i], model->bones[i].mat);
+@@ -612,7 +614,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+     actor_shadow_caster_count = 0;
+     for (k = 0; k < count; k++) {
+         model = actors[k];
+-        if (!(model->render_flags & 0x4000) && ModelCull_TestSmall(model) == 0) {
++        if (!(model->render_flags & 0x4000) && WideView_Cull(model, WIDE_TEST_ACTOR) == 0) {
+             /* Post-increment changes the order of the two stores. */
+             actor_shadow_caster_count++;
+             actor_shadow_casters[actor_shadow_caster_count - 1] = model->ctrl;
+@@ -648,7 +650,7 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+ 
+     for (k = 0; k < count; k++) {
+         model = actors[k];
+-        if ((model->render_flags & 0x4000) && ModelCull_TestSmall(model) == 0) {
++        if ((model->render_flags & 0x4000) && WideView_Cull(model, WIDE_TEST_ACTOR) == 0) {
+             /* Post-increment changes the order of the two stores. */
+             actor_shadow_caster_count++;
+             actor_shadow_casters[actor_shadow_caster_count - 1] = model->ctrl;
+@@ -673,8 +675,10 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+                     Model_DrawLitTexturedStrips(model, 1);
+                 }
+             } else {
++                WideView_DrawNear(model, WIDE_TEST_ACTOR); /* PC */
+                 LightMatrix_Build(model, light_mat, color_mat);
+                 ModelPacket_SendToVu1(model->omd_packet_end, light_mat, color_mat, model);
++                WideView_EndNear();
+             }
+         }
+     }
+diff --git a/src/game/core/stage_scene.c b/src/game/core/stage_scene.c
+index 9a0a2d721235283cadba58beb4bc2d37c40b65fd..9295fb561682e937cc8bd05b8a27469289d85577 100644
+--- a/src/game/core/stage_scene.c
++++ b/src/game/core/stage_scene.c
+@@ -6,6 +6,7 @@
+ #include "game/core.h"
+ #include "game/math.h"
+ #include "game/gfx.h"
++#include "port/wide_view.h"
+ #include "game/libdev.h"
+ #include "game/map.h"
+ #include "game/ui.h"
+@@ -61,7 +62,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+     for (k = 0; k < slot_count; k++, model++) {
+         if (!(model->flags & 1)) {
+             if (!(model->flags & 0x20) && (model->info->stage_layer & 1) == layer &&
+-                    (model->flags2 & 0x40) && (cull == 0 || ModelCull_Test(model) == 0)) {
++                    (model->flags2 & 0x40) && (cull == 0 || WideView_Cull(model, WIDE_TEST | WIDE_RECEIVER | WIDE_TRANSLUCENT) == 0)) {
+                 /* Post-increment changes the order of the two stores. */
+                 stage_shadow_receiver_count++;
+                 stage_shadow_receivers[stage_shadow_receiver_count - 1] = model;
+@@ -88,7 +89,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+     model = stage_prop_model_slots;
+     for (k = 0; k < prop_count; k++, model++) {
+         if (!(model->flags & 1) && (model->info->stage_layer & 1) == layer &&
+-                (model->flags2 & 0x40) && (cull == 0 || ModelCull_TestWide(model) == 0)) {
++                (model->flags2 & 0x40) && (cull == 0 || WideView_Cull(model, WIDE_TEST_PROP | WIDE_TRANSLUCENT) == 0)) {
+             ModelXform_BuildInstanceMatrix(model);
+             for (i = 0; i < model->part_count; i++) {
+                 ModelXform_BuildPartMatrix(model, &model->bones[i], model->bones[i].mat);
+@@ -134,7 +135,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+             continue;
+         }
+ 
+-        if (ModelCull_TestSmall(model) != 0) {
++        if (WideView_Cull(model, WIDE_TEST_ACTOR | WIDE_TRANSLUCENT) != 0) {
+             continue;
+         }
+ 
+@@ -192,6 +193,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+                 Model_DrawLitTexturedStrips(model, 1);
+             }
+         } else {
++            WideView_DrawNear(model, WIDE_TEST_ACTOR | WIDE_TRANSLUCENT); /* PC */
+             LightMatrix_Build(model, light_mat, color_mat);
+             sceGsSyncPath(0, 0);
+             /* Retail assumes an integer return before the alpha flag check. */
+@@ -209,6 +211,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+             } else {
+                 ModelPacket_SendToVu1(model->omd_packet_end, light_mat, color_mat, model);
+             }
++            WideView_EndNear();
+         }
+     }
+ 
 diff --git a/src/game/core/stage_shadows.c b/src/game/core/stage_shadows.c
-index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a5c8cd5bc 100644
+index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..5919812b99c1dd3436cdf296725261445e4dd17b 100644
 --- a/src/game/core/stage_shadows.c
 +++ b/src/game/core/stage_shadows.c
-@@ -70,8 +70,10 @@ void Stage_DrawActorShadows(void) {
+@@ -4,6 +4,7 @@
+ #include "game/core.h"
+ #include "game/collision.h"
+ #include "game/gfx.h"
++#include "port/wide_view.h"
+ #include "sdk/libgraph.h"
+ 
+ void game_loop_c_noop_a(void) {}
+@@ -70,8 +71,10 @@ void Stage_DrawActorShadows(void) {
                      if (shadow_scale < 0.1f) {
                          skipped++;
                          hidden[j] = 1;
@@ -533,7 +695,7 @@ index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a
                                          shadow_scale * 60.0f + radius)) != 0) {
                          skipped++;
                      } else {
-@@ -93,7 +95,7 @@ void Stage_DrawActorShadows(void) {
+@@ -93,7 +96,7 @@ void Stage_DrawActorShadows(void) {
                          ctrl = actor_shadow_casters[j];
                          caster = ctrl->actor;
                          CALL_UNPROTOTYPED(s32, ModelShadow_ProjectOntoSurface,
@@ -542,6 +704,13 @@ index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a
                      }
                  } while (--j != -1);
              }
+@@ -101,4 +104,6 @@ void Stage_DrawActorShadows(void) {
+ 
+         sceGsSyncPath(0, 0);
+     }
++
++    WideView_DrawShadows(); /* PC */
+ }
 diff --git a/src/game/core/system_init.c b/src/game/core/system_init.c
 index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b93085a6c8b89 100644
 --- a/src/game/core/system_init.c

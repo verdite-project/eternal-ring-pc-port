@@ -15,6 +15,8 @@ int er_game_main(void);
 /* What the command line asked for (port/platform/main_host.c). */
 typedef struct {
     const char *disc;        /* --disc: the disc image (.iso or .chd) */
+    long long pictures;        /* --pictures: headless, so many pictures a second between the game's frames (0: none) */
+    long long between;       /* --dump-between: so many pictures a dumped frame, up to it from the one before (1) */
     long long frames;        /* --frames: stop after this many vblanks (0: run on) */
     int fast;                /* --fast: do not hold the game to 59.94 vblanks a second */
     int headless;            /* --headless: no window */
@@ -27,6 +29,7 @@ typedef struct {
     long long dump_from;     /* --dump-from V: none before vblank V (0) */
     const char *dump_at;     /* --dump-at V,V,...: only these vblanks' pictures dumped (with --dump-frames) */
     int skip_movies;         /* --skip-movies: every movie ends at once */
+    int as_played;           /* --as-played: --compare takes the native picture as a player sees it, by its cells */
     int draw_for_dumps;      /* --draw-for-dumps: only what a dumped picture needs is drawn */
     const char *saves;       /* --saves DIR: where the memory card's folder is (the data folder's saves) */
     const char *settings;    /* --settings FILE: this run's settings.json, in place of the data folder's */
@@ -170,6 +173,8 @@ int port_gs_has_renderer(const char *name);
 void port_gs_shutdown(void);
 void port_gs_vblank(void);            /* port/platform/gs.c: the field turns over, the picture is shown */
 void port_gs_show_again(void);        /* the last picture shown in the window again, and its events handled */
+/* When the step the game is on was due (port_wall_seconds): the time of what it draws in it */
+double port_step_due(void);
 void port_pad_poll(long long vblank); /* port/sdk/libpad.c: read the controller */
 
 /* ---- The disc (port/platform/disc.c) ------------------------------------------------------- */

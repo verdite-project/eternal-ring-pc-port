@@ -53,10 +53,12 @@ Kept current by each pull request.
 | --- | --- |
 | Foundation | done: all of the game's code but the movie player (replaced by `port/movie`) compiles for 64 bits and links ([MEMORY_LAYOUT.md](MEMORY_LAYOUT.md): how records with pointers are laid out) |
 | Boot | the logo, the title, the card's load screen and the opening scene of a new game run on Windows; later play, saving and the other stages are not tested yet |
-| Controls | sticks, mouse look, keyboard, rebinding and rumble in play ([CONTROLS.md](CONTROLS.md)); not yet played by a person; the view turns once a step, not yet at the display's rate |
+| Controls | sticks, mouse look, keyboard, rebinding and rumble in play ([CONTROLS.md](CONTROLS.md)); not yet played by a person |
+| Frame rate | pictures at the screen's rate or a limit between the game's 60 steps, which stay as they are ([DESIGN.md](render/DESIGN.md), "Pictures between game frames"); low-latency mouse look; not yet seen on a screen by a person |
 | Window | any size and shape, fullscreen, focus, its size kept ([WINDOW.md](WINDOW.md)); tested hidden only, with a list of what to try by hand |
 | Memory card saves | save points and the title's load screen, two cards, in the game's own format; a save that fails leaves the one before it ([SAVES.md](SAVES.md)) |
 | Quick saves, save states | F2 and F4, anywhere in play, in the game's own save ([QUICK_SAVES.md](QUICK_SAVES.md)); F5 and F7, the exact moment, for the program that made it ([SAVE_STATES.md](SAVE_STATES.md)) |
+| Sound | music, effects and voices in play ([SOUND.md](SOUND.md)); given what the running game asks for, the same samples as the disc's own driver in the first hour, the story to the town's second boss and 23 stages; not judged by ear yet |
 | Movies | done: all six play with picture and sound, in the software reference and the native renderer ([MOVIES.md](MOVIES.md)); the sound not judged by ear yet |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
 | Software reference renderer | complete; checked against paraLLEl-GS on recordings of Eternal Ring (title, boat, 17 stages, spells, menu, movie): what differs is rounding and ties, none shown to be its fault; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |

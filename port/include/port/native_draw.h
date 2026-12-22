@@ -7,6 +7,7 @@
 #ifndef PORT_NATIVE_DRAW_H
 #define PORT_NATIVE_DRAW_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "port/native.h"
@@ -20,6 +21,8 @@ typedef const float (*NativeMatrix)[4]; /* four columns of x y z w: a sceVu0FMAT
  * (sceGsSetHalfOffset), which only compared pictures follow.
  * Anything drawn between the end and the begin is lost, as on the PS2. */
 void native_frame_end(void);
+/* All of the frame is drawn, and the game waits for the vblank that will show it: a picture may have it already. */
+void native_frame_done(void);
 void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line);
 /* Vram_BackupFrame: the frame so far is kept; a texture at block 0x1180 is it from now on. */
 void native_frame_backup(void);
@@ -32,6 +35,10 @@ void native_alpha(int context, uint64_t alpha);
 void native_test(int context, uint64_t test);
 void native_fog_colour(int red, int green, int blue);
 
+/* Keeps ALPHA and TEST of both contexts, and gives them back (one deep). */
+void native_state_push(void);
+void native_state_pop(void);
+
 /* ---- Texture memory ---- */
 
 /* sceGsExecLoadImage, sceGsExecStoreImage, GsVram_CopyRect: places in 256-byte blocks, widths in 64 pixels. */
@@ -40,15 +47,33 @@ void native_download(int block, int width_64, int format, int x, int y, int widt
 void native_copy(int src_block, int src_width_64, int src_x, int src_y, int dst_block, int dst_width_64, int dst_x,
                  int dst_y, int format, int width, int height);
 
+/* GsVram_ShiftDown and the like: what the texture at a block shows has moved round by so much of its size, right and
+ * down, since the last frame. After the uploads that moved it. */
+void native_scrolled(int block, float right, float down);
+
 /* ---- Cameras ---- */
 
 /* The world's: world to eye (D_001FF180) and the view-screen matrix (D_001FF100), wherever the game multiplies them
  * into world_view_matrix. */
 void native_camera(NativeMatrix view, NativeMatrix screen);
-/* The next frame does not follow from this one: a stage change, a teleport. */
+/* How many times wider and higher than the PS2's the view is, by the player's settings; 1 when pictures are compared. */
+float native_view_widening(void);
+float native_view_heightening(void);
+/* How many times as far as the game's own the stage is drawn; 1 when pictures are compared. */
+float native_draw_distance(void);
+/* While on, nothing the game draws is seen (another draw stands for it). */
+void native_quiet(int on);
+/* The next frame of the world does not follow from the ones before: a stage begins. */
 void native_camera_cut(void);
 
 /* ---- Models ---- */
+
+/* Which whole parts native_strips_colour leaves out, as its four drawers differ in that. */
+enum {
+    NATIVE_LEAVES_NONE,    /* Model_DrawTexturedStrips, Model_DrawOpaqueTexturedStrips */
+    NATIVE_LEAVES_FOGGED,  /* Model_DrawFoggedStrips, Model_DrawOpaqueFoggedStrips: one wholly beyond the fog's end */
+    NATIVE_LEAVES_OUTSIDE, /* Model_DrawProjectedStrips: one with no vertex on the picture or close to it */
+};
 
 typedef struct {
     const char *tag;      /* who draws: a string that stays */
@@ -64,13 +89,14 @@ typedef struct {
     const float *point_light;  /* place and radius, or NULL */
     const float *point_colour;
     float z_bias;         /* what the draw adds to its matrix's [3][2] */
+    int leaves;           /* NATIVE_LEAVES_*; native_strips_lit always leaves out those outside */
 } NativeModel;
 
 /* The draw packet of an OMD model (omd_packet_end) with its slots (omd_slots): ModelPacket_SendToVu1 and its kin. */
 void native_packet(const NativeModel *model, const void *slots, const void *packet);
 
 /* One part of a TP2 or OP2 model, as ModelPartDef has it. */
-typedef struct {
+typedef struct NativePart {
     const void *strips; /* ModelStripHeader, each followed by its ModelStripVertex records */
     uint32_t strip_count;
     const float (*verts)[4];
@@ -81,6 +107,15 @@ typedef struct {
     uint32_t link_verts, link_norms;
     const float *link; /* its matrix */
 } NativePart;
+
+/* Where the game's side collects a model's parts before it says them. As many as the renderer takes bones; the largest
+ * model of the game has 286. */
+#define NATIVE_MOST_PARTS 512
+extern const float *native_part_bones[NATIVE_MOST_PARTS];
+extern NativePart native_parts[NATIVE_MOST_PARTS];
+extern uint8_t native_shines[NATIVE_MOST_PARTS];
+/* Memory for port/game/wide_view.c, cleared at first and always the same: not the game's, so in no save state. */
+void *native_memory(size_t size);
 
 /* What the strip functions do to a strip's own PRIM bits. */
 #define NATIVE_PRIM_TEXTURE 0x10u
@@ -113,6 +148,11 @@ void native_polygon(const char *tag, const int32_t (*colours)[4], const int32_t 
                     uint64_t tex0, const float (*uv)[2], uint32_t prim, int nearest);
 /* One of the menus' points. */
 void native_point(const char *tag, const int32_t colour[4], const int32_t vert[4], uint32_t prim);
+/* Screen_DrawLetterbox: the black bars, so many lines high, of a scene whose camera is led. In a picture wider than 16:9
+ * the sides get bars too, that come in as those do; and the frame is seen with the game's own field of view. */
+void native_scene_bars(int top, int bottom);
+/* The 2D from here on is at places of the world as the game's own view shows them: it follows the field of view. */
+void native_in_world(int on);
 /* Where the 2D from here on belongs when the picture is wider than 4:3: -1 its left edge, 0 the middle, 1 the right. */
 void native_anchor(int side);
 

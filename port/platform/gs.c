@@ -8,6 +8,7 @@
 
    The game's thread only: the DMA controller runs on it (port/platform/dmac.c), and so do vblanks
    (port/platform/kernel.c). */
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -279,6 +280,55 @@ static void compare(const PortGsFrame *drawn, const PortGsFrame *other, int fiel
              pixels ? (double)sum / (double)(pixels * 3) : 0.0);
 }
 
+/* The same for the native picture as it is played (--as-played), which has another size and no field: the share of 40x28
+   cells whose mean colour is off by more than 20. It finds what covers or leaves the picture, not edges and filters. */
+#define CELLS_ACROSS 40
+#define CELLS_DOWN 28
+
+static void cells_of(const PortGsFrame *f, float (*out)[3]) {
+    for (uint32_t i = 0; i < CELLS_ACROSS * CELLS_DOWN; i++) {
+        uint32_t cx = i % CELLS_ACROSS, cy = i / CELLS_ACROSS;
+        uint32_t x0 = cx * f->width / CELLS_ACROSS, x1 = (cx + 1) * f->width / CELLS_ACROSS;
+        uint32_t y0 = cy * f->height / CELLS_DOWN, y1 = (cy + 1) * f->height / CELLS_DOWN;
+        uint64_t sum[3] = {0, 0, 0};
+
+        for (uint32_t y = y0; y < y1; y++) {
+            for (uint32_t x = x0; x < x1; x++) {
+                for (int c = 0; c < 3; c++) {
+                    sum[c] += (f->rgba[(uint64_t)y * f->width + x] >> (8 * c)) & 0xFF;
+                }
+            }
+        }
+        for (int c = 0; c < 3; c++) {
+            out[i][c] = (float)sum[c] / (float)((x1 - x0) * (y1 - y0));
+        }
+    }
+}
+
+static double compare_cells(const PortGsFrame *drawn, const PortGsFrame *other) {
+    static float a[CELLS_ACROSS * CELLS_DOWN][3], b[CELLS_ACROSS * CELLS_DOWN][3];
+    double share;
+    int off = 0;
+
+    if (drawn->width < CELLS_ACROSS || other->width < CELLS_ACROSS || drawn->height < CELLS_DOWN ||
+        other->height < CELLS_DOWN) {
+        return 0;
+    }
+    cells_of(drawn, a);
+    cells_of(other, b);
+    for (int i = 0; i < CELLS_ACROSS * CELLS_DOWN; i++) {
+        float worst = 0;
+
+        for (int c = 0; c < 3; c++) {
+            worst = fmaxf(worst, fabsf(a[i][c] - b[i][c]));
+        }
+        off += worst > 20;
+    }
+    share = 100.0 * off / (CELLS_ACROSS * CELLS_DOWN);
+    port_log("compare %lld as played: %.2f%% of cells off by more than 20", vblanks, share);
+    return share;
+}
+
 static int dumping_at(long long vblank) {
     if (port_options.dump_frames == NULL) {
         return 0;
@@ -325,27 +375,47 @@ void port_gs_show_again(void) {
     }
 }
 
+/* --dump-between N: the N - 1 pictures from the frame before to this one, "frame_000700_1of4" */
+static void dump_between(void) {
+    PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS};
+
+    for (int k = 1; k < port_options.between; k++) {
+        char name[32];
+
+        (void)snprintf(name, sizeof(name), "%dof%d", k, (int)port_options.between);
+        if (port_native_picture_at((float)k / (float)port_options.between, 0, frame.rgba, &frame.width, &frame.height)) {
+            dump(&frame, name);
+        }
+    }
+}
+
 /* The native renderer's vblank: the newest frame shown, and the pictures asked for */
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
     int dumping = dumping_at(vblanks);
     /* (a movie is 448 lines on both sides) */
-    int strict = reference != NULL && !port_movie_is_playing();
+    int strict = reference != NULL && !port_options.as_played && !port_movie_is_playing();
     int drawn = dumping && port_native_picture(strict, frame.rgba, &frame.width, &frame.height);
 
     if (reference == NULL) {
         if (drawn) {
             dump(&frame, "");
+            dump_between();
         }
     } else if (reference->vsync(privileged, field, dumping ? &other : NULL) && dumping && drawn) {
-        dump(&frame, "native");
-        dump(&other, reference->name);
-        compare(&frame, &other, field);
+        /* (as played, only pictures that differ are worth a file: these runs look at every vblank) */
+        if (!port_options.as_played || compare_cells(&frame, &other) >= 2.0) {
+            dump(&frame, "native");
+            dump(&other, reference->name);
+        }
+        if (!port_options.as_played) {
+            compare(&frame, &other, field);
+        }
     }
     if (port_window_is_open()) {
         port_window_present(&frame); /* (the window's events) */
-        port_native_present();
     }
+    port_native_present();
 }
 
 void port_gs_vblank(void) {
@@ -365,6 +435,7 @@ void port_gs_vblank(void) {
         port_zone_picture();
         return;
     }
+    port_native_blind_vblank();
     showing = port_window_is_open();
     if (renderer == NULL) {
         if (showing) {

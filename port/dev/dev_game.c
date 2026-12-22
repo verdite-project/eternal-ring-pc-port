@@ -53,6 +53,7 @@ static void set_anchor(const DevStage *where) {
     const DevStageInfo *stage;
     const f32 *place = where->place, *turn = where->turn;
     s32 mode = 1;
+    f32 eyes = 0.0f;
 
     if (list == NULL || where->stage >= DEV_STAGES || !list[where->stage].there) {
         PORT_FATAL("the disc has no stage %d (--list-stages)", where->stage);
@@ -67,6 +68,7 @@ static void set_anchor(const DevStage *where) {
             PORT_FATAL("stage %d has %d entrances", where->stage, stage->entrance_count);
         } else {
             port_log("stage %d: no script leads there; its middle", where->stage);
+            eyes = 150.0f; /* (that is a place on the floor) */
         }
     }
     save_camera_anchor.active_flag = where->stage;
@@ -75,6 +77,7 @@ static void set_anchor(const DevStage *where) {
     Vector_Copy(save_camera_anchor.vec1, identity_matrix[3]);
     memcpy(save_camera_anchor.vec0, place, 3 * sizeof(f32));
     memcpy(save_camera_anchor.vec1, turn, 2 * sizeof(f32));
+    save_camera_anchor.vec0[1] -= eyes;
 }
 
 static void give(s32 id, s32 count) {
@@ -272,6 +275,10 @@ static void do_action(const DevAction *action) {
         }
         break;
     case DEV_USE:
+        if (action->number <= 0 || action->number >= 128 || item_info_table[action->number].name[0] == 0) {
+            port_log("dev: there is no item %d", action->number);
+            break;
+        }
         give(action->number, 1);
         item_use_request.item_id = (s16)action->number;
         item_use_request.pending = 1;

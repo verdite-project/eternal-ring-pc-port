@@ -21,7 +21,7 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-WINDOWS = {"kernel32.dll", "user32.dll", "gdi32.dll", "winmm.dll", "imm32.dll", "ole32.dll", "oleaut32.dll", "shell32.dll",
+WINDOWS = {"kernel32.dll", "user32.dll", "gdi32.dll", "winmm.dll", "dwmapi.dll", "imm32.dll", "ole32.dll", "oleaut32.dll", "shell32.dll",
            "setupapi.dll", "advapi32.dll", "version.dll", "msvcrt.dll"}  # and api-ms-win-crt-*: Windows 10's own C library
 LINUX = {"libc.so.6", "libm.so.6", "libdl.so.2", "libpthread.so.0", "librt.so.1", "ld-linux-x86-64.so.2"}
 FILES = {"windows": {"eternal-ring.exe", "SDL3.dll", "README.txt", "play.bat"},

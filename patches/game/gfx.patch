@@ -1853,10 +1853,10 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..4929545d4d0fa649a1d8cae6e78fcb97
                  if (--strip_count == 0) {
 diff --git a/src/game/gfx/native_models.c b/src/game/gfx/native_models.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf967f8646e9
+index 0000000000000000000000000000000000000000..e3879aebc65d3fee0859386e077b0f4e3279e1a9
 --- /dev/null
 +++ b/src/game/gfx/native_models.c
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,282 @@
 +/* PC: the game's models said to the native renderer. The bridge (port/game_render) knows none of the game's structs:
 +   this file reads them for it. */
 +#include "common.h"
@@ -1871,11 +1871,12 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +#include "sdk/libvu0.h"
 +#include "sdk/string.h"
 +
-+/* as many parts as the renderer takes bones; the largest model of the game has 286 */
-+enum { MOST_PARTS = 512 };
-+
-+static const f32 *part_bones[MOST_PARTS];
-+static NativePart parts[MOST_PARTS];
++/* The parts are collected in the bridge's memory, not here: what is here is in the game's save states, and how much is
++   drawn goes by the shape of the picture. */
++#define MOST_PARTS NATIVE_MOST_PARTS
++#define part_bones native_part_bones
++#define parts native_parts
++#define shines native_shines
 +
 +static const void *draw_owner;
 +static u32 draw_life;
@@ -2041,7 +2042,6 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +void NativeModel_DrawEnvironmentStrips(ModelInstance *model, u32 prim_set, u64 environment_tex0) {
 +    sceVu0FMATRIX light_mat;
 +    sceVu0FMATRIX color_mat;
-+    static u8 shines[MOST_PARTS];
 +    NativeModel draw;
 +    s32 i;
 +
@@ -2070,6 +2070,7 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +
 +    draw = NativeModel_Begin(model, model->part_count, 2);
 +    draw.world = (NativeMatrix)model->world_mat;
++    draw.leaves = prim_set & NATIVE_PRIM_FOG ? NATIVE_LEAVES_FOGGED : NATIVE_LEAVES_NONE;
 +    NativeModel_CollectParts(model, 0, 0);
 +    native_strips_colour(&draw, parts, color, prim_clear, prim_set);
 +}
@@ -2083,6 +2084,7 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +    }
 +
 +    draw = NativeModel_Begin(model, model->part_count, 2);
++    draw.leaves = NATIVE_LEAVES_OUTSIDE;
 +    NativeModel_CollectParts(model, model->render_flags & 1, 1);
 +    native_strips_colour(&draw, parts, color, NATIVE_PRIM_BLEND, prim_set);
 +}
@@ -2138,17 +2140,26 @@ index 0000000000000000000000000000000000000000..e0d01bfd1a81b6cd2e19143bf02fcf96
 +    native_strips_shadow(&draw, parts, (NativeMatrix)to_caster, scale, tex0);
 +}
 diff --git a/src/game/gfx/screen_overlay.c b/src/game/gfx/screen_overlay.c
-index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..702134179ffaad40a6a78415502716a6dc53a257 100644
+index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..b5f127458fbbe976d281ff068ccc026307dc08b3 100644
 --- a/src/game/gfx/screen_overlay.c
 +++ b/src/game/gfx/screen_overlay.c
-@@ -4,6 +4,7 @@
+@@ -2,8 +2,10 @@
+ #include "sdk/libgraph.h"
+ #include "game/core.h"
  #include "game/gfx.h"
++#include "port/native_draw.h"
  
  void Screen_DrawAfterimage(void) {
 +    PORT_TODO("Screen_DrawAfterimage: the census found no caller");
      s32 color[4];
      SpriteVertex verts[2];
      f32 tex_uv[4];
+@@ -56,4 +58,5 @@ void Screen_DrawLetterbox(s32 top, s32 bottom) {
+     verts[1].pos_y = (GS_SCREEN_ORIGIN_Y + 224) << 4;
+     CALL_UNPROTOTYPED(s32, GifPrim_DrawSolidSprite, (s32 *, SpriteVertex *, u32))(
+             color, verts, 0x20034000);
++    native_scene_bars(top, bottom); /* PC: the same for the sides of a picture wider than 16:9 */
+ }
 diff --git a/src/game/gfx/tex_ops_a.c b/src/game/gfx/tex_ops_a.c
 index 242f2a8aa95065e86f28eab8266ca313cb229233..7dea0b270d4c5df93c7ec5e9ddd2898bfeb95485 100644
 --- a/src/game/gfx/tex_ops_a.c
@@ -2310,7 +2321,7 @@ index f80773d613be5472c37ddff2b757c94fbc537c3b..734f6bf24a147b81eeb5386d7562d7e1
      }
  }
 diff --git a/src/game/gfx/vram_copy.c b/src/game/gfx/vram_copy.c
-index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d424981cf9a 100644
+index 5e989c6d58372d8c4038b50e74f38714a10a98ab..ae7e41732123dd24921c832aeca83ff131faa200 100644
 --- a/src/game/gfx/vram_copy.c
 +++ b/src/game/gfx/vram_copy.c
 @@ -4,11 +4,17 @@
@@ -2340,7 +2351,13 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d42
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
      }
  }
-@@ -55,6 +61,7 @@ void GsVram_ShiftDown(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_y)
+@@ -50,11 +56,13 @@ void GsVram_ShiftDown(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_y)
+             &load_img, (s16)vram_bp, (s16)buf_w, (s16)psm, 0, 0, (s16)width, (s16)shift_y);
+     FlushCache(0);
+     sceGsExecLoadImage(&load_img, EE_SPR);
++    native_scrolled(vram_bp, 0.0f, (f32)shift_y / (f32)height);
+     while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
+     }
  }
  
  void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x) {
@@ -2348,7 +2365,7 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d42
      sceGsLoadImage load_img;
      sceGsStoreImage store_img;
      s32 buf_w;
-@@ -76,8 +83,14 @@ void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x)
+@@ -76,8 +84,14 @@ void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x)
  
  void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width, s32 height,
          s32 dbp, s32 dbw, s32 dpsm, s32 dst_x, s32 dst_y) {
@@ -2363,7 +2380,7 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d42
      p.word = gs_copy_packet;
      *p.word++ = 0x8004;
      *p.word++ = 0x10004000;
-@@ -95,12 +108,13 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+@@ -95,12 +109,13 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
      p.pair[2].data = 2;
      p.pair[2].reg = GS_REG_TRXDIR;
      p.pair = p.pair + 3;

@@ -28,7 +28,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL Gpu::on_message(VkDebugUtilsMessageSeverityFlagBi
 bool Gpu::ok(VkResult r, const char *what) {
     if (r == VK_SUCCESS)
         return true;
-    if (r == VK_ERROR_DEVICE_LOST)
+    if (r == VK_ERROR_DEVICE_LOST || r == VK_ERROR_SURFACE_LOST_KHR) // (either way all is made anew)
         lost = true;
     log(std::string("render: ") + what + " failed (VkResult " + std::to_string(int(r)) + ")");
     return false;
@@ -269,11 +269,11 @@ void Gpu::shutdown() {
             vkDestroyDebugUtilsMessengerEXT(instance, messenger_, nullptr);
         vkDestroyInstance(instance, nullptr);
     }
-    *this = Gpu();
 }
 
 bool Gpu::allocate(const VkMemoryRequirements &need, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like, bool image,
                    Allocation &out) {
+    std::lock_guard<std::mutex> hold(mutex_);
     for (VkMemoryPropertyFlags flags : {want | like, want}) {
         for (uint32_t type = 0; type < memory_.memoryTypeCount; type++) {
             if (!(need.memoryTypeBits >> type & 1) || (memory_.memoryTypes[type].propertyFlags & flags) != flags)
@@ -341,6 +341,7 @@ bool Gpu::allocate(const VkMemoryRequirements &need, VkMemoryPropertyFlags want,
 void Gpu::free(const Allocation &a) {
     if (a.pool == ~0u)
         return;
+    std::lock_guard<std::mutex> hold(mutex_);
     Block &b = pools_[a.pool].blocks[a.block];
     auto &f = b.free;
     size_t i = 0;
@@ -430,7 +431,10 @@ Image Gpu::make_image(VkFormat format, uint32_t w, uint32_t h, VkImageUsageFlags
     return i;
 }
 
-void Gpu::later(std::function<void()> f) { later_.push_back({serial_, std::move(f)}); }
+void Gpu::later(std::function<void()> f) {
+    std::lock_guard<std::mutex> hold(mutex_);
+    later_.push_back({serial_, std::move(f)});
+}
 
 void Gpu::release(Buffer &b) {
     if (b.buffer)
@@ -452,9 +456,15 @@ void Gpu::release(Image &i) {
 }
 
 void Gpu::collect(uint64_t done) {
-    while (!later_.empty() && later_.front().serial <= done) {
-        auto f = std::move(later_.front().f);
-        later_.pop_front();
+    for (;;) {
+        std::function<void()> f; // (outside the lock: it frees memory, and may ask for more to be done later)
+        {
+            std::lock_guard<std::mutex> hold(mutex_);
+            if (later_.empty() || later_.front().serial > done)
+                return;
+            f = std::move(later_.front().f);
+            later_.pop_front();
+        }
         f();
     }
 }
@@ -466,7 +476,8 @@ VkCommandBuffer Gpu::begin() {
     wait.semaphoreCount = 1;
     wait.pSemaphores = &timeline_;
     wait.pValues = &s.serial;
-    ok(vkWaitSemaphores(device, &wait, UINT64_MAX), "waiting for the GPU");
+    if (!lost)
+        ok(vkWaitSemaphores(device, &wait, UINT64_MAX), "waiting for the GPU");
     uint64_t done = 0;
     vkGetSemaphoreCounterValue(device, timeline_, &done);
     collect(done);
@@ -508,7 +519,10 @@ Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {
 void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
     Slot &s = slots_[slot_];
     ok(vkEndCommandBuffer(s.cmd), "vkEndCommandBuffer");
-    s.serial = serial_++;
+    {
+        std::lock_guard<std::mutex> hold(mutex_);
+        s.serial = serial_++;
+    }
     VkSemaphoreSubmitInfo w{};
     w.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
     w.semaphore = wait;
@@ -530,7 +544,8 @@ void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
     info.pCommandBufferInfos = &cb;
     info.signalSemaphoreInfoCount = signal ? 2 : 1;
     info.pSignalSemaphoreInfos = done;
-    ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
+    if (!ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2"))
+        lost = true; // (whatever the reason: its serial never comes, and the next to wait for it would wait for ever)
     slot_ = (slot_ + 1) % SLOTS;
 }
 

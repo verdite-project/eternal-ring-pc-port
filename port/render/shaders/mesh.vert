@@ -21,9 +21,17 @@ void main() {
     vec3 uv = vec3(vertices.at[v + 6], vertices.at[v + 7], vertices.at[v + 8]);
     vec4 colour = vec4(vertices.at[v + 9], vertices.at[v + 10], vertices.at[v + 11], vertices.at[v + 12]);
     uint which = floatBitsToUint(vertices.at[v + 13]);
+    if ((flags & FLAG_MORPH) != 0u) {
+        position = mix(vec3(before.at[v], before.at[v + 1], before.at[v + 2]), position, part);
+        normal = mix(vec3(before.at[v + 3], before.at[v + 4], before.at[v + 5]), normal, part);
+        vec3 way = uv - vec3(before.at[v + 6], before.at[v + 7], before.at[v + 8]);
+        way.xy -= round(way.xy / max(uv.z, 1e-6)) * uv.z; // (a texture that ran on and was put back by its whole size)
+        uv -= way * (1.0 - part);
+        colour = mix(vec4(before.at[v + 9], before.at[v + 10], before.at[v + 11], before.at[v + 12]), colour, part);
+    }
     mat4 bone = scene.bones.at[inst.first_bone + (which & 0xFFFFu)];
 
-    v_uv = uv;
+    v_uv = uv + vec3(scroll_s, scroll_t, 0.0) * uv.z;
     v_dropped = 0.0;
     if (bone[3][3] == 0.0) { // a hidden bone: every triangle of it outside the picture
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
@@ -63,20 +71,25 @@ void main() {
             v_uv = vec3((inst.projection * vec4(world, 1.0)).xy, 1.0);
         }
     }
-    if (inst.point_colour.w != 0.0) {
+    if ((uint(inst.point_colour.w) & 1u) != 0u) {
         v_uv *= w; // takes back the division the rasterizer does
     }
     v_colour = clamp(v_colour, 0.0, 255.0);
     v_fog = fog;
 
-#if STRICT
+    float most_z = (uint(inst.point_colour.w) & 4u) != 0u ? Z_ONE / 16.0 : Z_ONE;
+#if !STRICT
+    if ((uint(inst.point_colour.w) & 2u) != 0u &&
+        (z > most_z * w || any(greaterThan(abs(clip.xy) * scene.pixels.xy, vec2(2047.0 * w)))))
+        v_dropped = 1.0;
+#else
     {
         // Places in 1/16 pixel and whole Z, cut off as FTOI4 does; a triangle with a corner outside the GS's range is
         // not drawn; and the GS samples at the pixel's corner.
         v_colour = floor(v_colour);
         vec2 at = (clip.xy / w * scene.pixels.xy) + 2048.0;
         if (!(w > 0.0) || any(lessThan(at, vec2(1.0))) || any(greaterThan(at, vec2(4095.0))) || z < 0.0 ||
-            z > Z_ONE * w) {
+            z > most_z * w) {
             v_dropped = 1.0;
         } else {
             at = floor(at * 16.0) / 16.0;

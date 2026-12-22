@@ -34,6 +34,19 @@ static IopBlock iop_blocks[MAX_IOP_BLOCKS]; /* in use, by address */
 static int iop_block_count;
 static int dma_serial;
 
+/* (the host's: not in a save state) */
+static void (*watcher)(uint32_t iop_address, const void *bytes, uint32_t size);
+
+void port_iop_watch(void (*written)(uint32_t iop_address, const void *bytes, uint32_t size)) {
+    watcher = written;
+}
+
+void port_iop_written(uint32_t iop_address, uint32_t size) {
+    if (watcher != NULL) {
+        watcher(iop_address, iop_ram + iop_address, size);
+    }
+}
+
 uint8_t *port_iop_ram(void) {
     return iop_ram;
 }
@@ -107,6 +120,7 @@ int sceSifSetDma(sceSifDmaData *sdd, int len) {
             PORT_FATAL("SIF DMA of %d bytes from EE %#x, past that memory's end", sdd[i].size, sdd[i].src);
         }
         memcpy(iop_ram + sdd[i].dest, EE_PTR(const void *, sdd[i].src), (size_t)sdd[i].size);
+        port_iop_written(sdd[i].dest, (uint32_t)sdd[i].size);
     }
     dma_serial = dma_serial % 0x7FFFFFFF + 1; /* (never 0, which is a refusal) */
     return dma_serial;

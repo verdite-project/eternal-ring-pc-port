@@ -13,7 +13,8 @@ cmake --build out/soft
 ctest --test-dir out/soft --output-on-failure     # under a second, no disc
 ```
 
-In the port: `--renderer soft`, or `--renderer native --compare soft`.
+In the port: `--renderer soft`, or `--renderer native --compare soft`. That compares the native renderer's strict picture;
+with `--as-played` it is the one a player sees, held against this one by the mean colours of 40x28 cells.
 
 ## How it works
 

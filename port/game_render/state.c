@@ -3,7 +3,10 @@
 #include <string.h>
 
 #include "bridge.h"
+#include "port/settings.h"
 #include "port/host.h"
+#include "port/mouse_hand.h"
+#include "port/pictures.h"
 #include "port/platform.h"
 #include "port/savestate.h"
 
@@ -14,7 +17,6 @@ static struct {
     uint64_t alpha[2], test[2];
     uint8_t fog[3];
     int building;
-    int half_line, shown_half_line; /* this frame's, and the last finished one's */
     uint32_t number;
     int have_camera, camera_new, cut_next;
     float view[4][4];
@@ -42,13 +44,24 @@ static int second(int context) {
 /* ---- The frame ---- */
 
 void native_frame_end(void) {
+    double hand[2];
+    int follows;
+
     if (!port_native_on || !now.building) {
         return;
     }
     now.building = 0;
-    now.shown_half_line = now.half_line;
+    port_hand_of_frame(hand, &follows);
+    render_frame_hand(hand, follows != 0);
     render_frame_end();
     bridge_models_end_frame();
+}
+
+void native_frame_done(void) {
+    /* (a run without its own pictures shows and compares frames as the PS2 did: from the vblank after the next on) */
+    if (port_pictures_running() && !port_native_packets_too) {
+        native_frame_end();
+    }
 }
 
 void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
@@ -62,11 +75,12 @@ void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
         info.clear[i] = (uint8_t)(clear_rgbaq >> (8 * i));
         info.fog_colour[i] = now.fog[i];
     }
+    info.at = port_step_due();
     now.test[0] = test;
     now.number++;
     state_loaded = 0;
     now.building = 1;
-    now.half_line = half_line != 0;
+    info.half_line = half_line != 0;
     now.camera_new = now.have_camera;
     render_frame_begin(&info);
 }
@@ -99,10 +113,16 @@ void native_frame_restore(void) {
     render_sprite(&style, corners);
 }
 
+static bool quiet;
+
+void native_quiet(int on) {
+    quiet = on != 0;
+}
+
 int bridge_drawing(const char *tag) {
     static int said;
 
-    if (!port_native_on) {
+    if (!port_native_on || quiet) {
         return 0;
     }
     if (!now.building) {
@@ -119,10 +139,6 @@ int bridge_drawing(const char *tag) {
     return 1;
 }
 
-bool bridge_half_line(void) {
-    return now.shown_half_line != 0;
-}
-
 uint32_t bridge_frame_number(void) {
     return now.number;
 }
@@ -135,6 +151,48 @@ void native_alpha(int context, uint64_t alpha) {
 
 void native_test(int context, uint64_t test) {
     now.test[second(context)] = test;
+}
+
+static uint64_t kept_state[4];
+
+void native_state_push(void) {
+    memcpy(kept_state, now.alpha, sizeof now.alpha);
+    memcpy(kept_state + 2, now.test, sizeof now.test);
+}
+
+void native_state_pop(void) {
+    memcpy(now.alpha, kept_state, sizeof now.alpha);
+    memcpy(now.test, kept_state + 2, sizeof now.test);
+}
+
+const float *native_part_bones[NATIVE_MOST_PARTS];
+NativePart native_parts[NATIVE_MOST_PARTS];
+uint8_t native_shines[NATIVE_MOST_PARTS];
+
+void *native_memory(size_t size) {
+    static void *memory;
+    static size_t has;
+
+    if (memory == NULL) {
+        memory = calloc(1, size);
+        has = size;
+    }
+    if (memory == NULL || size != has) {
+        PORT_FATAL("no memory for the wide view");
+    }
+    return memory;
+}
+
+float native_draw_distance(void) {
+    return PORT_NATIVE_ONLY ? (float)port_setting(SETTING_DRAW_DISTANCE) : 1.0f;
+}
+
+float native_view_widening(void) {
+    return PORT_NATIVE_ONLY ? render_view_widening() : 1.0f;
+}
+
+float native_view_heightening(void) {
+    return PORT_NATIVE_ONLY ? render_view_heightening() : 1.0f;
 }
 
 void native_fog_colour(int red, int green, int blue) {
@@ -231,6 +289,12 @@ void native_download(int block, int width_64, int format, int x, int y, int widt
     }
 }
 
+void native_scrolled(int block, float right, float down) {
+    if (port_native_on) {
+        render_texmem_scrolled(block, right, down);
+    }
+}
+
 void native_copy(int src_block, int src_width_64, int src_x, int src_y, int dst_block, int dst_width_64, int dst_x,
                  int dst_y, int format, int width, int height) {
     if (port_native_on) {
@@ -295,13 +359,19 @@ bool bridge_world_camera(RenderCameraId *id) {
         return false;
     }
     if (now.camera_new) {
-        now.camera.cut = now.cut_next;
-        now.cut_next = 0;
+        if (now.cut_next) {
+            render_frame_cut();
+            now.cut_next = 0;
+        }
         now.camera_new = 0;
         now.camera_id = render_add_camera(&now.camera, 1);
     }
     *id = now.camera_id;
     return true;
+}
+
+const RenderCamera *bridge_camera(void) {
+    return &now.camera;
 }
 
 const float (*bridge_view(void))[4] {

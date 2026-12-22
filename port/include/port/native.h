@@ -16,12 +16,18 @@ extern int port_native_packets_too;
 /* Starts it on an SDL window, or headless (NULL); 0 when it cannot (it is said why). */
 int port_native_open(void *sdl_window);
 void port_native_close(void);
-/* Shows the newest frame in the window (nothing when there is none). */
+/* Each vblank, and as often while the game is held: the window's size and the menu's picture for the pictures' thread
+   (port/include/port/pictures.h), which shows them with the newest frames; and a lost graphics device started again. */
 void port_native_present(void);
+/* Each vblank of a run whose graphics device did not come back (port_native_on is 0 then): the end, once a last quick
+   save is written. */
+void port_native_blind_vblank(void);
 /* The newest frame's picture; 0 when there is none yet. For comparing (strict) it is drawn as the PS2 would,
    at 640x224 whatever the settings; otherwise at the settings' size. rgba has room for
    PORT_GS_FRAME_PIXELS. */
 int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height);
+/* The same between the frame before it (t 0) and it (t 1). */
+int port_native_picture_at(float t, int strict, uint32_t *rgba, uint32_t *width, uint32_t *height);
 /* What a window of that size would show, the player menu included; 0 when there is no frame yet. */
 int port_native_window_picture(uint32_t *rgba, int width, int height);
 

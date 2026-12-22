@@ -18,6 +18,11 @@
 #include "port/window_size.h"
 #include "cJSON.h"
 
+/* (kernel.c is not here) */
+double port_step_due(void) {
+    return port_wall_seconds();
+}
+
 /* the program's, which the window calls */
 void port_log(const char *format, ...) {
     va_list args;

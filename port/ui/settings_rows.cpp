@@ -55,7 +55,8 @@ template <PortSetting Setting> bool native_takes() {
 }
 bool native_quality() {
     return native_takes<SETTING_RESOLUTION>() || native_takes<SETTING_ANTIALIASING>() ||
-           native_takes<SETTING_ANISOTROPY>() || native_takes<SETTING_BENT_TEXTURES>() || native_takes<SETTING_VSYNC>();
+           native_takes<SETTING_ANISOTROPY>() || native_takes<SETTING_BENT_TEXTURES>() || native_takes<SETTING_FRAME_RATE>() ||
+           native_takes<SETTING_VSYNC>();
 }
 bool has_native() { return port_gs_has_renderer("native") != 0; }
 bool has_soft() { return port_gs_has_renderer("soft") != 0; }
@@ -107,8 +108,20 @@ constexpr Choice shapes[] = {{"4:3 (the game's)", PORT_SHAPE_4_3}, {"16:9", PORT
 void describe_view(int degrees, char *out, size_t size) {
     std::snprintf(out, size, degrees == PORT_FIELD_OF_VIEW_GAME ? "%d (the game's)" : "%d", degrees);
 }
+constexpr Choice distances[] = {{"1x (the game's)", 1}, {"2x", 2}};
 constexpr Choice samples[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}};
 constexpr Choice taps[] = {{"Off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}};
+
+constexpr Choice frame_rates[] = {{"60 (the game's)", PORT_FRAME_RATE_GAME}, {"90", 90},   {"120", 120}, {"144", 144},
+                                  {"165", 165},                             {"180", 180}, {"240", 240}, {"360", 360},
+                                  {"The screen's", PORT_FRAME_RATE_SCREEN}};
+void describe_frame_rate(int rate, char *out, size_t size) {
+    if (rate == PORT_FRAME_RATE_SCREEN) {
+        std::snprintf(out, size, "The screen's (%d)", int(std::lround(port_window_refresh_rate())));
+    } else if (rate != PORT_FRAME_RATE_GAME) { // (any other from settings.json too)
+        std::snprintf(out, size, "%d", rate);
+    }
+}
 
 const SettingRow graphics_rows[] = {
     {"Fullscreen",
@@ -138,6 +151,16 @@ const SettingRow graphics_rows[] = {
      nullptr,
      describe_view,
      native_takes<SETTING_FIELD_OF_VIEW>},
+    {"Draw Distance",
+     "How far away the world is still drawn. Its fog and darkness stay where they are, so many places look the same.",
+     RowKind::choice,
+     distances,
+     {},
+     get<SETTING_DRAW_DISTANCE>,
+     set<SETTING_DRAW_DISTANCE>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_DRAW_DISTANCE>},
     {"Quality", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, native_quality},
     {"Resolution",
      "The lines the picture is drawn with, then fitted to the window. The window's: as many as it has.\n"
@@ -170,6 +193,17 @@ const SettingRow graphics_rows[] = {
      nullptr,
      nullptr,
      native_takes<SETTING_ANISOTROPY>},
+    {"Frame Rate",
+     "Pictures a second. The game's own steps stay 60 and its speed the same: the pictures between them show things part "
+     "of the way.",
+     RowKind::choice,
+     frame_rates,
+     {},
+     get<SETTING_FRAME_RATE>,
+     set<SETTING_FRAME_RATE>,
+     nullptr,
+     describe_frame_rate,
+     native_takes<SETTING_FRAME_RATE>},
     {"VSync",
      "Each picture waits for the screen, so none is torn. Off: pictures are shown a little sooner.",
      RowKind::toggle,
@@ -253,6 +287,7 @@ template <int PortControls::*Field> void set_control(int value) {
     c.*Field = value;
     port_controls_set(&c);
 }
+bool mouse_lead_shown() { return play_actions() && port_native_on; } // (the pictures between are the modern renderer's)
 bool mouse_look_on() { return port_controls()->mouse_look != 0; }
 int get_sensitivity() { return int(std::lround(port_controls()->mouse_sensitivity * 100.0)); }
 void set_sensitivity(int percent) {
@@ -309,6 +344,10 @@ const SettingRow controls_rows[] = {
      get_control<&PortControls::mouse_look>, set_control<&PortControls::mouse_look>, nullptr, nullptr, play_actions},
     {"Mouse Sensitivity", "How far a move of the mouse turns you.", RowKind::number, {}, {25, 400, 5}, get_sensitivity,
      set_sensitivity, nullptr, describe_percent, play_actions, mouse_look_on},
+    {"Low-Latency Mouse Look",
+     "The picture turns with the mouse as soon as it moves. Off: with the game's next step. What you hit is the same.",
+     RowKind::toggle, off_on, {}, get_control<&PortControls::mouse_lead>, set_control<&PortControls::mouse_lead>, nullptr,
+     nullptr, mouse_lead_shown, mouse_look_on},
     {"Invert Mouse Y", "Moving the mouse up looks down.", RowKind::toggle, off_on, {},
      get_control<&PortControls::invert_y>, set_control<&PortControls::invert_y>, nullptr, nullptr, play_actions,
      mouse_look_on},

@@ -93,4 +93,8 @@ void port_sound_hold(int on);
 /* While the sound is held: a short soft tone at this gain (0 to 1), to judge a volume by. Nothing without a device. */
 void port_sound_sample(float gain);
 
+/* For a recording (ER_AUDIO_RECORD, port/audio/sound_record.h): asked before each frame's list of effects is played; it
+   gives `line` a text for each thing worth knowing. Set by port/dev/dev_sound.c, NULL without the game. */
+extern void (*port_sound_describe)(void (*line)(const char *text));
+
 #endif

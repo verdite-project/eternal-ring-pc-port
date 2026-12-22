@@ -21,4 +21,9 @@ typedef void (*IopRpcServer)(uint32_t fno, const void *send, int ssize, void *re
 /* Makes `server` answer the calls bound to sid (sceSifBindRpc's request). */
 void port_iop_register(uint32_t sid, IopRpcServer server);
 
+/* Tells `written` of what is put in the IOP's RAM (the sound's recording); NULL: nobody. A SIF DMA tells by itself, who
+   writes there directly calls port_iop_written after it. */
+void port_iop_watch(void (*written)(uint32_t iop_address, const void *bytes, uint32_t size));
+void port_iop_written(uint32_t iop_address, uint32_t size);
+
 #endif

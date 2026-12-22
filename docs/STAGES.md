@@ -55,10 +55,18 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 ## The tour
 
 `tools/stage_tour.py --exe EXE --disc DISC --out DIR` plays the stages, at most three at a time, and says which crashed,
-did not end, logged an error or drew black. Its plans: `walk` (walks, fights, casts, opens the menu), `views`
-(stands before things all over the stage), `actors` (goes to each enemy, fights and kills it), `things` (uses each prop and item, talks), `rings`, `items`. `--stages`, `--part K/N`,
-`--entrances` choose. The pictures and logs are the game's and stay on your machine. `--renderer none` is quicker, for
-everything but the pictures.
+did not end, logged an error or drew black. Its plans:
+
+- `walk` walks, fights, casts and opens the menu; `views` stands before things all over the stage; `turn` looks in eight
+  directions from the entrance and three other places.
+- `actors` goes to each enemy, fights it and kills it; `duel` stays half a minute with one of each kind, near and far, so
+  that it gets to do what it can.
+- `things` uses each prop and item and talks to people; `rings` casts every ring at somebody; `items` uses every item.
+
+`--stages`, `--part K/N` and `--entrances` choose. The pictures and logs are the game's and stay on your machine.
+`--renderer none` is quicker, for everything but the pictures. `--renderer native "--also=--compare soft"` draws each
+picture with both renderers and names those of which more than 1% differs. Look at these: close to the camera the native
+renderer cuts triangles that the PS2 leaves out ([render/DESIGN.md](render/DESIGN.md)), so they may differ much and be right.
 
 ## The story
 
@@ -92,21 +100,68 @@ they go through. After a change that quick saves do not survive, run it from ste
   folder, about 40,100 vblanks (a minute with `--fast --renderer none`).
   With `controls modern` as the file's first line the same hour was played through the port's own controls, the mouse
   turning the view: also to the end.
-- The plan `things` (goes to each prop, item and person and uses it) for stages 0 to 7, AddressSanitizer and
-  `--float-check`: clean.
+- The plan `things` for all 55 stages, AddressSanitizer and `--float-check`: clean but for stage 88, where things ask for
+  scripts that the stage does not have. Repaired, see below; clean when run again.
+- The plan `duel` for every stage that has an enemy or a person in it (all but 24, 95 and 96), 119 runs, the same way:
+  clean.
+- The plan `items` for all 55 stages with items 1 to 8 and 51 to 70, the same way: clean, the 15 test stages after that
+  same repair. The other numbers below 128 have no name, and nothing is done with them.
+- The plan `rings`, the same way: all 127 rings in stages 0 to 6, 16 and 22, and about 32 of them in each of the
+  other stages of the game and in 80 to 82, the first 32 in one stage, the next 32 in another. Clean. Not in the test
+  stages.
+- The plan `walk` with `--entrances`, the 90 entrances that scripts use and one start in each of the 18 stages
+  without any, the same way: clean.
+- The plan `turn` for all 55 stages, both renderers, 64 pictures each. Those of the game's stages were looked at
+  in the software renderer and nothing looked wrong. Black is where there is no floor and nothing beyond.
+- The plan `duel` with both renderers side by side, 5,400 pictures of the game's stages and 80 to 82, before the native
+  renderer left out what is close to the eye: 8 differed by more than 30%, one for an enemy's body, seven for effects
+  near the camera. Then all 127 rings cast in stage 5, 50 pictures each: only ring 95 filled the view, on every cast.
+  With that change in, ring 95's first 15 vblanks differ by 0.02% at most. The rest was not measured again.
 - Game over: the picture goes black and the title comes back; the game has no picture of its own for it. Continue then
   loads the save.
-- The 85 entrances that the scripts of the stages use, with `survey`: 80 stand exactly on a floor. Of the others 0:1,
+- 85 of the entrances that the scripts of the stages use, with `survey` (`--list-stages` counts 90; which five were
+  left out is not known, the walk above had them all): 80 stand exactly on a floor. Of the others 0:1,
   0:2, 16:1 and 52:1 stand on a part that is not shown when the survey is made; starting there works. Entrance 2 of
   stage 21 (from 23) is 605 above a floor that kills, and starting there does, as it is no place to stand: it is the
   ending. Stage 23 sets world flag 1478 (its own flag 6) before it leads there, and with that flag the stage's script
   holds the player, moves the camera itself and ends the game. `--do +60:flag:1478:1` before `stage:21:2` shows it. The
   rest is inferred, not compared with a PS2.
 
-Not run yet: `things` for the other stages, `rings` and `items`; bosses, the ending; the ring menu's own pages.
+Not run: `rings` in the test stages. What the bosses do in their own fights, the ending and the menus' pages are not
+what the tour is for: see The story above and [STORY_PATH.md](STORY_PATH.md).
+
+## What no run has reached
+
+Counted 2026-12-22 with clang's coverage, no renderer: the plans `walk`, `actors`, `duel` and `things` for all stages,
+`items`, all rings, the first hour, and the steps 1 to 7 of the story. Of the game's 2,762 functions 685 were never entered:
+
+- 237 that nothing in the C or in the game's tables refers to: left over in the retail game, as far as this shows.
+- 101 that are empty or belong to the debug menus.
+- **347 that the game can reach, about 10,600 lines. These are untested here.** What they are is read from their names and
+  callers:
+
+| What | Among them |
+|---|---|
+| The rings' and the other menus' pages | ring forge (`RingForge_*`), lists and descriptions of rings, status details, choice of mono or stereo |
+| Shops | `ScriptOp_OpenShop`, `ShopMenu_*` |
+| The card's bad cases | no card, card changed, no space, not formatted, load failed (`McSave_Show*`) |
+| Enemies and bosses, their attacks | the drake with its breath, the orb with its children (`Orb_*`, `OrbChild_*`, `effect_orb_*`), wind zones, `HomeReturn_WalkHome`, some reactions of wyverns, stalkers, guardians and lurkers |
+| Spells that none of the 127 rings casts | `FanBolt*`, `ForwardShockwave_Update`, `WaveSpell_*`, `ClusterSpell_*`, `HeldOrbSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update`. Probably the bosses' |
+| About 65 more particle and effect functions | `Particle_UpdateRingBurst`, `Particle_*Vortex`, `Particle_UpdateGlide` and others, probably of those same spells |
+| Scenes | a person walking to a point, the camera aimed at one, things that spin |
+| The player's death seen by the camera | `Player_StepDeathCamera`. The game over itself was played, without coverage |
+
+The list has the native renderer's five hooks too, which need a renderer to run. A function that was entered is not thereby
+tested in all it does.
 
 ## Found on the way
 
+- A script that a stage does not have was looked for beyond the end of the stage's file (`Script_StartVm`), for as long as
+  it took to find its number in whatever lay there. Now the search ends where the scripts do. Only the test stages 24,
+  60-69, 88 and 95-97 ask for such scripts.
+- Surfaces without a texture of their own (the floor's patches in stage 88, a big square in stage 99) look different in
+  the two renderers. The PS2 probably draws them with what is left in its video memory: inferred. In the stages of the
+  game none was seen.
 - What the PS2 answered from memory it should not have read is given a value: the marker of a part that has none (the
   sentries of stage 20 shot from wherever the stack said; now from the part), the floor of a stage without one, a voice
   or sequence of the sound driver that did not load.

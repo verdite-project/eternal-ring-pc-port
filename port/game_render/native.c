@@ -1,23 +1,27 @@
 /* The native renderer started, shown and read back for the host (port/include/port/native.h). */
 #include "port/native.h"
 
+#include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "port/gs_backend.h"
 #include "port/host.h"
 #include "port/native_draw.h"
+#include "port/notice.h"
+#include "port/pictures.h"
 #include "port/platform.h"
+#include "port/quicksave.h"
+#include "port/settings.h"
+#include "port/shots.h"
 #include "port/ui.h"
+#include "port/window.h"
 #include "bridge.h"
 #include "render.h"
 #include "ui.h"
 
 static int started;
 static RenderSettings settings;
-
-static void say(const char *line) {
-    port_log("%s", line);
-}
 
 /* Which colour is which draw's, for the last picture. */
 static void say_tags(void) {
@@ -30,11 +34,142 @@ static void say_tags(void) {
     }
 }
 
+/* A window's shape for the setting "window": never narrower than the game's 4:3, never wider than 32:9 */
+static float window_shape(int width, int height) {
+    const float least = 4.0f / 3.0f, most = 32.0f / 9.0f;
+    float shape = width > 0 && height > 0 ? (float)width / (float)height : least;
+
+    return shape < least ? least : shape > most ? most : shape;
+}
+
+/* The player's picture settings (port/platform/settings_table.c). The window's size; or, without a window, that of the
+   window whose picture is asked for (0: none, and the PS2's 448 lines). */
+static RenderSettings settings_for(int width, int height, int is_window) {
+    static const float shapes[] = {
+        [PORT_SHAPE_4_3] = 4.0f / 3.0f,    [PORT_SHAPE_16_9] = 16.0f / 9.0f, [PORT_SHAPE_16_10] = 16.0f / 10.0f,
+        [PORT_SHAPE_21_9] = 64.0f / 27.0f, [PORT_SHAPE_32_9] = 32.0f / 9.0f,
+    };
+    const float half_degree = 3.14159265f / 360.0f;
+    int shape = port_setting(SETTING_SHAPE), scale = port_setting(SETTING_RESOLUTION);
+    RenderSettings s = settings;
+
+    s.aspect = shape == PORT_SHAPE_WINDOW ? window_shape(width, height) : shapes[shape];
+    s.width = s.height = 0; /* (the renderer's own: as large as fits in the window) */
+    if (scale != PORT_RESOLUTION_WINDOW) {
+        s.height = 448 * scale;
+        s.width = (int)((float)s.height * s.aspect + 0.5f);
+    } else if (!is_window && width > 0 && height > 0) {
+        s.width = (int)((float)height * s.aspect + 0.5f);
+        s.width = s.width > width ? width : s.width;
+        s.height = (int)((float)width / s.aspect + 0.5f);
+        s.height = s.height > height ? height : s.height;
+    }
+    s.fov_scale = port_setting(SETTING_FIELD_OF_VIEW) == PORT_FIELD_OF_VIEW_GAME
+                      ? 1.0f
+                      : tanf((float)port_setting(SETTING_FIELD_OF_VIEW) * half_degree) / (320.0f / 512.0f);
+    if (port_native_packets_too) { /* a compared picture is the PS2's: a movie's is not strict, but as large and as wide */
+        s.aspect = 4.0f / 3.0f;
+        s.fov_scale = 1.0f;
+        s.width = s.height = 0;
+    }
+    s.vsync = port_setting(SETTING_VSYNC) != 0;
+    s.samples = port_setting(SETTING_ANTIALIASING);
+    s.anisotropy = port_setting(SETTING_ANISOTROPY);
+    s.bent_textures = port_setting(SETTING_BENT_TEXTURES) != 0;
+    return s;
+}
+
+/* Takes over what the player changed, and a new shape of the window's */
+static void read_settings(void) {
+    RenderSettings s;
+    int width = 0, height = 0;
+
+    if (port_window_is_open()) {
+        port_window_pixels(&width, &height);
+    } else {
+        port_shots_first_size(&width, &height); /* (its shape is what the game's culling widens for) */
+    }
+    s = settings_for(width, height, 1);
+    if (memcmp(&s, &settings, sizeof s) != 0) {
+        settings = s;
+        render_set_settings(&settings);
+    }
+}
+
+
+/* ---- The window ---- */
+
+static int on_window;
+
+static void start_pictures(int window) {
+    on_window = window;
+    if (window || port_options.pictures > 0) {
+        port_pictures_start(window, (double)port_options.pictures);
+    }
+}
+
+/* How large the window is, and what the menu shows in it */
+static void show_window(void) {
+    PortWindowPlace place;
+
+    if (!port_window_is_open()) {
+        return;
+    }
+    port_window_place(&place);
+    render_window_size(place.width, place.height);
+    port_pictures_screen(place.screen_width, place.screen_height, port_window_refresh_rate());
+    render_ui(port_ui_window_frame());
+}
+
+/* The graphics device does not come back: the game runs on unseen for the moment that a quick save needs, which is all
+   there is left to do for the player, and ends. (The slot's older save is in the history.) */
+#define LAST_SAVE_VBLANKS 180
+static long long blind_since = -1;
+
+static void go_blind(void) {
+    port_log("native: the graphics device is gone, and did not start again: saving and ending");
+    started = 0;
+    port_native_on = 0; /* (nothing of the game's drawing is said any more) */
+    blind_since = (long long)port_vblank_count();
+    port_quick_request_save(0);
+    if (port_ui_is_open()) {
+        port_ui_toggle(); /* (nobody sees it any more, and it may hold the game, which has to go on for the save) */
+    }
+}
+
+void port_native_blind_vblank(void) {
+    if (blind_since < 0 || (port_quick_wanted() != PORT_QUICK_NONE &&
+                            (long long)port_vblank_count() - blind_since < LAST_SAVE_VBLANKS)) {
+        return;
+    }
+    blind_since = -1;
+    port_window_say("The graphics card stopped answering and could not be started again, so Eternal Ring ends here.\n"
+                    "Where the game allowed it, your progress is in quick save 0.");
+    exit(1);
+}
+
+/* The graphics device was lost (a driver's update or crash, a card taken out): all begins anew on the window */
+static void start_again(void) {
+    port_pictures_stop();
+    port_pictures_say();
+    port_log("native: the graphics device was lost: starting again");
+    if (getenv("ER_LOSE_FOR_GOOD") != NULL || !render_restart()) { /* (developers: with ER_LOSE_PICTURE) */
+        go_blind();
+        return;
+    }
+    bridge_models_lost();
+    port_ui_textures_lost();
+    show_window();
+    start_pictures(on_window);
+    port_notice("The graphics card stopped answering, and was started again");
+}
+
 int port_native_open(void *sdl_window) {
     RenderConfig config = {0};
 
     config.sdl_window = sdl_window;
-    config.log = say;
+    config.log = port_pictures_log;
+    config.now = port_wall_seconds;
     config.validation = getenv("ER_VK_VALIDATION") != NULL; /* (developers) */
     if (!render_init(&config)) {
         return 0;
@@ -46,15 +181,19 @@ int port_native_open(void *sdl_window) {
     /* (developers: each draw in its tag's colour; and the checks of native_draw.h, whose list is said at the end) */
     settings.tags = getenv("ER_NATIVE_TAGS") != NULL;
     native_checks(getenv("ER_NATIVE_CHECKS") != NULL);
-    settings.vsync = false; /* (the game's own clock paces it) */
-    render_set_settings(&settings);
+    settings.width = -1; /* (so that they are given to it, whatever they are) */
+    read_settings();
     started = 1;
+    show_window();
+    start_pictures(sdl_window != NULL);
     return 1;
 }
 
 void port_native_close(void) {
     if (started) {
         started = 0;
+        port_pictures_stop();
+        port_pictures_say();
         if (settings.tags) {
             say_tags();
         }
@@ -64,34 +203,54 @@ void port_native_close(void) {
 }
 
 void port_native_present(void) {
-    if (started) {
-        render_ui(port_ui_window_frame());
-        (void)render_present(1.0f);
+    if (!started) {
+        return;
     }
+    port_pictures_say();
+    if (port_pictures_lost()) {
+        start_again();
+        return;
+    }
+    read_settings();
+    show_window();
+    port_pictures_wake();
 }
 
 int port_native_window_picture(uint32_t *rgba, int width, int height) {
+    RenderSettings as;
+    int got;
+
     if (!started) {
         return 0;
     }
+    read_settings();
+    as = settings_for(width, height, 0);
+    render_set_settings(&as);
     render_ui(port_ui_frame(width, height));
-    return render_read_window(1.0f, rgba, width, height);
+    got = render_read_window(1.0f, rgba, width, height);
+    render_set_settings(&settings);
+    return got;
 }
 
 int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
-    RenderSettings as = settings;
+    return port_native_picture_at(1.0f, strict, rgba, width, height);
+}
+
+int port_native_picture_at(float t, int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
+    RenderSettings as;
     int w, h, got;
 
     if (!started) {
         return 0;
     }
+    read_settings();
+    as = settings;
     if (strict) {
         as.strict = true;
-        as.half_line = bridge_half_line();
         render_set_settings(&as);
     }
     render_picture_size(&w, &h);
-    got = (uint64_t)w * (uint64_t)h <= PORT_GS_FRAME_PIXELS && render_read_picture(1.0f, rgba, w, h);
+    got = (uint64_t)w * (uint64_t)h <= PORT_GS_FRAME_PIXELS && render_read_picture(t, rgba, w, h);
     if (strict) {
         render_set_settings(&settings);
     }

@@ -128,6 +128,13 @@ int port_window_is_open(void) {
     return window != NULL;
 }
 
+void port_window_pixels(int *width, int *height) {
+    *width = *height = 0;
+    if (window != NULL && !SDL_GetWindowSizeInPixels(window, width, height)) {
+        *width = *height = 0;
+    }
+}
+
 static void open_gamepad(SDL_JoystickID id) {
     gamepad = SDL_OpenGamepad(id);
     if (gamepad == NULL) {
@@ -188,6 +195,30 @@ void port_window_set_fullscreen(int on) {
     }
 }
 
+/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
+static void show_box(const char *title, const char *text) {
+    const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+
+    if (size_count > 0 || (driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0))) {
+        return;
+    }
+    if (window != NULL) {
+        (void)SDL_SetWindowRelativeMouseMode(window, false);
+    }
+    (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, window);
+}
+
+void port_window_say_fatal(const char *text) {
+    show_box("Eternal Ring cannot go on", text);
+}
+
+void port_window_say(const char *text) {
+    port_log("%s", text);
+    if (window != NULL) {
+        show_box("Eternal Ring", text);
+    }
+}
+
 double port_window_refresh_rate(void) {
     const SDL_DisplayMode *mode = window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
 
@@ -243,6 +274,51 @@ static void note_size(void) {
     }
 }
 
+/* A moment of SDL's clock on the program's */
+static double moment_of(uint64_t timestamp) {
+    double ago = ((double)SDL_GetTicksNS() - (double)timestamp) * 1e-9;
+
+    return port_wall_seconds() - (ago > 0.0 ? ago : 0.0);
+}
+
+static void mouse_moved(const SDL_Event *event) {
+    cursor_moved_ms = SDL_GetTicks();
+    if (mouse_held) {
+        port_play_mouse_motion(moment_of(event->motion.timestamp), event->motion.xrel, event->motion.yrel);
+    }
+}
+
+int port_window_read_mouse(void) {
+    SDL_Event moved[64];
+    int count;
+
+    if (window == NULL || !mouse_held) {
+        return 0;
+    }
+    SDL_PumpEvents(); /* (the others stay in SDL's queue for port_window_events) */
+    while ((count = SDL_PeepEvents(moved, 64, SDL_GETEVENT, SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION)) > 0) {
+        for (int i = 0; i < count; i++) {
+            mouse_moved(&moved[i]);
+        }
+    }
+    port_play_mouse_motion(port_wall_seconds(), 0.0f, 0.0f);
+    return 1;
+}
+
+void port_window_place(PortWindowPlace *place) {
+    const SDL_DisplayMode *mode = window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+
+    memset(place, 0, sizeof(*place));
+    if (window != NULL && (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) == 0 &&
+        !SDL_GetWindowSizeInPixels(window, &place->width, &place->height)) {
+        place->width = place->height = 0;
+    }
+    if (mode != NULL) {
+        place->screen_width = (int)((float)mode->w * mode->pixel_density + 0.5f);
+        place->screen_height = (int)((float)mode->h * mode->pixel_density + 0.5f);
+    }
+}
+
 static void handle_events(void) {
     SDL_Event event;
 
@@ -282,10 +358,7 @@ static void handle_events(void) {
             }
             break;
         case SDL_EVENT_MOUSE_MOTION:
-            cursor_moved_ms = SDL_GetTicks();
-            if (mouse_held) {
-                port_play_mouse_motion(event.motion.xrel, event.motion.yrel);
-            }
+            mouse_moved(&event);
             break;
         default:
             break;
@@ -363,6 +436,14 @@ static void upload(const PortGsFrame *frame) {
     }
 }
 
+void port_window_events(void) {
+    if (window != NULL) {
+        handle_events();
+        hold_mouse();
+        hide_cursor();
+    }
+}
+
 void port_window_present(const PortGsFrame *frame) {
     SDL_FRect rect;
 
@@ -370,9 +451,7 @@ void port_window_present(const PortGsFrame *frame) {
         return;
     }
     follow_sizes();
-    handle_events();
-    hold_mouse();
-    hide_cursor();
+    port_window_events();
     if (renderer == NULL) {
         return;
     }

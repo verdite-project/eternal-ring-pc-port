@@ -7,6 +7,8 @@
 int port_shots_options(const char *dir, const char *sizes);
 /* 1 when this run makes them: the renderer must keep each vblank's picture. */
 int port_shots_on(void);
+/* The first size asked for; 0 x 0 when this run makes none. */
+void port_shots_first_size(int *width, int *height);
 /* Writes DIR/<name>_<W>x<H>.png for each size. */
 void port_shots_take(const char *name);
 

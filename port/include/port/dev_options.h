@@ -59,6 +59,7 @@ typedef struct {
     int give_all;    /* --give all */
     int float_check; /* --float-check: port/dev/float_check.c */
     int list_stages; /* --list-stages */
+    const char *dump_state; /* --dump-state: port/dev/state_dump.c */
     DevAction actions[DEV_MAX_ACTIONS];
     int action_count;
     const char *route; /* --route FILE: port/dev/route.c */
@@ -77,5 +78,9 @@ int dev_option_action(const char *text, DevAction *action); /* WHEN:VERB[:...], 
 int port_dev_list_stages(void);
 /* Lets the calling thread's float operations trap that the EE answers otherwise; again each frame. */
 void port_dev_float_check(void);
+/* What the game knows of its sounds, for a recording (port_sound_describe). */
+void port_dev_describe_sounds(void (*line)(const char *text));
+/* --dump-state, at the end of the run */
+void port_dev_dump_state(void);
 
 #endif

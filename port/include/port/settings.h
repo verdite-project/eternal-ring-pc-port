@@ -28,6 +28,7 @@ typedef enum {
     SETTING_FULLSCREEN,
     SETTING_SHAPE,
     SETTING_FIELD_OF_VIEW,
+    SETTING_DRAW_DISTANCE,
     SETTING_ANTIALIASING,
     SETTING_ANISOTROPY,
     SETTING_FRAME_RATE,
@@ -49,6 +50,7 @@ enum { PORT_RENDERER_SOFT, PORT_RENDERER_NATIVE, PORT_RENDERER_GS };
 enum { PORT_SHAPE_4_3, PORT_SHAPE_16_9, PORT_SHAPE_16_10, PORT_SHAPE_21_9, PORT_SHAPE_32_9, PORT_SHAPE_WINDOW };
 #define PORT_RESOLUTION_WINDOW 0   /* as many lines as the window has */
 #define PORT_FRAME_RATE_SCREEN 0   /* as many pictures as the screen shows */
+#define PORT_FRAME_RATE_GAME 1     /* the game's own: each of its frames once, nothing between */
 #define PORT_FIELD_OF_VIEW_GAME 64 /* the game's own: 2 atan(320 / 512) */
 
 typedef enum {

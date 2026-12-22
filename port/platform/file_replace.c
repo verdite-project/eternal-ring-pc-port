@@ -3,7 +3,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#define _GNU_SOURCE /* (fsync under -std=c99) */
+#include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
+#include <unistd.h>
 #endif
 
 #include "port/file_replace.h"
@@ -14,10 +18,22 @@ static int held_open(DWORD error) {
     return error == ERROR_SHARING_VIOLATION || error == ERROR_ACCESS_DENIED || error == ERROR_LOCK_VIOLATION;
 }
 
+/* The new file's bytes on the disk before its name is: after a power cut an empty file would stand for the old one */
+static void flush(const char *temp) {
+    HANDLE file = CreateFileA(temp, GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL,
+                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+
+    if (file != INVALID_HANDLE_VALUE) {
+        (void)FlushFileBuffers(file);
+        CloseHandle(file);
+    }
+}
+
 int port_replace_file(const char *temp, const char *path) {
     DWORD waited_ms = 0;
     DWORD pause_ms = 10;
 
+    flush(temp);
     for (;;) {
         if (MoveFileExA(temp, path, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
             return 1;
@@ -33,7 +49,30 @@ int port_replace_file(const char *temp, const char *path) {
     }
 }
 #else
+static void flush(const char *path, int flags) {
+    int file = open(path, flags | O_CLOEXEC);
+
+    if (file >= 0) {
+        (void)fsync(file);
+        close(file);
+    }
+}
+
+/* The new file's bytes on the disk before its name is: after a power cut an empty file would stand for the old one.
+   Then the folder, which holds the name. */
 int port_replace_file(const char *temp, const char *path) {
-    return rename(temp, path) == 0;
+    const char *slash = strrchr(path, '/');
+    char folder[4096] = ".";
+
+    flush(temp, O_WRONLY);
+    if (rename(temp, path) != 0) {
+        return 0;
+    }
+    if (slash != NULL && (size_t)(slash - path) + 2 <= sizeof(folder)) {
+        memcpy(folder, path, (size_t)(slash - path) + 1);
+        folder[slash - path + 1] = 0;
+    }
+    flush(folder, O_RDONLY | O_DIRECTORY);
+    return 1;
 }
 #endif
