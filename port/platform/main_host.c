@@ -21,6 +21,7 @@
 #include "port/mc_fault.h"
 #include "port/log_file.h"
 #include "port/log_ring.h"
+#include "port/menu_sounds.h"
 #include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
@@ -492,6 +493,7 @@ int main(int argc, char **argv) {
     }
     /* a headless run is silent */
     port_sound_describe = port_dev_describe_sounds;
+    port_menu_sound_play = port_game_menu_sound;
     if (dev_options.console) {
         port_console_start();
     }

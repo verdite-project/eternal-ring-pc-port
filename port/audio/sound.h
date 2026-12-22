@@ -67,6 +67,16 @@ float sound_get_volume(SoundVolume which);
 typedef void (*SoundStateFn)(void *user, void *data, size_t size);
 void sound_state(SoundStateFn bytes, void *user);
 
+/* An effect by itself, the sound left as it is, to the bit: `out` gets the first `frames` frames of what `list` (a list
+   of effects as the game writes it for command 0x1080) would add to the sound from here on, at full volume. What sounds
+   already is taken away from it. `rest` starts as zeroes; given again while the sound has not gone on, it saves half
+   the work. 0: no memory. */
+typedef struct {
+    int16_t *frames; /* what sounds without the effect; the caller frees it */
+    int count;
+} SoundRest;
+int sound_effect_alone(const void *list, int size, int16_t *out, int frames, SoundRest *rest);
+
 /* What is playing, for the tests, the tool and a debug menu */
 typedef struct {
     int voices;       /* SPU2 voices whose envelope is above 0 */
