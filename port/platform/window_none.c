@@ -15,6 +15,11 @@ void *port_window_handle(void) {
 void port_window_close(void) {
 }
 
+int port_window_hidden_sizes(const char *text) {
+    (void)text;
+    return 0;
+}
+
 int port_window_is_open(void) {
     return 0;
 }

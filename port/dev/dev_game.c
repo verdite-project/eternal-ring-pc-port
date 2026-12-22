@@ -11,6 +11,7 @@
 #include "game/gfx.h"
 #include "game/input.h"
 #include "game/item.h"
+#include "game/libdev.h"
 #include "game/math.h"
 #include "game/player.h"
 #include "game/ring.h"
@@ -254,6 +255,9 @@ static void do_action(const DevAction *action) {
         break;
     case DEV_GIVE:
         give(action->number, action->count);
+        break;
+    case DEV_GAIN:
+        Player_GainExp(action->number, 0);
         break;
     case DEV_WEAPON:
         CdArchive_WaitAll();

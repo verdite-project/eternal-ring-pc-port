@@ -259,6 +259,7 @@ add_library(er_port STATIC
     port/platform/notice.c
     port/platform/pacing.c
     port/platform/play_input.c
+    port/platform/window_size.c
     port/platform/png.c
     port/platform/quick_history.c
     port/platform/quick_history_rules.c
@@ -433,9 +434,11 @@ if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
-        port/platform/play_input.c port/platform/input.c
-        LIBS SDL3::SDL3 m)
+        port/platform/play_input.c port/platform/input.c port/platform/window_size.c
+        LIBS SDL3::SDL3 er_cjson m)
+    set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
+er_test(window_size port/platform/window_size.c LIBS er_cjson)
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
 er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr

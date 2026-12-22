@@ -13,7 +13,10 @@
 #include "port/input.h"
 #include "port/platform.h"
 #include "port/play_input.h"
+#include "port/settings.h"
 #include "port/window.h"
+#include "port/window_size.h"
+#include "cJSON.h"
 
 /* the program's, which the window calls */
 void port_log(const char *format, ...) {
@@ -32,6 +35,20 @@ void port_fatal(const char *file, int line, const char *format, ...) {
 }
 
 void port_gs_shutdown(void) {
+}
+
+/* settings.json's object "window" */
+static cJSON *kept;
+
+const cJSON *port_settings_object(const char *name) {
+    (void)name;
+    return kept;
+}
+
+void port_settings_set_object(const char *name, cJSON *object) {
+    (void)name;
+    cJSON_Delete(kept);
+    kept = object;
 }
 
 static int failures;
@@ -64,11 +81,50 @@ static void action_for_menu(int action) {
     last_action = action;
 }
 
+/* where the game's picture, all white, is in the window */
+static int look_at_picture;
+static SDL_Rect lit;
+
+static int is_lit(SDL_Surface *seen, int x, int y) {
+    Uint8 r, g, b, a;
+
+    CHECK(SDL_ReadSurfacePixel(seen, x, y, &r, &g, &b, &a));
+    CHECK((r == 255 && g == 255 && b == 255) || (r == 0 && g == 0 && b == 0));
+    return r == 255;
+}
+
+static void measure(SDL_Surface *seen) {
+    int left = 0, right = seen->w, top = 0, bottom = seen->h;
+
+    while (left < right && !is_lit(seen, left, seen->h / 2)) {
+        left++;
+    }
+    while (right > left && !is_lit(seen, right - 1, seen->h / 2)) {
+        right--;
+    }
+    while (top < bottom && !is_lit(seen, seen->w / 2, top)) {
+        top++;
+    }
+    while (bottom > top && !is_lit(seen, seen->w / 2, bottom - 1)) {
+        bottom--;
+    }
+    lit = (SDL_Rect){left, top, right - left, bottom - top};
+}
+
 static void draw_menu(void *sdl_renderer) {
     int width = 0, height = 0;
 
     CHECK(SDL_GetCurrentRenderOutputSize(sdl_renderer, &width, &height) && width > 0 && height > 0);
     draws++;
+    if (look_at_picture) {
+        SDL_Surface *seen = SDL_RenderReadPixels(sdl_renderer, NULL);
+
+        CHECK(seen != NULL && seen->w == width && seen->h == height);
+        if (seen != NULL) {
+            measure(seen);
+            SDL_DestroySurface(seen);
+        }
+    }
 }
 
 static void press(SDL_Scancode code) {
@@ -291,6 +347,97 @@ static void gamepad(void) {
     port_input_host_rumble(1.0f, 1.0f); /* (no gamepad: nothing) */
 }
 
+/* The picture is as large as fits in 4:3, in the middle, whatever the window's shape and the picture's own size */
+static void shapes(void) {
+    static uint32_t white[640 * 448];
+    static const struct {
+        int width, height;
+        SDL_Rect picture;
+    } cases[] = {
+        {640, 480, {0, 0, 640, 480}},     {1920, 1080, {240, 0, 1440, 1080}}, {800, 1200, {0, 300, 800, 600}},
+        {320, 240, {0, 0, 320, 240}},     {3440, 1440, {760, 0, 1920, 1440}},
+    };
+    PortGsFrame frame;
+
+    memset(&frame, 0, sizeof(frame));
+    memset(white, 0xFF, sizeof(white));
+    frame.rgba = white;
+    look_at_picture = 1;
+    for (size_t i = 0; i < SDL_arraysize(cases); i++) {
+        const SDL_Rect *want = &cases[i].picture;
+
+        CHECK(SDL_SetWindowSize(port_window_handle(), cases[i].width, cases[i].height));
+        CHECK(SDL_SyncWindow(port_window_handle()));
+        frame.width = 640;
+        frame.height = i % 2 == 0 ? 448 : 224;
+        port_window_present(&frame);
+        if (abs(lit.x - want->x) > 1 || abs(lit.y - want->y) > 1 || abs(lit.w - want->w) > 1 ||
+            abs(lit.h - want->h) > 1) {
+            fprintf(stderr, "a window of %dx%d: the picture is at %d,%d, %dx%d\n", cases[i].width, cases[i].height,
+                    lit.x, lit.y, lit.w, lit.h);
+            failures++;
+        }
+    }
+    look_at_picture = 0;
+}
+
+/* Another window comes to the front and goes again: the game gets nothing, and what was held is let go first */
+static void focus(void) {
+    key(SDL_SCANCODE_W, true);
+    key(SDL_SCANCODE_F, true);
+    step(1);
+    CHECK(move.forward == 1.0f && (buttons & PAD_CROSS) != 0);
+    CHECK(SDL_HideWindow(port_window_handle())); /* (the dummy driver's way to lose the keyboard) */
+    CHECK(SDL_GetKeyboardFocus() == NULL);
+    mouse(50.0f, 0.0f);
+    step(1);
+    step(1);
+    CHECK(move.forward == 0.0f && move.mouse_turn == 0.0f && buttons == 0);
+    CHECK(!SDL_GetWindowRelativeMouseMode(port_window_handle()));
+    CHECK(SDL_ShowWindow(port_window_handle()));
+    CHECK(SDL_GetKeyboardFocus() == port_window_handle());
+    ((bool *)SDL_GetKeyboardState(NULL))[SDL_SCANCODE_F] = true;
+    step(1);
+    step(1);
+    CHECK(move.forward == 0.0f && buttons == 0);
+    key(SDL_SCANCODE_F, false);
+    step(1);
+    key(SDL_SCANCODE_F, true);
+    step(1);
+    CHECK((buttons & PAD_CROSS) != 0);
+    key(SDL_SCANCODE_F, false);
+    step(1);
+}
+
+/* Alt and Enter is F11, once, and Enter is then not the game's */
+static void alt_enter(void) {
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type = SDL_EVENT_KEY_DOWN;
+    event.key.scancode = SDL_SCANCODE_RETURN;
+    event.key.down = true;
+    event.key.mod = SDL_KMOD_LALT;
+    last_action = -1;
+    CHECK(SDL_PushEvent(&event));
+    ((bool *)SDL_GetKeyboardState(NULL))[SDL_SCANCODE_RETURN] = true;
+    step(0);
+    step(0);
+    CHECK(last_action == ACTION_FULLSCREEN && port_input_last().buttons == 0);
+    last_action = -1;
+    event.key.repeat = true;
+    CHECK(SDL_PushEvent(&event));
+    step(0);
+    CHECK(last_action == -1);
+    key(SDL_SCANCODE_RETURN, false);
+    step(0);
+    key(SDL_SCANCODE_RETURN, true);
+    step(0);
+    CHECK(last_action == -1 && port_input_last().buttons != 0);
+    key(SDL_SCANCODE_RETURN, false);
+    step(1);
+}
+
 /* none of SDL's drivers for real controllers */
 static void no_real_controllers(void) {
     static const char *const hints[] = {
@@ -304,24 +451,41 @@ static void no_real_controllers(void) {
     CHECK(SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_DEVICE, "/nowhere", SDL_HINT_OVERRIDE));
 }
 
+/* Opens the window on the dummy driver, or not at all. SDL forgets its hints when it quits, so they are given again
+   each time: without them the machine's own driver would show a window. */
+static int open_unseen(void) {
+    const char *driver;
+
+    /* in the environment too, by SDL3's name and SDL2's, which SDL_Quit does not touch */
+    if (SDL_setenv_unsafe("SDL_VIDEO_DRIVER", "dummy", 1) != 0 ||
+        SDL_setenv_unsafe("SDL_VIDEODRIVER", "dummy", 1) != 0) {
+        fprintf(stderr, "the environment cannot be set\n");
+        exit(1);
+    }
+    if (!SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) ||
+        (driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER)) == NULL || strcmp(driver, "dummy") != 0) {
+        fprintf(stderr, "no dummy video driver to ask for\n");
+        exit(1);
+    }
+    no_real_controllers();
+    if (!port_window_open(0)) {
+        return 0;
+    }
+    CHECK(strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
+    return 1;
+}
+
 int main(void) {
     static const PortWindowMenu menu = {is_open, event_for_menu, action_for_menu, draw_menu};
     static uint32_t pixels[640 * 480];
     PortGsFrame frame;
     PortPadState pad;
 
-    /* (before SDL starts: no other driver is tried) */
-    if (!SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE)) {
-        fprintf(stderr, "no dummy video driver to ask for\n");
-        return 1;
-    }
-    no_real_controllers();
     CHECK(!port_window_is_open());
-    if (!port_window_open(0)) {
+    if (!open_unseen()) {
         return 1;
     }
     CHECK(port_window_is_open() && port_window_handle() != NULL);
-    CHECK(strcmp(SDL_GetCurrentVideoDriver(), "dummy") == 0);
 
     memset(&frame, 0, sizeof(frame));
     port_window_present(&frame); /* nothing scanned out yet */
@@ -379,11 +543,29 @@ int main(void) {
     open_now = 0;
     picture = frame;
     keys_and_mouse();
+    focus();
+    alt_enter();
+    shapes();
     gamepad();
 
     port_window_set_menu(NULL);
+    /* the size is kept, but not that of fullscreen */
+    CHECK(SDL_SetWindowSize(port_window_handle(), 1000, 700));
+    port_window_present(&frame);
+    port_window_set_fullscreen(1);
+    CHECK(SDL_SyncWindow(port_window_handle()));
+    port_window_present(&frame);
     port_window_close();
     CHECK(!port_window_is_open());
+    CHECK(port_window_kept_size().width == 1000 && port_window_kept_size().height == 700);
+    CHECK(open_unseen());
+    if (port_window_is_open()) {
+        int width = 0, height = 0;
+
+        CHECK(SDL_GetWindowSize(port_window_handle(), &width, &height) && width == 1000 && height == 700);
+        port_window_close();
+    }
+    port_settings_set_object("window", NULL);
     if (failures == 0) {
         printf("window: ok\n");
     }

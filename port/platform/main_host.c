@@ -90,6 +90,7 @@ static void usage(FILE *out) {
         "  --shots DIR        where --keys' shots go: pictures of the window's contents, menu included, in the sizes\n"
         "                     of --shot-sizes WxH,... (1280x720)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
+        "  --window-sizes P:WxH,...  (developers) a hidden window, this large from picture P on\n"
         "  --act V:ACTION[=AMOUNT][:H]  (developers) a play action by its name in settings.json, e.g.\n"
         "                     700:walk_forward=0.5:60 (repeatable); play then goes by the port's controls\n"
         "  --mouse V:DX,DY[:H] (developers) the mouse moved so many pixels over H vblanks (1), in play\n"
@@ -149,6 +150,7 @@ static const char *quick_save_at, *quick_load;
 
 /* --shots and --shot-sizes */
 static const char *shots, *shot_sizes;
+static int hidden_window; /* --window-sizes */
 
 static void bad_option(const char *option, const char *wants, const char *got) {
     fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
@@ -249,6 +251,13 @@ static void parse_options(int argc, char **argv) {
                 if (!dev_option_start_stage(value)) {
                     bad_option(arg, "N[:ENTRANCE] or N:X,Y,Z[,YAW[,PITCH]]", value);
                 }
+                known = 1;
+            } else if (strcmp(arg, "--window-sizes") == 0) {
+                if (!port_window_hidden_sizes(value)) {
+                    bad_option(arg, "PICTURE:WIDTHxHEIGHT,... (and a build with SDL3)", value);
+                }
+                hidden_window = 1;
+                port_options.no_audio = 1; /* (nobody is there to hear it) */
                 known = 1;
             } else if (strcmp(arg, "--act") == 0) {
                 if (!port_play_script_add(value)) {
@@ -437,7 +446,7 @@ int main(int argc, char **argv) {
 #endif
     parse_options(argc, argv);
 #ifdef _WIN32
-    if (port_options.headless) { /* nobody is there to click a box away */
+    if (port_options.headless || hidden_window) { /* nobody is there to click a box away */
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     }
 #endif

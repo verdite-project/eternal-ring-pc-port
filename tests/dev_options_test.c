@@ -36,6 +36,8 @@ int main(void) {
 
     CHECK(dev_option_do("+60:cast:12") && last()->verb == DEV_CAST && last()->number == 12 && last()->when == 60 &&
           last()->after_start);
+    CHECK(dev_option_do("+5:gain:5000") && last()->verb == DEV_GAIN && last()->number == 5000);
+    CHECK(!dev_option_do("+5:gain"));
     CHECK(dev_option_do("900:kill") && last()->number == -1 && !last()->after_start);
     CHECK(dev_option_do("900:kill:4") && last()->number == 4);
     CHECK(dev_option_do("+1:touch:item:7") && last()->kind == DEV_ITEM && last()->number == 7);
