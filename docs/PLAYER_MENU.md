@@ -47,6 +47,8 @@ second copy of the game on the same data folder, a test and a developer's run wr
 When such a run crashes or cannot go on, a page says so, shows the end of the log and offers to start again or to open
 the log's folder (`port/ui/stopped_page.cpp`). The page is the program started anew with the reason in `ER_CRASH_WHY`
 (`port/platform/crash.c`): nothing of the broken run is needed for it.
+A crash never becomes a hang: when the report is not done in five seconds the page is started all the same, and on Windows
+the program is ended at eight.
 
 ## How it is made
 
