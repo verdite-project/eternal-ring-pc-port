@@ -28,8 +28,9 @@ done
 
 # no folder of this machine in the program; the C++ library inside it; its SDL3 is the one beside it
 map="-ffile-prefix-map=$root/= -ffile-prefix-map=$out/=out/ -ffile-prefix-map=$sdl3=SDL3"
+# (cstddef: Ubuntu 22.04's C++ headers do not bring size_t along, which port/render/texmem.h counts on)
 cmake -S "$root" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_PREFIX_PATH="$sdl3" \
-    -DCMAKE_REQUIRE_FIND_PACKAGE_SDL3=ON -DCMAKE_C_FLAGS="$map" -DCMAKE_CXX_FLAGS="$map" -DER_VERSION="${ER_VERSION:-}" \
+    -DCMAKE_REQUIRE_FIND_PACKAGE_SDL3=ON -DCMAKE_C_FLAGS="$map" -DCMAKE_CXX_FLAGS="$map -include cstddef" -DER_VERSION="${ER_VERSION:-}" \
     -DCMAKE_EXE_LINKER_FLAGS="-static-libstdc++ -static-libgcc" \
     -DCMAKE_BUILD_WITH_INSTALL_RPATH=ON -DCMAKE_INSTALL_RPATH='$ORIGIN' "$@"
 cmake --build "$build" --target eternal-ring ${JOBS:+-j "$JOBS"}
