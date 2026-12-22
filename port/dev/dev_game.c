@@ -337,6 +337,22 @@ static void do_action(const DevAction *action) {
     }
 }
 
+int dev_do_text(const char *text) {
+    DevAction action;
+    char timed[128];
+
+    snprintf(timed, sizeof(timed), "0:%s", text);
+    if (!dev_option_action(timed, &action)) {
+        return 0;
+    }
+    if (action.verb == DEV_PRESS) {
+        snprintf(timed, sizeof(timed), "%lld:%s", (long long)port_vblank_count() + 2, action.text);
+        return port_input_script_add(timed);
+    }
+    do_action(&action);
+    return 1;
+}
+
 /* the pad's part of --do, in --press's words with the vblank before them */
 static void schedule_presses(int after_start) {
     for (int i = 0; i < dev_options.action_count; i++) {

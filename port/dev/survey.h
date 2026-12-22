@@ -25,6 +25,15 @@ void dev_model_middle(struct ModelInstance *model, float *middle);
 /* --route's file, and its part of each frame (port/dev/route.c) */
 void dev_route_load(const char *path);
 void dev_route_frame(void);
+/* What port/dev/story.c needs of it: turn to a place (and go there), 1 when it is before the player; walk to x, z by the
+   way the search finds; press a button, 0 when the last press was just now. */
+int dev_route_steer(const float *target, int go, int look);
+int dev_route_go(float x, float z, float near);
+int dev_route_tap(const char *button);
+/* A line of the file whose word route.c does not know: 1 done, 0 not yet, -1 not a word of the story's either */
+int dev_story_word(const char *word, const char *text, long long began, long long now);
+/* One of --do's actions, VERB[:...], at once; 0 when it is not understood */
+int dev_do_text(const char *text);
 /* Logs the stage's light, fog and kinds of floor, and the floor under each entrance. */
 void dev_survey(void);
 

@@ -1,0 +1,13 @@
+# The door that wakes the first boss (enemy 20) in stage 1, with what is found on the way: one ring, some herbs
+level 6
+do give:301
+do give:51:3
+do wear:1:1
+do near:prop:0
+use prop 0
+until free = 1
+check flag1.2 = 8
+boss 0
+until free = 1
+save 0
+end

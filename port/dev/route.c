@@ -456,6 +456,22 @@ static int walk(f32 x, f32 z, f32 near) {
     return 0;
 }
 
+/* for port/dev/story.c */
+int dev_route_steer(const float *target, int go, int look) {
+    return steer(target, go, look);
+}
+
+int dev_route_go(float x, float z, float near) {
+    return walk(x, z, near);
+}
+
+int dev_route_tap(const char *button) {
+    long long last = tapped;
+
+    tap(button);
+    return tapped != last;
+}
+
 static long long free_since;
 static int aimed_line = -1;
 static long long aimed_since;
@@ -500,7 +516,7 @@ void dev_route_frame(void) {
     long long now = (long long)port_vblank_count();
     char word[32] = "", kind[32] = "";
     f32 a = 0.0f, b = 0.0f, c = 150.0f;
-    int number = 0, done = 0;
+    int number = 0, done = 0, extra;
     const char *text;
 
     if (line_at >= line_count) {
@@ -551,6 +567,8 @@ void dev_route_frame(void) {
             free_since = line_began;
         }
         done = now - free_since > 60;
+    } else if ((extra = dev_story_word(word, text, line_began, now)) >= 0) {
+        done = extra;
     } else if (strcmp(word, "fight") == 0) {
         fighting = sscanf(text, "%*s %31s", kind) == 1 && strcmp(kind, "on") == 0;
         done = 1;
