@@ -21,7 +21,7 @@ whose draw it is (`NativeModel_SetOwner`), so that a particle can be found again
 
 | the game's function | the bridge's | |
 | --- | --- | --- |
-| `Display_SwapBuffers`, `Display_SwapMainBuffer` | `native_frame_end`, `native_frame_begin` | the clear colour, TEST and half line from the draw environment |
+| `Display_SwapBuffers`, `Display_SwapMainBuffer` | `native_frame_end`, `native_frame_begin` | TEST and half line from the draw environment; the clear colour of context 2 where both clear (`Display_SwapBuffers`): it is the one that stays |
 | `Vram_BackupFrame` | `native_frame_backup` | block 0x1180 is the kept frame from then on |
 | `Vram_RestoreFrame` | `native_frame_restore` | the kept frame over all of this one |
 | `GsState_SetAlpha`, `_SetTest`, `_SetFogColor`, `_SetStageDefaults`, `_SetBlackFogDefaults` | `native_alpha`, `native_test`, `native_fog_colour` | context 1 is 1, anything else 2 |
