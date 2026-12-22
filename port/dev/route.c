@@ -417,7 +417,7 @@ static void tap(const char *button) {
     if (now >= tapped + 16) {
         tapped = now;
         if (modern && game_work_state.clock_pause_b == 0) {
-            act(strcmp(button, "triangle") == 0 ? "attack" : "interact", 6);
+            act(strcmp(button, "triangle") == 0 ? "attack" : strcmp(button, "square") == 0 ? "cast" : "interact", 6);
         } else {
             hold(button, 6);
         }

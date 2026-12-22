@@ -106,7 +106,7 @@ static int holds(const char *text, char *said, size_t size) {
 
 /* ---- Fighting one enemy -------------------------------------------------------------------------- */
 static struct {
-    int actor, spells_only, swings, casts, healed;
+    int actor, swings, casts, healed;
     s16 last_health, last_hp, lowest_hp;
     long long began, last_hurt, last_log, back_until, last_back;
 } bout = {.actor = -1};
@@ -164,7 +164,9 @@ static void bout_line(const char *what) {
              bout.healed, (long long)port_vblank_count() - bout.began);
 }
 
-static int fight_to_end(int actor, int spells_only, long long now, long long patience) {
+enum { WITH_BLOWS, WITH_SPELLS, STANDING }; /* STANDING: spells from where the player is, as on a roof below a flying one */
+
+static int fight_to_end(int actor, int how, long long now, long long patience) {
     ActorCtrl *ctrl = &active_actor_slots[actor];
     ModelInstance *model = &stage_actor_model_slots[actor];
     f32 aim[4], far;
@@ -173,7 +175,6 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
     if (bout.actor != actor) {
         memset(&bout, 0, sizeof(bout));
         bout.actor = actor;
-        bout.spells_only = spells_only;
         bout.began = bout.last_hurt = bout.last_log = now;
         bout.last_health = ctrl->health;
         bout.lowest_hp = game_work_state.cur_hp;
@@ -209,6 +210,12 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
              : game_camera.pos[1] > model->pos[1]               ? model->pos[1] - model->height * 0.1f
                                                                 : game_camera.pos[1]; /* (level, when it is tall) */
     far = hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) - model->radius;
+    if (how == STANDING) {
+        if (hypotf(far + model->radius, aim[1] - game_camera.pos[1]) < 4000.0f && dev_route_steer(aim, 0, 1)) {
+            bout.casts += dev_story_cast();
+        }
+        return 0;
+    }
     if (now > bout.last_back + 60 && dev_gathered_wall_between(game_camera.pos, model->pos) == 0 &&
         fabsf(aim[1] - game_camera.pos[1]) > (far + model->radius) * 1.2f) {
         bout.back_until = now + 20; /* it flies over the player's head: where the view reaches it */
@@ -222,9 +229,10 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
         dev_route_back();
         return 0;
     }
-    blocked = far > 200.0f && dev_gathered_wall_between(game_camera.pos, model->pos); /* (an eye in its door is near one) */
+    /* (an eye in its door is near a wall) */
+    blocked = far > (how == WITH_SPELLS ? 700.0f : 200.0f) && dev_gathered_wall_between(game_camera.pos, model->pos);
     /* (nearer when the spells do nothing: they may hit a corner) */
-    if (blocked || far > (spells_only || can_cast() ? now - bout.last_hurt > 1500 ? 250.0f : 900.0f : 130.0f)) {
+    if (blocked || far > (how == WITH_SPELLS ? now - bout.last_hurt > 1500 ? 250.0f : 900.0f : 130.0f)) {
         dev_route_go(aim[0], aim[2], model->radius + 100.0f); /* (it turns the player its own way) */
         return 0;
     }
@@ -234,7 +242,7 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
     }
     if (dev_story_cast()) {
         bout.casts++;
-    } else if (!spells_only && far < 220.0f) {
+    } else if (how == WITH_BLOWS && far < 220.0f) {
         bout.swings += dev_route_tap("triangle");
     }
     return 0;
@@ -348,11 +356,11 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
             return 1;
         }
         if (value_of("free", &yes)) {
-            fight_to_end(number, 1, now, PATIENCE);
+            fight_to_end(number, WITH_SPELLS, now, PATIENCE);
         }
         return 0;
     }
-    if (strcmp(word, "boss") == 0) { /* boss ACTOR [spells] [within VBLANKS] */
+    if (strcmp(word, "boss") == 0) { /* boss ACTOR [spells|stand] [within VBLANKS] */
         const char *within = strstr(rest, "within ");
 
         if (sscanf(rest, "%d %15s", &number, mode) < 1 || number < 0 || number >= stage_control->active_slots) {
@@ -370,31 +378,34 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
             }
             return 0;
         }
-        return fight_to_end(number, strcmp(mode, "spells") == 0, now, within != NULL ? atoi(within + 7) : 4 * PATIENCE);
+        return fight_to_end(number,
+                            strcmp(mode, "spells") == 0  ? WITH_SPELLS
+                            : strcmp(mode, "stand") == 0 ? STANDING
+                                                         : WITH_BLOWS,
+                            now, within != NULL ? atoi(within + 7) : 4 * PATIENCE);
     }
     if (strcmp(word, "safe") == 0) { /* safe on|off: for the ways between, as this walks into every blow */
         dev_story_safe = strncmp(rest, "on", 2) == 0;
         return 1;
     }
-    if (strcmp(word, "save") == 0) { /* save SLOT: a quick save, and wait until it is there */
+    if (strcmp(word, "save") == 0) { /* save SLOT: a quick save; asked for again while the game refuses, as after a boss */
         static long long asked = -1;
+        static u32 clock_then;
 
         number = atoi(rest);
-        if (asked != began) {
+        if (asked < began || (port_quick_wanted() == PORT_QUICK_NONE && now - asked >= 100)) {
             if (!value_of("free", &yes)) {
                 return 0;
             }
-            asked = began;
+            if (now - began > PATIENCE) {
+                PORT_FATAL("--route: %s: no quick save was made", text);
+            }
+            asked = now;
+            clock_then = game_clock_state.frames;
             port_quick_request_save(number);
             return 0;
         }
-        if (port_quick_wanted() != PORT_QUICK_NONE) {
-            return 0;
-        }
-        if (!port_quick_info(number, &info)) {
-            PORT_FATAL("--route: %s: no quick save was made", text);
-        }
-        return 1;
+        return port_quick_wanted() == PORT_QUICK_NONE && port_quick_info(number, &info) && info.clock >= clock_then;
     }
     return -1;
 }
