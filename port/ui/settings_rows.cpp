@@ -1001,7 +1001,8 @@ void make_report() {
 const SettingRow report_rows[] = {
     {"Make a Report",
      "Closes this menu, saves a report as one file and opens a form for it in your browser. Nothing is sent by the game: "
-     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read it.\n"
+     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read what is posted. The "
+     "browser opens it with your PC's facts filled in, which GitHub gets with the page's address.\n"
      "In the file: the log, your PC's system, processor, memory, graphics card, screens and controllers, these settings, "
      "the game's last picture, your saves, and a quick save of this moment.\n"
      "Your name, your home folder's, your computer's and e-mail addresses are taken out of the texts.",

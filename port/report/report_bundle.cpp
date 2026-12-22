@@ -2,6 +2,7 @@
 #include "report_bundle.hpp"
 
 #include <ctime>
+#include <exception>
 #include <fstream>
 #include <iterator>
 #include <string_view>
@@ -17,10 +18,14 @@ constexpr std::uintmax_t kSaveFileBytes = 8u << 20; // a save file bigger than t
 constexpr std::uintmax_t kSavesBytes = 32u << 20;
 constexpr std::string_view kGame = "BISLUS-20015"; // (its saves' folders on the card: port/include/port/save_data.h)
 
-// A path's name as UTF-8
+// A path's name as UTF-8; "" for one that Windows allows and that is no text (half a surrogate pair)
 std::string utf8_name(const fs::path &path) {
-    const auto name = path.filename().u8string();
-    return std::string(name.begin(), name.end());
+    try {
+        const auto name = path.filename().u8string();
+        return std::string(name.begin(), name.end());
+    } catch (const std::exception &) {
+        return {};
+    }
 }
 
 std::vector<std::uint8_t> bytes_of(std::string_view text) {
@@ -88,8 +93,9 @@ void ReportBundle::add_card(const std::string &prefix, const fs::path &card) {
 void ReportBundle::add_quick_saves(const std::string &prefix, const fs::path &folder) {
     std::error_code error;
     for (const fs::directory_entry &entry : fs::directory_iterator(folder, error)) {
-        if (entry.is_regular_file(error) && entry.path().extension() == ".erquick") {
-            add_save(prefix + utf8_name(entry.path()), entry.path());
+        const std::string name = utf8_name(entry.path());
+        if (!name.empty() && entry.is_regular_file(error) && entry.path().extension() == ".erquick") {
+            add_save(prefix + name, entry.path());
         }
     }
 }

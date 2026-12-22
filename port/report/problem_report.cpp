@@ -7,6 +7,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -48,8 +49,8 @@ constexpr double DONE_SECONDS = 15;
 constexpr const char *QUICK_NOW = "quick-now.erquick", *PICTURE = "screenshot.png";
 
 constexpr const char *README =
-    "A problem report of the Eternal Ring PC port. The program sent it to nobody: look through it, and leave out what you\n"
-    "do not want to post.\n\n"
+    "A problem report of the Eternal Ring PC port. The program sent this file to nobody: look through it, and leave out\n"
+    "what you do not want to post.\n\n"
     "system.txt        the build, the system, the processor, memory, the graphics card, screens, window, sound, controllers\n"
     "game.txt          the run: where in the game, how long, the renderer; and what the report could not take\n"
     "crash.txt         how the game stopped (after a crash only)\n"
@@ -159,7 +160,7 @@ void add_saves(report::ReportBundle &bundle, const Taken &t) {
     bundle.add_quick_saves("saves/quicksaves/", t.data / "quicksaves");
 }
 
-Made make(const Taken &t) {
+Made make_whole(const Taken &t) {
     std::string notes = t.notes;
     std::error_code error;
     report::ReportBundle bundle(report::private_words(t.data.string().c_str()));
@@ -197,10 +198,24 @@ Made make(const Taken &t) {
     return made;
 }
 
+// A report that fails must not end the game: a folder that goes away while it is read, no memory
+Made make(const Taken &t) {
+    try {
+        return make_whole(t);
+    } catch (const std::exception &e) {
+        std::error_code error;
+        port_log("report: %s", e.what());
+        if (!t.parts.empty()) {
+            fs::remove_all(t.parts, error);
+        }
+        return {};
+    }
+}
+
 // The form and the zip's folder opened; what the player is told
 std::string open(const Made &made) {
     if (!made.zip) {
-        return "The report could not be saved: is the disk full?";
+        return "The report could not be made: is the disk full?";
     }
     const std::string name = made.zip->filename().string();
     const char *no_open = std::getenv("ER_REPORT_NO_OPEN"); // (tests)
