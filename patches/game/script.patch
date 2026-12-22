@@ -10,7 +10,7 @@ index a75ac93c01574a447b8fe60a22079b496b74f8c0..9d0f26680b581fcb14ae50350c888352
 +    return NULL; /* PC: retail set no value for a kind that does not exist */
  }
 diff --git a/src/game/script/script_vm.c b/src/game/script/script_vm.c
-index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..77a269c51257e3f506594381d66723c819dd58d5 100644
+index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..3f9e4eecd8212774b57184560614eaedafa5628c 100644
 --- a/src/game/script/script_vm.c
 +++ b/src/game/script/script_vm.c
 @@ -1,6 +1,7 @@
@@ -21,7 +21,21 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..77a269c51257e3f506594381d66723c8
  #include "game/libdev.h"
  #include "game/script.h"
  #include "game/effect.h"
-@@ -561,7 +562,15 @@ void Script_ReadOperand(ScriptVm *vm, u32 *operand, ScriptArg *out) {
+@@ -60,6 +61,13 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
+         if ((word >> 16) == 0x190 && arg == script_id) {
+             break;
+         }
++        if (word == 0) {
++            /* PC port: past the last script; no word of one is 0 where an operation starts. Only stages that cannot be
++               reached in play ask for a script they do not have (docs/STAGES.md); retail read on through its memory. */
++            vm->script_id = 0;
++
++            return 0;
++        }
+ 
+         vm->code = script_vm_skip_op(vm->code);
+     }
+@@ -561,7 +569,15 @@ void Script_ReadOperand(ScriptVm *vm, u32 *operand, ScriptArg *out) {
  void save_w41_a_read_table_var(ScriptArg *out, u32 packed, s32 offset) {
      u32 type = (packed >> 8) & 0xFFFF;
      u8 *table = script_var_tables[packed & 0xFF];
@@ -38,7 +52,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..77a269c51257e3f506594381d66723c8
  
      switch (type) {
      case 0:
-@@ -651,7 +660,12 @@ void save_w41_a_read_local_var(ScriptArg *out, ScriptVm *script, u32 packed, s32
+@@ -651,7 +667,12 @@ void save_w41_a_read_local_var(ScriptArg *out, ScriptVm *script, u32 packed, s32
  void save_w41_a_write_table_var(ScriptArg *src, u32 packed, s32 offset) {
      u32 type = (packed >> 8) & 0xFFFF;
      u8 *table = script_var_tables[packed & 0xFF];
