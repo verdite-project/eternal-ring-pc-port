@@ -14,6 +14,22 @@ void native_anchor(int side) {
     anchor = side < 0 ? RENDER_ANCHOR_LEFT : side > 0 ? RENDER_ANCHOR_RIGHT : RENDER_ANCHOR_MIDDLE;
 }
 
+void native_in_world(int on) {
+    anchor = on ? RENDER_ANCHOR_WORLD : RENDER_ANCHOR_MIDDLE;
+}
+
+/* A scene is staged for the PS2's screen: 16:9 shows no more than its sets have, wider pictures see where the sea and the
+   cliffs end and the backs of the painted scenery. */
+void native_scene_bars(int top, int bottom) {
+    const float in = (float)(top + bottom) / 32.0f; /* (whole once the bars are half of what the scenes give them) */
+
+    if (top + bottom <= 0 || !PORT_NATIVE_ONLY || !bridge_drawing("scene bars")) {
+        return;
+    }
+    render_use_game_fov();
+    render_side_bars(16.0f / 9.0f, in < 1.0f ? in : 1.0f);
+}
+
 /* The style of a draw, and what its s and t are multiplied by; 0: nothing to see. */
 static int style_of(const char *tag, uint64_t tex0, uint32_t prim, int nearest, RenderStyle2d *style, float scale[2]) {
     BridgeState s = bridge_state(prim & PRIM_CONTEXT_2 ? 2 : 1, prim);

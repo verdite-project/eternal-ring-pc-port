@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bridge.h"
+#include "port/settings.h"
 #include "port/host.h"
 #include "port/mouse_hand.h"
 #include "port/pictures.h"
@@ -112,10 +113,16 @@ void native_frame_restore(void) {
     render_sprite(&style, corners);
 }
 
+static bool quiet;
+
+void native_quiet(int on) {
+    quiet = on != 0;
+}
+
 int bridge_drawing(const char *tag) {
     static int said;
 
-    if (!port_native_on) {
+    if (!port_native_on || quiet) {
         return 0;
     }
     if (!now.building) {
@@ -144,6 +151,48 @@ void native_alpha(int context, uint64_t alpha) {
 
 void native_test(int context, uint64_t test) {
     now.test[second(context)] = test;
+}
+
+static uint64_t kept_state[4];
+
+void native_state_push(void) {
+    memcpy(kept_state, now.alpha, sizeof now.alpha);
+    memcpy(kept_state + 2, now.test, sizeof now.test);
+}
+
+void native_state_pop(void) {
+    memcpy(now.alpha, kept_state, sizeof now.alpha);
+    memcpy(now.test, kept_state + 2, sizeof now.test);
+}
+
+const float *native_part_bones[NATIVE_MOST_PARTS];
+NativePart native_parts[NATIVE_MOST_PARTS];
+uint8_t native_shines[NATIVE_MOST_PARTS];
+
+void *native_memory(size_t size) {
+    static void *memory;
+    static size_t has;
+
+    if (memory == NULL) {
+        memory = calloc(1, size);
+        has = size;
+    }
+    if (memory == NULL || size != has) {
+        PORT_FATAL("no memory for the wide view");
+    }
+    return memory;
+}
+
+float native_draw_distance(void) {
+    return PORT_NATIVE_ONLY ? (float)port_setting(SETTING_DRAW_DISTANCE) : 1.0f;
+}
+
+float native_view_widening(void) {
+    return PORT_NATIVE_ONLY ? render_view_widening() : 1.0f;
+}
+
+float native_view_heightening(void) {
+    return PORT_NATIVE_ONLY ? render_view_heightening() : 1.0f;
 }
 
 void native_fog_colour(int red, int green, int blue) {

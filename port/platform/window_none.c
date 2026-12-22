@@ -52,6 +52,10 @@ void port_window_set_fullscreen(int on) {
     (void)on;
 }
 
+void port_window_say_fatal(const char *text) {
+    (void)text; /* (it is in the log) */
+}
+
 void port_window_say(const char *text) {
     port_log("%s", text);
 }

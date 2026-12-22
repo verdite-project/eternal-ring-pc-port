@@ -195,11 +195,27 @@ void port_window_set_fullscreen(int on) {
     }
 }
 
+/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
+static void show_box(const char *title, const char *text) {
+    const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
+
+    if (size_count > 0 || (driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0))) {
+        return;
+    }
+    if (window != NULL) {
+        (void)SDL_SetWindowRelativeMouseMode(window, false);
+    }
+    (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, window);
+}
+
+void port_window_say_fatal(const char *text) {
+    show_box("Eternal Ring cannot go on", text);
+}
+
 void port_window_say(const char *text) {
     port_log("%s", text);
-    if (window != NULL && size_count == 0) {
-        (void)SDL_SetWindowRelativeMouseMode(window, false);
-        (void)SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Eternal Ring", text, window);
+    if (window != NULL) {
+        show_box("Eternal Ring", text);
     }
 }
 

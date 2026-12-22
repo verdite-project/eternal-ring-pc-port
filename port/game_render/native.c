@@ -67,6 +67,11 @@ static RenderSettings settings_for(int width, int height, int is_window) {
     s.fov_scale = port_setting(SETTING_FIELD_OF_VIEW) == PORT_FIELD_OF_VIEW_GAME
                       ? 1.0f
                       : tanf((float)port_setting(SETTING_FIELD_OF_VIEW) * half_degree) / (320.0f / 512.0f);
+    if (port_native_packets_too) { /* a compared picture is the PS2's: a movie's is not strict, but as large and as wide */
+        s.aspect = 4.0f / 3.0f;
+        s.fov_scale = 1.0f;
+        s.width = s.height = 0;
+    }
     s.vsync = port_setting(SETTING_VSYNC) != 0;
     s.samples = port_setting(SETTING_ANTIALIASING);
     s.anisotropy = port_setting(SETTING_ANISOTROPY);
@@ -127,6 +132,9 @@ static void go_blind(void) {
     port_native_on = 0; /* (nothing of the game's drawing is said any more) */
     blind_since = (long long)port_vblank_count();
     port_quick_request_save(0);
+    if (port_ui_is_open()) {
+        port_ui_toggle(); /* (nobody sees it any more, and it may hold the game, which has to go on for the save) */
+    }
 }
 
 void port_native_blind_vblank(void) {

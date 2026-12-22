@@ -210,6 +210,26 @@ static void test_damage(void) {
     CHECK(read_through(&disc) == 0);
     memset(damaged, 0, whole);
     CHECK(read_through(&disc) == 0);
+    /* an end code in the middle, as the very last bytes that were read: 32 sectors at a time */
+    {
+        static uint8_t early[32 * MOVIE_SECTOR_BYTES + MAKE_MOST];
+        const size_t part = 32 * MOVIE_SECTOR_BYTES;
+        Disc ended = {early, part + whole, UINT32_MAX, 0};
+        size_t at = 14;
+
+        memcpy(early, file.bytes, at); /* (a pack's header, then padding) */
+        while (at < part - 4) {
+            size_t size = part - 4 - at < 30000 ? part - 4 - at : 20000;
+
+            memcpy(early + at, "\0\0\1\xBE", 4);
+            early[at + 4] = (uint8_t)((size - 6) >> 8);
+            early[at + 5] = (uint8_t)(size - 6);
+            at += size;
+        }
+        memcpy(early + at, "\0\0\1\xB9", 4);
+        memcpy(early + part, file.bytes, whole);
+        CHECK(read_through(&ended) == 12);
+    }
 }
 
 /* ---- The clock --------------------------------------------------------------------------------------------- */

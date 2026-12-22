@@ -13,13 +13,18 @@
 typedef struct {
     int found;
     uint32_t lsn, size;
+    uint32_t end; /* the sector after the last file's */
 } SystemCnf;
 
 static void look(void *context, const char *path, uint32_t lsn, uint32_t size) {
     static const char name[] = "\\SYSTEM.CNF";
     SystemCnf *cnf = context;
+    uint32_t end = lsn + size / DISC_IMAGE_SECTOR_SIZE + (size % DISC_IMAGE_SECTOR_SIZE != 0);
     size_t i = 0;
 
+    if (end > cnf->end) {
+        cnf->end = end;
+    }
     while (name[i] != 0 && toupper((unsigned char)path[i]) == name[i]) {
         i++;
     }
@@ -57,11 +62,11 @@ static void booted(const char *text, char *out, size_t size) {
 static const char *check_image(DiscImage *image) {
     static char why[160];
     char text[DISC_IMAGE_SECTOR_SIZE + 1], boot[32];
-    SystemCnf cnf = {0, 0, 0};
+    SystemCnf cnf = {0, 0, 0, 0};
     uint32_t sectors;
 
     if (iso9660_list(image, &sectors, look, &cnf) != ISO9660_OK) {
-        return "That file is not a disc image, or it is damaged.";
+        return "That file is not a disc image this can read (an .iso or a .chd), or it is damaged.";
     }
     if (!cnf.found || disc_image_read(image, cnf.lsn, 1, text) != 1) {
         return "That is not a PlayStation 2 game's disc.";
@@ -75,6 +80,9 @@ static const char *check_image(DiscImage *image) {
         snprintf(why, sizeof(why), "That is another disc (%s). This needs the North American Eternal Ring, SLUS-20015.",
                  boot);
         return why;
+    }
+    if (cnf.end == 0 || disc_image_read(image, cnf.end - 1, 1, text) != 1) {
+        return "That disc image is cut short: its end is missing. Copy it or make it again.";
     }
     return NULL;
 }
