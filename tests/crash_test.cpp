@@ -17,8 +17,17 @@
 
 #include "port/crash.h"
 #include "port/log_file.h"
+extern "C" {
+#include "port/host.h"
+#include "port/platform.h"
+}
 
-extern "C" int port_fiber_stack_has(const void *) { return 0; }
+// fiber.c's: for the game's packets, and for no memory
+extern "C" void ee_address_add_window(const void *, size_t) {}
+extern "C" void port_fatal(const char *file, int line, const char *format, ...) {
+    std::fprintf(stderr, "%s:%d: %s\n", file, line, format);
+    std::exit(5);
+}
 
 namespace {
 
@@ -44,8 +53,29 @@ int *volatile nowhere = nullptr;
 
 void crash() { *nowhere = 1; }
 
+// On a fiber, as all of the game's threads are, whose exceptions Windows cannot say are nobody's
+std::string on_fiber;
+PortFiber *fiber;
+
+void in_a_fiber(void *) {
+#ifdef _WIN32
+    if (on_fiber == "probe") { // another's code that looks whether there is memory, and handles that there is none
+        std::fprintf(stderr, "no memory there: %d\n", int(IsBadReadPtr(reinterpret_cast<void *>(64), 1)));
+        port_fiber_switch(fiber, port_fiber_main());
+    }
+    if (on_fiber == "driver") { // another's code that crashes
+        using Fill = void(WINAPI *)(void *, size_t, unsigned char);
+        reinterpret_cast<Fill>(reinterpret_cast<void *>(GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlFillMemory")))(
+            nowhere, 64, 1);
+    }
+#endif
+    crash();
+}
+
 // The run that crashes. How: "no-page" as in a test's run, "page" as in a player's; "busy" with threads that allocate and
-// write to stderr all the time, and two that crash at once; "locked" with stdio's lock held by a thread for good. By hand:
+// write to stderr all the time, and two that crash at once; "locked" with stdio's lock held by a thread for good.
+// "fiber": it is one of the game's threads that crashes, "driver": in another's code, called from there; "probe": it does
+// not crash. By hand:
 // "heap", the system's heap held for good (Windows: no page then, but an end).
 int crashing(const char *folder, const std::string &how) {
     if (how != "no-page") {
@@ -73,6 +103,13 @@ int crashing(const char *folder, const std::string &how) {
             crash();
         }).detach();
     }
+    if (how == "fiber" || how == "driver" || how == "probe") {
+        on_fiber = how;
+        fiber = port_fiber_create(0x40000, in_a_fiber, nullptr);
+        port_fiber_switch(port_fiber_main(), fiber);
+        std::fprintf(stderr, "it went on\n");
+        return 0;
+    }
     if (how == "locked" || how == "heap") {
         std::thread([&ready, how] {
 #ifdef _WIN32
@@ -90,7 +127,17 @@ int crashing(const char *folder, const std::string &how) {
     return 4;
 }
 
-void run(const char *program, const char *folder, const std::string &how) {
+#ifdef _WIN32
+void run_probe(const char *program, const char *folder) {
+    const std::string command = std::string("\"\"") + program + "\" \"" + folder + "\" probe\"";
+    CHECK(std::system(command.c_str()) == 0);
+    const std::string log = read(std::filesystem::path(folder) / PORT_LOG_FILE);
+    CHECK(log.find("no memory there: 1\n") != std::string::npos && log.find("it went on\n") != std::string::npos);
+    CHECK(log.find("crashed: ") == std::string::npos);
+}
+#endif
+
+void run(const char *program, const char *folder, const std::string &how, const std::string &where = "crash_test.exe+0x") {
     const bool page = how != "no-page";
     const std::filesystem::path shown = std::filesystem::path(folder) / "page.txt";
     std::filesystem::remove(shown);
@@ -111,7 +158,7 @@ void run(const char *program, const char *folder, const std::string &how) {
     CHECK(log.find("the last words\n") != std::string::npos);
     CHECK(log.find("crashed: ") != std::string::npos);
     CHECK(std::filesystem::exists(shown) == page);
-    CHECK(!page || words.find("exception 0xC0000005 in crash_test.exe+0x") == 0 || words.find("signal 11, ") == 0);
+    CHECK(!page || words.find("exception 0xC0000005 in " + where) == 0 || words.find("signal 11, ") == 0);
     if (failures != before) {
         std::printf("(%s: code %d, the page's words \"%s\", the log's end:)\n%s\n", how.c_str(), code, words.c_str(),
                     log.substr(log.size() > 2000 ? log.size() - 2000 : 0).c_str());
@@ -132,9 +179,13 @@ int main(int argc, char **argv) {
     const char *folder = argc > 1 ? argv[1] : "crash_test_files";
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
-    for (const char *how : {"page", "no-page", "busy", "locked"}) {
+    for (const char *how : {"page", "no-page", "busy", "locked", "fiber"}) {
         run(argv[0], folder, how);
     }
+#ifdef _WIN32
+    run(argv[0], folder, "driver", "ntdll.dll+0x");
+    run_probe(argv[0], folder);
+#endif
     std::printf(failures == 0 ? "crash: ok\n" : "crash: %d failed\n", failures);
     return failures != 0;
 }

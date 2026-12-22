@@ -515,6 +515,7 @@ foreach(name report crash)
     target_link_libraries(${name}_test PRIVATE Threads::Threads)
     add_test(NAME ${name} COMMAND ${name}_test ${CMAKE_BINARY_DIR}/${name}_test_files)
 endforeach()
+target_sources(crash_test PRIVATE port/platform/fiber.c)
 # the problem report's link, zip and files
 add_executable(problem_report_test tests/problem_report_test.cpp port/report/redact.cpp port/report/report_bundle.cpp
     port/report/report_link.cpp port/report/zip_archive.cpp)
