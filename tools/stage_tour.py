@@ -16,8 +16,9 @@ no way to die, and plays a script made from the plan's name and the stage's numb
     items   uses every item (one stage is enough)
 
 What counts as wrong: a crash, no end within --timeout, a line of the log that says so (WRONG below), a sanitizer's
-report, a black picture, and with --renderer native "--also=--compare soft" a picture of which more than 1% differs. DIR/<run>/ keeps the log, the script and the pictures of each run; sheet.png has them all
-when the Python package Pillow is there. The pictures are the game's: they stay on your machine.
+report, a black picture, and with --renderer native "--also=--compare soft" a picture of which more than 1% differs
+(look at it: close to the camera the native renderer cuts triangles that the PS2 leaves out). DIR/<run>/ keeps the log,
+the script and the pictures of each run; sheet.png has them all when the Python package Pillow is there. The pictures are the game's: they stay on your machine.
 
 At most 3 at a time (--jobs). --part 2/4 plays the second quarter, for several terminals or a time limit.
 Exit code: 0 all well, 1 something was wrong, 2 it could not start.
@@ -77,6 +78,10 @@ class Script:
         """past what is being said"""
         for _ in range(times):
             self.press("cross", 4, 24)
+
+
+# With --compare soft: what the two are known to do differently (docs/render/BRIDGE.md) is left out
+COMPARE = {"ER_SOFT_NO_MIPMAPS": "1", "ER_SOFT_ALL_PALETTES": "1"}
 
 
 def plan_walk(stage, info, ids):
@@ -275,7 +280,8 @@ def play(options, name, place, script):
     with open(folder / "log.txt", "w", encoding="utf-8", errors="replace") as log:
         try:
             code = subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, timeout=options.timeout,
-                                  env={**os.environ, "ER_DATA_DIR": str(folder / "data")}).returncode
+                                  env={**os.environ, **(COMPARE if "--compare" in options.also else {}),
+                                       "ER_DATA_DIR": str(folder / "data")}).returncode
             if code != 0:
                 problems.append(f"exit code {code & 0xFFFFFFFF:#x}" if code < 0 or code > 255 else f"exit code {code}")
         except subprocess.TimeoutExpired:
