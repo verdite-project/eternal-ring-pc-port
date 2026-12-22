@@ -19,5 +19,19 @@ until free = 1 within 9000
 use actor 6
 until have2 = 1 within 9000
 until free = 1
+use prop 74
+until free = 1
+use prop 76
+until free = 1
+use actor 3 item 2
+until flag70.13 = 1 within 9000
+until menu = 20 within 3000
+press circle@90 circle@180 circle@270
+until free = 1 within 3000
+check have202 = 1
+check have2 = 0
+do weapon:202
+use prop 78
+until free = 1
 save 0
 end

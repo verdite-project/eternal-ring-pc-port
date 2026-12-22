@@ -67,8 +67,10 @@ void render_window_size(int width, int height);
 /* ---- Textures ---- */
 
 /* Texels in memory, RGBA with alpha as the GS has it (128 is 1.0, 255 a hole). The same content gives the same texture,
- * kept until render_shutdown. */
+ * kept until render_texture_forget or render_shutdown. */
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height);
+/* Kept no longer: its memory is free some seconds after a frame last drew it. */
+void render_texture_forget(RenderTexture texture);
 
 /* The same for a movie's picture, of which there is a new one every time: good for the frame it is drawn in, not looked
  * for among the others, without mipmaps. All alpha is 128 or less. The images are used again and again. */
@@ -320,6 +322,12 @@ bool render_window_queues(void);
 /* Starts again on the same window after RENDER_LOST, with nothing else in render_* running. Texture memory is as it was;
  * meshes, textures and frames are gone. False: this machine's graphics do not come back. */
 bool render_restart(void);
+/* Whether this machine draws at all, and does not only say that it can: a picture as play draws them (the settings' size
+ * and samples, the 2D and the 3D), looked at and forgotten; and every pipeline is made. Before the first frame of the
+ * game's, or after render_restart. False: render_restart or render_shutdown. */
+bool render_draws(void);
+/* The GPU in use and its driver's version. */
+void render_gpu(char *out, size_t size);
 /* Developers: what the last render_show drew. */
 typedef struct {
     uint64_t frame; /* counted from 1 */
@@ -347,7 +355,7 @@ typedef struct {
 
 void render_stats(RenderStats *stats);
 /* The GPU in use, and the names of all that could be: returns how many there are, fills in at most `room`. */
-const char *render_gpu(void);
+const char *render_gpu_name(void);
 bool render_gpu_is_the_processors(void); /* not a card of its own */
 uint32_t render_gpus(const char **names, uint32_t room);
 

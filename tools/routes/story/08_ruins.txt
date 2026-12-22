@@ -1,0 +1,15 @@
+#! --frames 90000
+# Stage 74 to stage 3, where a scene in the middle gives ring 366 (flags 3.1, 3.2)
+level 10
+do give:51:6
+ring 1 301
+fight well
+safe on
+walk 2400 4750
+stage 3
+meet 2400 -1250
+until flag3.2 = 8 within 20000
+until free = 1 within 6000
+check have366 = 1
+save 0
+end

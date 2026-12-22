@@ -207,6 +207,12 @@ uint16_t spu2_read_reg(int core, unsigned reg);
 /* Render `frames` stereo frames into out (L, R interleaved). */
 void spu2_render(int16_t *out, int frames);
 
+/* The same, and in `wide` the same frames summed without the 16-bit limits
+   between the voices and the output: for a host that lowers the volume
+   itself, so that a loud mix need not be cut first.  Where no limit was met
+   on the way both are equal.  The SPU2 itself does not know of it. */
+void spu2_render_wide(int16_t *out, int32_t *wide, int frames);
+
 /* The host's volumes, on top of what the registers ask for: how much a voice,
    or a core's AutoDMA input, adds to the dry and wet buses, 0..0x10000
    (0x10000, the start: the sound as made, to the bit).  What a program reads

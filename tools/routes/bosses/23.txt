@@ -1,0 +1,16 @@
+#! --start-stage 23:0,-250,-555,3.14
+# Stage 23 the first time: only the long scene, then stage 19. With --do 1:flag:1473:1 the last bosses
+level 41
+do give:204
+do weapon:204
+do give:51:20
+do give:301
+ring 1 301
+safe on
+until free = 1 within 20000
+boss 2
+now report
+until flag23.4 = 1 within 20000
+until free = 1 within 20000
+now report
+end

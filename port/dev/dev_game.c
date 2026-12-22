@@ -254,6 +254,7 @@ static void report(void) {
 
 static void do_action(const DevAction *action) {
     ModelInstance *model;
+    s32 slot;
 
     switch (action->verb) {
     case DEV_HOME:
@@ -286,12 +287,18 @@ static void do_action(const DevAction *action) {
         give(action->number, action->count);
         break;
     case DEV_GAIN:
-        Player_GainExp(action->number, 0);
+        Player_GainExp(action->number, 1); /* (as a kill does: it is said) */
         break;
     case DEV_WEAPON:
+        slot = action->number >= 200 ? action->number - 200 : action->number; /* (as the bag numbers it, or the game) */
+        if (slot <= 0 || slot >= (s32)sizeof(ring_icon_flags)) {
+            port_log("dev: there is no weapon %d", action->number);
+            break;
+        }
         CdArchive_WaitAll();
-        item_w29_c_load_stage_data(equipped_model_buf, action->number);
-        item_w29_c_init_stage_model(&equipped_weapon_model, equipped_model_buf, action->number);
+        item_w29_c_load_stage_data(equipped_model_buf, slot);
+        item_w29_c_init_stage_model(&equipped_weapon_model, equipped_model_buf, slot);
+        Player_UpdateElemPower();
         break;
     case DEV_SCRIPT:
         Script_StartVm(action->number, NULL);

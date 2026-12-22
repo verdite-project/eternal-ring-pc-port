@@ -15,6 +15,8 @@ extern int port_native_packets_too;
 
 /* Starts it on an SDL window, or headless (NULL); 0 when it cannot (it is said why). */
 int port_native_open(void *sdl_window);
+/* Why it could not, for the player */
+const char *port_native_refused(void);
 void port_native_close(void);
 /* The names of the graphics cards that can draw this: how many there are, at most `room` of them filled in; and of the one
    in use. None and "" while it does not run. */

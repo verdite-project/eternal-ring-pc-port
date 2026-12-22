@@ -30,6 +30,7 @@ version reaches everyone who never touched that setting.
 | `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |
 | `graphics.vsync` | `true`, `false` | `true` | at once |
 | `graphics.bent_textures` | `true`: people, effects and the sky without perspective, as on the PS2 | `false` | at once |
+| `graphics.native_failed_on` | written by the game: the graphics card and driver that `"native"` did not draw on, or lost again and again. `"soft"` is used until either changes, or the player chooses the modern renderer in the menu again | none | next start |
 | `sound.volume` | 0 to 100 | 100 | at once |
 | `sound.mute` | `true`, `false` | `false` | at once |
 | `sound.music`, `sound.effects`, `sound.voice`, `sound.movies` | 0 to 100 | 100 | at once |
@@ -49,6 +50,8 @@ the game itself.
 - A file that is not a JSON object is renamed `settings.json.bad`, the defaults are used, and saving goes on. If it can
   be neither read nor moved (another program holds it), it is left alone and nothing is saved in that run. The player is
   told in both cases, and when the file cannot be written; a failed write is tried again every five seconds.
+- A second copy of the game on the same data folder reads the file but does not write it, and says so
+  (`port/platform/copies.c`). The temporary files of each copy have names of their own.
 - A run that is a test or a measurement neither reads nor writes it: `--headless`, `--fast`, `--frames`,
   `--dump-frames`, `--record-gs`, `--compare`, `--press`, `--keys`.
 

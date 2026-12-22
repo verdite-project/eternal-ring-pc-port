@@ -8,10 +8,13 @@ typedef struct {
     int free_kb;     /* the card says it has this much free; -1: what there is */
     int write_bytes; /* writes fail after this many bytes more; -1: never */
     int close_fails; /* a file written does not close well */
+    int changed;     /* another card at each look: the port's own never is */
+    int unformatted; /* until the game formats it: the port's own never is */
 } PortMcFault;
 extern PortMcFault port_mc_fault;
 
-/* "none", "free:KB", "write:BYTES" or "close": 1, or 0 when it is none of them */
+/* "none", "free:KB", "write:BYTES", "close", "changed", "unformatted", or "ok" for no fault: 1, or 0 when it is none of
+   them */
 int port_mc_fault_parse(const char *text);
 
 #endif

@@ -206,7 +206,7 @@ if(ER_BUILD_GAME)
     # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game, and the
     # checks of its save data (port/include/port/save_data.h): the port's, on the game's headers
     add_library(game_dev OBJECT port/dev/dev_game.c port/dev/dev_sound.c port/dev/stage_list.c port/dev/survey.c
-        port/dev/route.c port/dev/story.c port/game/quick_game.c port/game/save_data.c port/game/wide_view.c)
+        port/dev/route.c port/dev/story.c port/dev/console.c port/game/quick_game.c port/game/save_data.c port/game/wide_view.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
@@ -238,6 +238,7 @@ add_library(er_port STATIC
     port/dev/float_check.c
     port/dev/state_dump.c
     port/platform/crash_note.c
+    port/platform/copies.c
     port/platform/data_dir.c
     port/platform/data_folder.c
     port/platform/disc.c
@@ -471,6 +472,8 @@ if(SDL3_FOUND)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
+er_test(copies port/platform/copies.c port/platform/data_dir.c port/platform/file_replace.c
+    ARGS ${CMAKE_BINARY_DIR}/copies_test_files)
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
 er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr

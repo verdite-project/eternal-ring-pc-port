@@ -44,6 +44,7 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_AT_ONCE),
     /* people, effects and the sky without perspective in their textures, as the PS2 drew them */
     [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_AT_ONCE),
+    [SETTING_NATIVE_FAILED] = {"graphics.native_failed_on", SETTING_IS_TEXT, 0, 0, 0, 0, SETTING_AT_ONCE, NULL},
 
     [SETTING_VOLUME_MASTER] = PERCENT("sound.volume"),
     [SETTING_MUTE] = BOOL("sound.mute", 0, SETTING_AT_ONCE),

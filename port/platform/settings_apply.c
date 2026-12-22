@@ -5,6 +5,7 @@
 
 #include "cJSON.h"
 #include "port/controls.h"
+#include "port/copies.h"
 #include "port/host_keys.h"
 #include "port/input.h"
 #include "port/notice.h"
@@ -146,7 +147,11 @@ static void choose_renderer(void) {
 
 const char *port_settings_start(const char *const *assignments, int count) {
     char path[4096];
+    int copy = port_copies_start(port_data_dir(), port_run_is_played());
 
+    if (copy > 0 && port_run_is_played()) {
+        port_log("copies: number %d on this data folder", copy + 1);
+    }
     port_settings_defaults();
     if (port_options.settings != NULL || port_run_is_played()) {
         int n = port_options.settings != NULL
@@ -159,6 +164,10 @@ const char *port_settings_start(const char *const *assignments, int count) {
             static const char *const states[] = {"none yet", "read", "damaged", "not readable"};
 
             port_log("settings: %s (%s)", path, states[port_settings_open(path)]);
+            if (copy > 0 && port_run_is_played()) {
+                port_settings_leave_file();
+                port_notice("Eternal Ring is running twice: this copy does not keep changes to the settings");
+            }
             if (atexit(flush_at_exit) != 0) {
                 port_log("settings: changes just before the exit may be lost");
             }

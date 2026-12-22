@@ -1,0 +1,18 @@
+#! --start-stage 22:-400,-150,7650,0
+# Stage 22, the winged boss (with levels and things given; not won yet)
+level 41
+do give:204
+do weapon:204
+do give:51:20
+do give:301
+ring 1 301
+safe on
+until free = 1 within 9000
+boss 1
+until flag22.2 = 2 within 9000
+until free = 1 within 9000
+now report
+walk -1000 400 60
+use prop 2
+until stage = 23 within 9000
+end
