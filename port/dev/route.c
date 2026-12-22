@@ -642,6 +642,15 @@ static f32 used_place[5]; /* heights of the player and the thing, its place and 
 static int aimed_line = -1;
 static long long aimed_since;
 
+static ModelInstance *dropped(int thing) {
+    for (size_t i = 0; i < sizeof(item_drops) / sizeof(item_drops[0]); i++) {
+        if (item_drops[i].active && item_drops[i].model->info->item_id == thing) {
+            return item_drops[i].model;
+        }
+    }
+    return NULL;
+}
+
 /* (`item` is one the player has, used on it from the item page, which asks for it as here when it closes; 0 is a touch) */
 static int use(const char *kind, int index, int item) {
     ModelInstance *model = strcmp(kind, "prop") == 0    ? &stage_prop_model_slots[index]
@@ -649,6 +658,16 @@ static int use(const char *kind, int index, int item) {
                                                         : &stage_item_model_slots[index];
     f32 aim[4];
 
+    if (strcmp(kind, "drop") == 0) { /* what an enemy left, by the kind of thing: taken as an item is */
+        kind = "item";
+        model = dropped(index);
+        if (model == NULL && uses == 0) {
+            PORT_FATAL("--route: line %d: nobody dropped a thing %d", lines[line_at].line, index);
+        }
+        if (model == NULL) {
+            return 1;
+        }
+    }
     Player_FindInteractionTarget(); /* (the frame does it later, and forgot the last frame's) */
     if (player_render_work.interaction_target == model &&
         (model->info->interaction_script_id != 0 || player_render_work.pickup_index != 0xFF)) {
@@ -744,7 +763,11 @@ void dev_route_frame(void) {
         return;
     }
     next_decision = now + PERIOD;
-    if (game_work_state.cur_hp <= 0 && game_work_state.clock_pause_b != 0) {
+    if (dev_story_died && game_work_state.cur_hp > 0) {
+        dev_story_died = 0; /* (another game has begun) */
+    }
+    if (game_work_state.cur_hp <= 0 && game_work_state.clock_pause_b != 0 && !dev_story_died &&
+        strncmp(lines[line_at].words, "die", 3) != 0) {
         PORT_FATAL("--route: line %d: the player is dead at %.0f,%.0f", lines[line_at].line, game_camera.pos[0],
                    game_camera.pos[2]);
     }
