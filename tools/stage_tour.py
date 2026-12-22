@@ -8,6 +8,7 @@ no way to die, and plays a script made from the plan's name and the stage's numb
 
     walk    walks, turns, looks, swings the weapon, casts, and opens the menu (the default)
     views   stands before up to 24 things all over the stage: for looking at
+    turn    looks all round from the entrance and three places: for looking at
     actors  goes to each actor, waits, fights it and kills it
     things  goes to each prop and item and uses it, and reads what is said
     rings   casts every ring (one stage is enough)
@@ -46,6 +47,7 @@ class Script:
     def __init__(self, seed):
         self.at = 60
         self.pictures = 0
+        self.every = 0
         self.lines = []
         self.random = random.Random(seed)
 
@@ -109,6 +111,21 @@ def plan_views(stage, info, ids):
     return [s]
 
 
+def plan_turn(stage, info, ids):
+    """all round, from the entrance and from three places in the stage: a picture every 45 degrees"""
+    s = Script(f"turn {stage}")
+    s.every = 24
+    s.at = 47  # (play begins at vblank 11, so each picture is 14 vblanks after its turn)
+    things = [f"{kind}:{i}" for kind, count in (("prop", info["props"]), ("actor", info["actors"]),
+                                                ("item", info["items"])) for i in range(count)]
+    for place in [None] + things[len(things) // 6::max(len(things) // 3, 1)][:3]:
+        if place:
+            s.do(f"near:{place}", 0)
+        for degrees in range(0, 360, 45):
+            s.do(f"look:{degrees}", s.every)
+    return [s]
+
+
 def plan_actors(stage, info, ids):
     scripts = []
     for first in range(0, info["actors"], 12):
@@ -168,7 +185,7 @@ def plan_items(stage, info, ids):
     return [s]
 
 
-PLANS = {"walk": plan_walk, "views": plan_views, "actors": plan_actors, "things": plan_things, "rings": plan_rings,
+PLANS = {"walk": plan_walk, "views": plan_views, "turn": plan_turn, "actors": plan_actors, "things": plan_things, "rings": plan_rings,
          "items": plan_items}
 
 
@@ -213,8 +230,8 @@ def play(options, name, place, script):
     for old in pictures.glob("*.png"):
         old.unlink()
     (folder / "do.txt").write_text("\n".join(script.lines) + "\n")
-    frames = script.at + 60
-    every = max(frames // max(script.pictures or options.pictures, 1), 1)
+    frames = script.at + (18 if script.every else 60)
+    every = script.every or max(frames // max(script.pictures or options.pictures, 1), 1)
     command = [options.exe, "--headless", "--no-audio", "--fast", "--skip-movies",
                "--clock", "2001-01-01T00:00:00", "--disc", options.disc,
                "--renderer", options.renderer, "--frames", str(frames), "--start-stage", place, "--give", "all",
@@ -224,6 +241,8 @@ def play(options, name, place, script):
         command.append("--invincible")
     if options.pictures and options.renderer != "none":
         command += ["--dump-frames", str(pictures), "--dump-every", str(every), "--draw-for-dumps"]
+        if script.every:
+            command += ["--dump-from", "72"]
     (folder / "command.txt").write_text(" ".join(f'"{c}"' if " " in c else c for c in command) + "\n")
     began = time.monotonic()
     problems = []
@@ -259,7 +278,7 @@ def sheet(options, runs):
     shots = [(name, p) for name, _, _, pictures in runs for p in pictures]
     if not shots:
         return
-    width, height, across, page = 320, 224, 6, 60
+    width, height, across, page = 240, 168, 8, 64
     for number in range(0, len(shots), page):
         part = shots[number:number + page]
         image = Image.new("RGB", (across * width, (len(part) + across - 1) // across * (height + 12)))
