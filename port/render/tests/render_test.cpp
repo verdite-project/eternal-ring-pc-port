@@ -1626,6 +1626,18 @@ void test_screen() {
     CHECK(show() && at(middle - 300, 600) == 0x3C3C3C && at(middle + 300, 600) == 0xB4B4B4, "the plain picture");
     plain = pixels;
 
+    // The GPU's time has the shader's in it, and only where there is one
+    for (int with : {1, 0}) {
+        look.shader = with ? PORT_SCREEN_CRT_HYLLIAN : PORT_SCREEN_OFF;
+        for (int i = 0; i < 4; i++) // (each is asked about when its place is used again)
+            show();
+        RenderStats stats;
+        render_stats(&stats);
+        if (stats.gpu_pictures)
+            CHECK((stats.gpu_shader_seconds > 0) == (with != 0) && stats.gpu_shader_seconds < stats.gpu_seconds,
+                  "%g seconds of %g with%s a shader", stats.gpu_shader_seconds, stats.gpu_seconds, with ? "" : "out");
+    }
+
     // Sharpening: nothing where the picture is even, more at an edge; the same picture's size or not
     for (int of : {1344, 896}) {
         lines = of;

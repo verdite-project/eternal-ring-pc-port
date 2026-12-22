@@ -239,7 +239,7 @@ bool Gpu::make_device() {
     VkQueryPoolCreateInfo times{};
     times.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
     times.queryType = VK_QUERY_TYPE_TIMESTAMP;
-    times.queryCount = SLOTS * 2;
+    times.queryCount = SLOTS * TIMES;
     if (bits && !ok(vkCreateQueryPool(device, &times, nullptr, &times_), "vkCreateQueryPool"))
         times_ = VK_NULL_HANDLE; // (goes without)
     for (Slot &s : slots_) {
@@ -511,27 +511,35 @@ VkCommandBuffer Gpu::begin() {
     info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     ok(vkBeginCommandBuffer(s.cmd, &info), "vkBeginCommandBuffer");
     if (times_) {
-        uint64_t at[2];
-        if (s.timed && !lost &&
-            vkGetQueryPoolResults(device, times_, slot_ * 2, 2, sizeof at, at, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
-            picture_seconds = double((at[1] - at[0]) & time_mask_) * double(properties.limits.timestampPeriod) * 1e-9;
+        uint64_t at[TIMES];
+        const uint32_t n = s.times & ~1u; // (one that began and did not end is none)
+        if (n && !lost && vkGetQueryPoolResults(device, times_, slot_ * TIMES, n, n * 8, at, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            auto seconds = [&](uint32_t from) {
+                return double((at[from + 1] - at[from]) & time_mask_) * double(properties.limits.timestampPeriod) * 1e-9;
+            };
+            const double shader = n == 4 ? seconds(2) : 0;
+            shader_seconds = shader;
+            picture_seconds = seconds(0) + shader;
             pictures_timed++;
         }
-        s.timed = false;
-        vkCmdResetQueryPool(s.cmd, times_, slot_ * 2, 2);
+        s.times = 0;
+        vkCmdResetQueryPool(s.cmd, times_, slot_ * TIMES, TIMES);
         // (all commands: not before the picture under way is done)
-        vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * 2);
+        time_now(0);
     }
     return s.cmd;
 }
 
-void Gpu::picture_drawn() {
+void Gpu::time_now(uint32_t which) {
     Slot &s = slots_[slot_];
-    if (!times_ || s.timed)
+    if (!times_ || s.times != which)
         return;
-    vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * 2 + 1);
-    s.timed = true;
+    vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * TIMES + which);
+    s.times++;
 }
+
+void Gpu::picture_drawn() { time_now(1); }
+void Gpu::screen_shader(bool done) { time_now(done ? 3 : 2); }
 
 const char *fault(const char *kind) {
     const char *asked = getenv("ER_RENDER_FAULT");

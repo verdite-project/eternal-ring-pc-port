@@ -28,6 +28,9 @@ const char *port_native_gpu(void);
 int port_native_eased(int *lines, int *samples);
 /* How many pixels of a window that size are between its right edge and the HUD's area; 0 where that is the picture's edge. */
 int port_native_hud_side(int width, int height);
+/* The milliseconds a picture's screen shader or sharpening takes, where the graphics card would keep up without it, but does
+   not with it (0: it is not so). */
+double port_native_shader_slow(void);
 /* Each vblank, and as often while the game is held: the window's size and the menu's picture for the pictures' thread
    (port/include/port/pictures.h), which shows them with the newest frames; and a lost graphics device started again. */
 void port_native_present(void);
