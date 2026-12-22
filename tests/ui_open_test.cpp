@@ -395,8 +395,10 @@ void notice() {
 std::pair<int, int> notice_rows(int width, int height) {
     std::vector<uint32_t> without(size_t(width) * height, 0xFF000000u), with = without;
     port_notice_for(0.0, "gone at once");
+    port_ui_textures_lost(); // (what was laid out before and never drawn would be missing in the first picture only)
     port_ui_draw_pixels(without.data(), width, height);
     port_notice_for(60.0, "Quick saved to slot 1");
+    port_ui_textures_lost();
     port_ui_draw_pixels(with.data(), width, height);
     int first = -1, last = -1;
     for (int y = 0; y < height; y++) {
