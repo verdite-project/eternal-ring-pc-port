@@ -72,6 +72,43 @@ index ced432a79cce480bc94eedef213a7dd5011e66b2..f5b64724878bfbbdc07c20af098272a0
      Hud_DrawText(pos_x, pos_y, item_format_text_buf);
  }
  
+diff --git a/src/game/item/item_menu_cursor.c b/src/game/item/item_menu_cursor.c
+index 247b94b83fa6f983be97f134d2ba4ac6c7da9a21..b2ac8db8d7a13c6219c1ef61426c99282fc29fa2 100644
+--- a/src/game/item/item_menu_cursor.c
++++ b/src/game/item/item_menu_cursor.c
+@@ -4,6 +4,7 @@
+ #include "game/item.h"
+ #include "game/ring.h"
+ #include "game/ui.h"
++#include "port/console.h"
+ 
+ void UiPanel_DrawFrame(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alpha) {
+     s32 pos[2][4];
+@@ -309,6 +310,9 @@ void MenuText_DrawString(s32 pos_x, s32 pos_y, char *str, s32 color, s32 scale)
+     s32 y;
+     s32 advance;
+     s32 glyph;
++    s32 first_x = pos_x; /* PC: what tests are told, as unknown and whole */
++    s32 unknown = 0;
++    const char *whole = str;
+ 
+     advance = 16;
+     pos[0][3] = 0;
+@@ -342,6 +346,7 @@ void MenuText_DrawString(s32 pos_x, s32 pos_y, char *str, s32 color, s32 scale)
+             }
+         }
+ 
++        unknown += glyph == 64;
+         x = pos_x + GS_SCREEN_ORIGIN_X;
+         tex_uv[0] = frame_u[glyph % 8];
+         tex_uv[1] = frame_u[glyph / 8];
+@@ -358,5 +363,6 @@ void MenuText_DrawString(s32 pos_x, s32 pos_y, char *str, s32 color, s32 scale)
+         pos_x += advance;
+     }
+ 
++    port_console_text('n', first_x, pos_y, pos_x, pos_y, unknown, whole); /* PC: for tests */
+     GS_WAIT_TRANSFER_IDLE();
+ }
 diff --git a/src/game/item/item_ops3.c b/src/game/item/item_ops3.c
 index ced6c9b3bdc1a1021576fa0ace7b087d7a270c08..c9511bcf144eb7699f0d385503cb124059632f8b 100644
 --- a/src/game/item/item_ops3.c

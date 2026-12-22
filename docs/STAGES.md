@@ -74,6 +74,18 @@ renderer cuts triangles that the PS2 leaves out ([render/DESIGN.md](render/DESIG
 from the quick save the one before made, and says which did not come to its end. [STORY_PATH.md](STORY_PATH.md) says what
 they go through. After a change that quick saves do not survive, run it from step 1.
 
+## The menus
+
+`tools/menu_test.py --exe EXE --disc DISC --out DIR [NAME...]` goes through the game's own menus, a run of the game for
+each case, and looks at what each page says and at what is in the bag afterwards. What a text must say it asks of the
+disc's tables as the game loaded them. `--pictures native` (or `soft`) takes a picture of each page it passes.
+
+It uses `--console`: the game stands still at every vblank it is told to stop at and does what it reads from its
+standard input, one command a line; its answers begin with `> `. `run N`, `hold B[+B]`, `key NAME`, `act ACTION`,
+`do VERB...`, `state` (the game's numbers), `set NAME[.I] N`, `flag N` (a world flag), `texts` (what the last frame
+wrote, and where), `names` (the disc's tables of things), `card FAULT` (as `--card-fault`, or `ok`), `picture`, `quit`.
+`tools/console.py` is the Python side of it.
+
 ## What was run
 
 2026-12-21, the plan `walk` for all 55 stages, one entrance each, about 2,000 vblanks:

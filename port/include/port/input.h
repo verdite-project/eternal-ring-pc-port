@@ -39,6 +39,8 @@ typedef struct {
 int port_input_script_add(const char *spec);
 /* The same from a file, one a line (# starts a comment). */
 int port_input_script_file(const char *path);
+/* These buttons ("up+cross", "" for none) are held from now on, besides (--console). 0 when one has no such name. */
+int port_input_hold(const char *names);
 /* 1 when the run presses buttons by script (--press given) */
 int port_input_scripted(void);
 
