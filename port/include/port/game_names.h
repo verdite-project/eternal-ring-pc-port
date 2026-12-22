@@ -8,5 +8,10 @@
 
 #define rand ps2_rand
 #define srand ps2_srand
+#define acosf ps2_acosf
+#define asinf ps2_asinf
+#define atan2f ps2_atan2f
+#define cosf ps2_cosf
+#define sinf ps2_sinf
 
 #endif

@@ -483,6 +483,7 @@ er_test(disc port/platform/disc.c port/platform/disc_image.c port/platform/iso96
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
+er_test(libc_ps2 LIBS er_port m)
 er_test(log_ring port/platform/log_ring.c)
 er_test(mc_path port/sdk/mc_path.c)
 er_test(memcard port/sdk/libmc.c port/sdk/mc_fault.c port/sdk/mc_path.c port/platform/file_replace.c
