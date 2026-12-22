@@ -114,6 +114,11 @@ static void test_only_choices_are_written(void) {
     CHECK(port_setting(SETTING_VOLUME_MUSIC) == 100 && !port_setting_chosen(SETTING_VOLUME_MUSIC));
     CHECK(port_settings_flush());
     CHECK(!file_has("\"music\""));
+    /* another copy of the game has the file: nothing is written any more */
+    port_setting_choose(SETTING_VOLUME_MUSIC, 30);
+    port_settings_leave_file();
+    CHECK(port_settings_flush());
+    CHECK(port_setting(SETTING_VOLUME_MUSIC) == 30 && !file_has("\"music\""));
 }
 
 static void test_when(void) {
