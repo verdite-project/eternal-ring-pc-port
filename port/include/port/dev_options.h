@@ -26,6 +26,7 @@ typedef enum {
     DEV_NEAR,   /* near:KIND:I       stand before prop, actor, item or model I and look at it */
     DEV_KILL,   /* kill[:I]          deal actor I, or every one, more damage than it has health */
     DEV_HURT,   /* hurt:N            take N damage */
+    DEV_GAIN,   /* gain:N            gain N experience, and the levels it is worth */
     DEV_PRESS,  /* press:B[+B][:H]   hold buttons, as --press */
     DEV_SAVE,   /* save:PLACE        open the save screen, as the save point with that place's name does */
     DEV_REPORT, /* report            a line in the log: where the player is and how things are */
