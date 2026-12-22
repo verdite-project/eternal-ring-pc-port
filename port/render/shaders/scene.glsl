@@ -25,7 +25,7 @@ struct Instance {
     mat4 projection;
     vec4 tint;
     vec4 point; // place, radius
-    vec4 point_colour;
+    vec4 point_colour; // w: 1 where the texture is laid without regard to depth
     vec4 fog; // F = x + y / W; what is added to z_scale and z_offset
     vec4 fog_colour;
     vec4 eye; // w: the tag's colour as r + 256 g + 65536 b when the tags are shown, else 0

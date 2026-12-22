@@ -45,6 +45,7 @@ typedef struct {
     int anisotropy;      /* 1 (off), 2, 4, 8, 16: the 3D's textures, with mipmaps */
     int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */
     bool vsync;
+    bool bent_textures;  /* people's and effects' textures bend as on the PS2 (RenderInstance.flat_texture) */
     bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
     bool tags;           /* developers: each draw in its tag's colour, to see which of the game's draws a pixel is */
     bool half_line;      /* strict only: the field sceGsSetHalfOffset moves up by half a line */
@@ -202,6 +203,8 @@ typedef struct {
     float environment_eye[3];   /* RENDER_SHADE_ENVIRONMENT: the way to the eye in the mesh's space, length 1 */
     RenderTexture texture;      /* not 0: in place of every part's */
     bool clamp_texture;
+    bool flat_texture;          /* the PS2 laid its textures without regard to depth (Q 1), which bends them; here only
+                                   with RenderSettings.bent_textures, and in strict pictures */
     bool cut;
     const char *tag;            /* who draws it: a string that stays */
 } RenderInstance;
