@@ -4,6 +4,8 @@
 
 #include "bridge.h"
 #include "port/host.h"
+#include "port/mouse_hand.h"
+#include "port/pictures.h"
 #include "port/platform.h"
 #include "port/savestate.h"
 
@@ -14,7 +16,6 @@ static struct {
     uint64_t alpha[2], test[2];
     uint8_t fog[3];
     int building;
-    int half_line, shown_half_line; /* this frame's, and the last finished one's */
     uint32_t number;
     int have_camera, camera_new, cut_next;
     float view[4][4];
@@ -42,13 +43,24 @@ static int second(int context) {
 /* ---- The frame ---- */
 
 void native_frame_end(void) {
+    double hand[2];
+    int follows;
+
     if (!port_native_on || !now.building) {
         return;
     }
     now.building = 0;
-    now.shown_half_line = now.half_line;
+    port_hand_of_frame(hand, &follows);
+    render_frame_hand(hand, follows != 0);
     render_frame_end();
     bridge_models_end_frame();
+}
+
+void native_frame_done(void) {
+    /* (a run without its own pictures shows and compares frames as the PS2 did: from the vblank after the next on) */
+    if (port_pictures_running() && !port_native_packets_too) {
+        native_frame_end();
+    }
 }
 
 void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
@@ -62,11 +74,12 @@ void native_frame_begin(uint64_t clear_rgbaq, uint64_t test, int half_line) {
         info.clear[i] = (uint8_t)(clear_rgbaq >> (8 * i));
         info.fog_colour[i] = now.fog[i];
     }
+    info.at = port_step_due();
     now.test[0] = test;
     now.number++;
     state_loaded = 0;
     now.building = 1;
-    now.half_line = half_line != 0;
+    info.half_line = half_line != 0;
     now.camera_new = now.have_camera;
     render_frame_begin(&info);
 }
@@ -117,10 +130,6 @@ int bridge_drawing(const char *tag) {
         return 0;
     }
     return 1;
-}
-
-bool bridge_half_line(void) {
-    return now.shown_half_line != 0;
 }
 
 uint32_t bridge_frame_number(void) {
@@ -269,6 +278,12 @@ void native_download(int block, int width_64, int format, int x, int y, int widt
     }
 }
 
+void native_scrolled(int block, float right, float down) {
+    if (port_native_on) {
+        render_texmem_scrolled(block, right, down);
+    }
+}
+
 void native_copy(int src_block, int src_width_64, int src_x, int src_y, int dst_block, int dst_width_64, int dst_x,
                  int dst_y, int format, int width, int height) {
     if (port_native_on) {
@@ -333,8 +348,10 @@ bool bridge_world_camera(RenderCameraId *id) {
         return false;
     }
     if (now.camera_new) {
-        now.camera.cut = now.cut_next;
-        now.cut_next = 0;
+        if (now.cut_next) {
+            render_frame_cut();
+            now.cut_next = 0;
+        }
         now.camera_new = 0;
         now.camera_id = render_add_camera(&now.camera, 1);
     }

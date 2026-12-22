@@ -146,7 +146,7 @@ void main() {
         discard;
     }
 #else
-    int samples = int(flags / FLAG_SAMPLES);
+    int samples = int((flags / FLAG_SAMPLES) & 15u);
     gl_SampleMask[0] = -1;
     if (inst.holes != HOLES_DRAWN && (flags & FLAG_SMOOTH) != 0u) {
         // Where half of what is around is a hole, the edge is, smooth across the pixel

@@ -63,3 +63,6 @@ int port_disc_page(const char *why, char *path, size_t size) {
     (void)size;
     return -1;
 }
+
+void port_ui_textures_lost(void) {
+}

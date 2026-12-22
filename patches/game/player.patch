@@ -54,7 +54,7 @@ index a78997c797d50c96fccca72f5a4ff0fd536d144e..084de82c88939adfd6402b3e6b19c302
      if (step_result == 2) {
          ring_cast_e_detonate_target(spell);
 diff --git a/src/game/player/player_control.c b/src/game/player/player_control.c
-index a8b762501b39f4dba004719ee1eea6624c74a8d1..cb0d3b5aa4884e0ea36b34f7d80df56db0eef422 100644
+index a8b762501b39f4dba004719ee1eea6624c74a8d1..f1bd1d78468a31946b6fa640452607f680be9de2 100644
 --- a/src/game/player/player_control.c
 +++ b/src/game/player/player_control.c
 @@ -16,6 +16,7 @@
@@ -174,7 +174,7 @@ index a8b762501b39f4dba004719ee1eea6624c74a8d1..cb0d3b5aa4884e0ea36b34f7d80df56d
              }
  
              if (player_render_work.recoil_flag_a != 0) {
-@@ -592,7 +626,21 @@ moved:
+@@ -592,7 +626,22 @@ moved:
  
      game_camera.rot[0] += player_render_work.fog_scroll_delta[0];
      game_camera.rot[1] += player_render_work.fog_scroll_delta[1];
@@ -184,6 +184,7 @@ index a8b762501b39f4dba004719ee1eea6624c74a8d1..cb0d3b5aa4884e0ea36b34f7d80df56d
 +            player_render_work.cam_path.active == 0) {
 +        game_camera.rot[0] += play.mouse_look;
 +        game_camera.rot[1] += play.mouse_turn;
++        port_play_view_turned();
 +        while (PI + TWO_PI < game_camera.rot[1]) { /* (more than a turn at once: the check below takes off one) */
 +            game_camera.rot[1] -= TWO_PI;
 +        }
@@ -197,7 +198,7 @@ index a8b762501b39f4dba004719ee1eea6624c74a8d1..cb0d3b5aa4884e0ea36b34f7d80df56d
          run = 0;
      } else {
          Vector_Scale(move, move, 2.0f);
-@@ -687,10 +735,19 @@ moved:
+@@ -687,10 +736,19 @@ moved:
          }
  
          if (count != 0) {

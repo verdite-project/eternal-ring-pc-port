@@ -9,18 +9,29 @@ class Window {
 public:
     // For Gpu::init: what the window needs of Vulkan. False if this build has no window support.
     static bool prepare(void *sdl_window, GpuConfig &config);
+    // The same for a window that is nowhere (tests): a swapchain on VK_EXT_headless_surface.
+    static bool prepare_nowhere(GpuConfig &config);
 
     void attach(Gpu *gpu, void *sdl_window);
     void detach();
     void set_vsync(bool on);
-    // Its size in pixels; 0 when it is minimised.
-    void size(int &w, int &h) const;
+    // Its size in pixels, as the thread that owns the window last saw it; 0 when it is minimised.
+    void see_size(int w, int h) {
+        seen_w_ = w;
+        seen_h_ = h;
+    }
+    void size(int &w, int &h) const {
+        w = seen_w_;
+        h = seen_h_;
+    }
 
-    // The next picture's image, or null when there is none to draw to now.
+    // The next picture's image, or null when there is none to draw to now: it waits a tenth of a second at the most, as
+    // some systems give none for as long as a window is hidden.
     VkImage acquire(VkSemaphore &ready, VkSemaphore &drawn);
     void present();
     uint32_t width = 0, height = 0;
     VkFormat format = VK_FORMAT_UNDEFINED;
+    std::atomic<bool> queues{true}; // FIFO: every picture is shown, one a refresh
     bool attachable = false; // its images can be drawn on (the menu), not only copied to
 
 private:
@@ -28,7 +39,8 @@ private:
     void drop();
 
     Gpu *gpu_ = nullptr;
-    void *sdl_ = nullptr;
+    std::atomic<int> seen_w_{0}, seen_h_{0};
+    int made_for_w_ = 0, made_for_h_ = 0;
     VkSwapchainKHR chain_ = VK_NULL_HANDLE;
     std::vector<VkImage> images_;
     std::vector<VkSemaphore> drawn_;

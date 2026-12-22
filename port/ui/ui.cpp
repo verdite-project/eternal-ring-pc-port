@@ -182,6 +182,13 @@ extern "C" void port_ui_shutdown(void) {
     the_ui.reset();
 }
 
+extern "C" void port_ui_textures_lost(void) {
+    if (the_ui != nullptr) {
+        Rml::ReleaseTextures();
+        Rml::ReleaseFontResources();
+    }
+}
+
 extern "C" int port_ui_event(const void *sdl_event) {
     ui::PlayerMenu *menu = menu_now();
     return menu != nullptr && menu->event(*static_cast<const SDL_Event *>(sdl_event));

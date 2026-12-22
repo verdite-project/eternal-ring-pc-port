@@ -110,10 +110,10 @@ index fa3328839ce29f544fed74dad2bc2af66e6d9177..e56d0e01a236258ff412bb79d9ca855f
  
  typedef struct {
 diff --git a/src/game/core/display.c b/src/game/core/display.c
-index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41dc8a25ea 100644
+index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..bb478515807510b6f851faa6451506041a86de6b 100644
 --- a/src/game/core/display.c
 +++ b/src/game/core/display.c
-@@ -4,10 +4,19 @@
+@@ -4,13 +4,23 @@
  #include "sdk/eekernel.h"
  #include "game/core.h"
  #include "game/gfx.h"
@@ -133,7 +133,11 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41
  void Display_SwapMainBuffer(void) {
      void *draw_env;
  
-@@ -20,6 +29,7 @@ void Display_SwapMainBuffer(void) {
++    native_frame_done(); /* PC: pictures need not wait for the vblank */
+     vsync_even_field = sceGsSyncV(0) == 0;
+     if (context1_buffer_half != 0) {
+         draw_env = &game_dbuff.draw1;
+@@ -20,6 +30,7 @@ void Display_SwapMainBuffer(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
@@ -141,7 +145,15 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41
      sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
      context1_buffer_half = context1_buffer_half == 0;
  }
-@@ -42,6 +52,9 @@ void Display_SwapBuffers(void) {
+@@ -33,6 +44,7 @@ void Display_SwapBuffers(void) {
+         tex_ops_a_load_vram_half(0);
+     }
+ 
++    native_frame_done(); /* PC: pictures need not wait for the vblank */
+     vsync_even_field = sceGsSyncV(0) == 0;
+     if (context1_buffer_half != 0) {
+         draw_env = &game_dbuff.draw1;
+@@ -42,6 +54,9 @@ void Display_SwapBuffers(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
@@ -151,7 +163,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41
      sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
      context1_buffer_half = context1_buffer_half == 0;
      if (context2_buffer_half != 0) {
-@@ -52,6 +65,7 @@ void Display_SwapBuffers(void) {
+@@ -52,6 +67,7 @@ void Display_SwapBuffers(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
@@ -159,7 +171,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41
      sceGsSwapDBuff(&game_dbuff_context2, context2_buffer_half);
      context2_buffer_half = context2_buffer_half == 0;
      if (stage_control != NULL && stage_control->settings.profile_display != 0) {
-@@ -66,6 +80,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
+@@ -66,6 +82,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = addr | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
@@ -167,7 +179,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41
  }
  
  void GifDma_SendNormal(u32 addr, u32 qwc) {
-@@ -75,6 +90,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
+@@ -75,6 +92,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = (addr & DMA_PHYSICAL_ADDR_MASK) | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
@@ -175,7 +187,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..1fab7fe8e20d7802cfd2fd52dc296a41
  }
  
  void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
-@@ -84,6 +100,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+@@ -84,6 +102,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
  
      *D2_QWC = qwc;
      *D2_MADR = addr & DMA_PHYSICAL_ADDR_MASK;
@@ -365,23 +377,24 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9f153b060 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..82ccb5783b76e15924b89adf2996aaf9340c1b42 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
-@@ -21,8 +21,12 @@
+@@ -21,8 +21,13 @@
  #include "game/save.h"
  #include "game/sound.h"
  #include "game/ui.h"
 +#include "port/dev_game.h"
 +#include "port/play_input.h"
 +#include "port/quick_game.h"
++#include "port/native_draw.h"
  
  s32 main(void) {
 +    u32 play_buttons;
      s32 from_ending;
      s32 choice;
      s32 result;
-@@ -69,9 +73,10 @@ card_check:
+@@ -69,9 +74,10 @@ card_check:
                  UiPanel_DrawFrameAtDepth(0x50, 100, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
                  Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
                  Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
@@ -394,7 +407,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9
                  Hud_DrawText(0x14A, 0xA0, "Re-check");
              }
  
-@@ -116,7 +121,19 @@ card_check:
+@@ -116,7 +122,19 @@ card_check:
  title:
      Texture_PreloadArea();
  menu:
@@ -415,15 +428,17 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9
      if (result != 1) {
          System_ClearWorkBuffers();
          Movie_PlayText0();
-@@ -153,6 +170,7 @@ new_game:
+@@ -153,7 +171,9 @@ new_game:
      save_camera_anchor.vec1[2] = 0.0f;
      save_camera_anchor.vec1[3] = 1.0f;
      Player_UpdateElemPower();
 +    port_dev_new_game(); /* PC: --start-stage and --give */
  load_stage:
++    native_camera_cut(); /* PC: no picture lies between this stage and what was before it */
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
-@@ -198,6 +216,15 @@ load_stage:
+     current_stage_id = save_camera_anchor.active_flag;
+@@ -198,6 +218,15 @@ load_stage:
          GamePad_Update();
          pad_buttons_held = PAD_REPORT_HELD(pad_report);
          pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
@@ -439,7 +454,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9
          if (game_work_state.cam_anchor_flag_b == 4) {
              break;
          }
-@@ -215,6 +242,7 @@ load_stage:
+@@ -215,6 +244,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();

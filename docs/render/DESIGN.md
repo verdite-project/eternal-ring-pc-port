@@ -86,8 +86,22 @@ precise everywhere, finer than the PS2's far away.
   (below) rounds Z in the shader to show that nothing else differs.
 - Biases (weapon, shadows, environment pass) are given per draw in the PS2's units.
 
-Holyland's lessons that apply: no list of "layers", no depth bias for decals, let the depth format do the rounding. Its
-D16 answer does not apply: this game's Z is 24 bits deep and its tie rule is the other way round.
+- **Two models in one plane** (a door's frame let into a wall) are equal only in theory: rounding decides at each pixel, and
+  the pattern crawls as the camera moves. The PS2 has that too, though mostly the first drawn is seen. Here it always is:
+  `port/render/layers` finds, on the CPU, triangles that overlap in one plane (within 0.05 units), in a mesh when it is made
+  and between models that stand still when they first meet. Each later one is a layer further down and is drawn with a depth
+  bias of 1/16 pixel of its slope and 32 steps of a float for each layer. The slope part is what counts: corners snap to
+  1/256 pixel, which is much depth on a surface seen from the side. Nothing else is moved, and `strict` has no bias.
+- Not covered: parts of one moving model that come into one plane as it moves (a moth's wings).
+
+Measured by drawing one frame of the game ten times with the camera moved by a hair, and counting pixels that go from one
+draw to another and back: of 38 stages' views at 1920x1440, one place in stage 12 flickered (4,700 pixels a step, 9,400 with
+4x anti-aliasing; 0 in both with the
+rule), stage 4's moths do, the rest came to under 40 pixels. Rejected: a bias by the order of drawing (388 draws deep to
+settle a handful of pairs, and it would sink decals), a constant bias alone (stage 12 kept 7,000).
+
+Holyland's lessons that apply: no bias for decals. Its D16 answer does not apply: this game's Z is 24 bits deep and its tie
+rule is the other way round.
 
 ## Clipping, fog, interpolation
 
@@ -140,18 +154,58 @@ not needed: the next frame draws all of it.
 
 ## Pictures between game frames
 
-The game steps at 60 Hz, so for now this is for 120 Hz and up. When frame N ends, pictures are drawn at `t` between N-1 and N
-over the next step. The PS2 shows N one vsync after it was begun, so by this reasoning nothing is added to the PS2's
-delay. **Not measured**: once the port has a window, the time from a button to the picture must be measured with
-pictures between on and off before this is called true.
+The game steps at 59.94 Hz and records a frame each time. A thread of its own (`port/game_render/pictures.cpp`) draws
+pictures at the screen's rate or a limit (`graphics.frame_rate`), each for the moment it will be seen at.
 
-- Instances pair **by identity** (`RenderId`: the owner object, its generation, a pass number). Never by draw order or
-  shape. No partner: drawn as N has it.
-- Camera: turn by the shortest arc, position and focal length in a line. Bones: element by element.
-- **Cuts**: the game says so (`camera.cut`, `instance.cut`: stage change, teleport, respawn). A jump faster than a set speed, or a
-  turn of more than 0.8 radians in a step, is also a cut.
-- 2D, fades and texture animation move with the game's steps.
-- Draws that exist only in N-1 are not drawn.
+**The game cannot feel it.** The game's thread hands over a finished frame under a short lock and goes on; it waits for
+no picture, no GPU and no screen, and nothing the drawing finds out goes back to it. The clock of the steps
+(`port/platform/pacing.c`) knows nothing of pictures. So a run with and without them has the same memory at the end, byte
+for byte (`tools/state_diff.py`).
+
+**Which moment** (`port/render/frame_clock.cpp`). A frame carries the time its step was due, not the time it was done, so
+an uneven load does not shake it. A picture seen at `when` shows the game at `when` less a step and less a little room:
+how late the last frames were done, plus how early pictures are begun. The room follows the load slowly (no picture is
+stretched by more than 2 %). When the game stands still (the menu, a load) the picture stands still at the newest frame.
+On an idle PC a picture is about 22 ms behind the step it shows, 17 of them the step itself.
+
+**When a picture is begun** (`Pictures::next`). With the screen's rate and VSync the screen's own refreshes are learnt
+(`refresh_clock.c`, `screen_vblank.c`, from Holyland): the rate a system names is never quite the real one, and pictures
+timed by it beat against the screen. Else the program's own clock. With VSync the newest picture is shown at each refresh
+(MAILBOX) where the driver can, so no picture waits in a queue; else FIFO, and after a late picture one is left out.
+
+**What moves, and what jumps** (`port/render/between.cpp`):
+
+- Instances pair **by identity** (`RenderId`: the owner object, its life, a pass number), never by draw order or shape. No
+  partner, or two with the same name: drawn as the newer frame has it. A thing only in the older frame is not drawn.
+- The camera turns by the shortest arc about its eye. People: each bone's matrix, its axes kept as long as they were.
+  Vertices only where the game itself moves them (water, waves): the shader goes between the two meshes when both have
+  the same triangles.
+- The weapon and hand go with the view: they are between in the eye's space, so they do not swim when the player turns.
+  The sky turns with the world and stays round the eye.
+- Shadows follow whoever casts them. Textures that the game moves round in texture memory (`GsVram_ShiftDown`: water,
+  lava) are shifted by part of the way.
+- **Jumps**: a thing that went further than 1000 units in a step, or further than 100 and four times as far as in the
+  step before (the sky is exempt: it is drawn round the eye); a changed number of bones; a bone that turned more than 2
+  radians, or more than half of the bones more than 0.8: a new pose. The whole thing snaps then, no limb alone. Turns
+  above 0.25 radians go round their arc. A thing of one bone that turned more than 0.8 radians moves, but has its new
+  turn at once, unless it turned as far in the step before: sparks and leaves are turned at random each step, a wheel is
+  not. A camera that jumped is a cut for everything. The first frame of a stage is always a cut (`native_camera_cut`), and
+  so is the first after a save state was loaded.
+- 2D, the HUD, the game's menus, fades, particles drawn as 2D, and which picture of an animated texture shows: with the
+  game's steps.
+
+**The hand** (`port/platform/mouse_hand.c`). With `controls.mouse_lead` each picture's view is turned by what the mouse has
+moved since the game last took its motion. Each frame says how much of the hand's turn is in it, so nothing is counted
+twice and the game's own turn takes over without a seam. Only while the view is the player's. What the player hits is
+still the game's: its own view at its own step. Sticks and keys are not led: to go on turning by a guess would swing
+past the end and back.
+
+**A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). Where
+it does not come back, the game runs on unseen until a last quick save is written, says so and ends.
+
+For developers: `--pictures RATE` without a window, `ER_PICTURES_LOG=FILE` (a line for each picture), `--dump-between N`
+(the pictures at 1/N, 2/N... beside each dumped one), `--dump-state FILE`, `ER_LOSE_PICTURE=N` (as if the graphics device
+went at picture N).
 
 ## Speed
 

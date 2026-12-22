@@ -1,11 +1,14 @@
-// Vulkan 1.3: the device, memory, and work handed to it in order. One queue, one thread.
+// Vulkan 1.3: the device, memory, and work handed to it in order. One queue; one thread at a time makes and submits work,
+// while others may make and release buffers and images.
 #pragma once
 
 #include "volk.h"
 
+#include <atomic>
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -60,7 +63,7 @@ public:
     Buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags usage, bool host, bool read_back = false);
     Image make_image(VkFormat format, uint32_t w, uint32_t h, VkImageUsageFlags usage, uint32_t layers = 1,
                      uint32_t levels = 1, VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT);
-    // Freed once the work that may use them is done.
+    // Freed once the work that may use them is done: this submission's, if one is being made.
     void release(Buffer &b);
     void release(Image &i);
     void later(std::function<void()> f);
@@ -87,9 +90,9 @@ public:
     VkDevice device = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE;
     uint32_t family = 0;
-    uint32_t validation_messages = 0;
-    uint64_t allocated = 0;
-    bool lost = false;
+    std::atomic<uint32_t> validation_messages{0};
+    std::atomic<uint64_t> allocated{0};
+    std::atomic<bool> lost{false};
 
 private:
     struct Range {
@@ -132,6 +135,7 @@ private:
     GpuConfig config_;
     VkDebugUtilsMessengerEXT messenger_ = VK_NULL_HANDLE;
     VkPhysicalDeviceMemoryProperties memory_{};
+    std::mutex mutex_; // pools_, serial_, later_
     std::vector<Pool> pools_;
     Slot slots_[SLOTS];
     uint32_t slot_ = 0;
