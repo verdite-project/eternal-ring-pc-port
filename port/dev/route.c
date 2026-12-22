@@ -51,7 +51,9 @@ static struct {
 } lines[MAX_LINES];
 static int line_count, line_at, started;
 static long long line_began, next_decision, stuck_since, tapped;
-static f32 stuck_at[2];
+static s32 stuck_way, stuck_times;
+static long long used_since;
+static int uses;
 static int fighting, line_stage, fights;
 
 void dev_route_load(const char *path) {
@@ -138,6 +140,20 @@ static int edge_near(f32 x, f32 feet, f32 z) {
 
         if (floor.found && (floor.kind == 1 || floor.kind == 2 || floor.height > feet + 200.0f)) {
             return 1 + (i < 4);
+        }
+    }
+    return 0;
+}
+
+/* somebody one can talk to stands there: the player goes round them */
+static int person_at(f32 x, f32 feet, f32 z) {
+    for (s32 i = 0; i < stage_control->active_slots; i++) {
+        ModelInstance *model = &stage_actor_model_slots[i];
+
+        if (active_actor_slots[i].active && model->info->interaction_script_id != 0 && !(model->flags & 7) &&
+            (model->info->stage_layer & 1) == game_work_state.active_stage_layer && fabsf(model->pos[1] - feet) < 200.0f &&
+            hypotf(model->pos[0] - x, model->pos[2] - z) < model->radius + player_render_work.radius + 10.0f) {
+            return 1;
         }
     }
     return 0;
@@ -238,11 +254,11 @@ static f32 find_way(f32 x, f32 z) {
             }
             /* (closer than the player can be: the grid misses the middle of a narrow way, and the game pushes to it) */
             walls = dev_gathered_walls(wx, floor.height, wz, player_render_work.radius * 0.7f);
-            if (walls == 2) {
+            if (walls == 2 || (person_at(wx, floor.height, wz) && nodes[n].from >= 0)) {
                 refuse(nx, nz, '#');
                 continue;
             }
-            cost = nodes[n].cost + (i < 4 ? STEP : STEP * 1.4142f) * (walls == 1 ? 4.0f : 1.0f);
+            cost = nodes[n].cost + (i < 4 ? STEP : STEP * 1.4142f)  + (walls == 1 ? 600.0f : 0.0f);
             if (floor.height > nodes[n].feet + 150.0f) {
                 cost += 500.0f; /* (only where there is no other way) */
             }
@@ -380,6 +396,7 @@ static int fight(void) {
 static void next_line(void) {
     line_at++;
     line_began = 0;
+    stuck_times = uses = 0;
     way_count = 0;
     if (line_at < line_count) {
         port_log("route: vblank %lld: line %d: %s", (long long)port_vblank_count(), lines[line_at].line, lines[line_at].words);
@@ -400,15 +417,16 @@ static int walk(f32 x, f32 z, f32 near) {
     if (way_count == 0) {
         find_way(x, z);
         stuck_since = now;
-        stuck_at[0] = game_camera.pos[0];
-        stuck_at[1] = game_camera.pos[2];
     }
-    if (hypotf(stuck_at[0] - game_camera.pos[0], stuck_at[1] - game_camera.pos[2]) > 60.0f) {
+    if (way_at != stuck_way) {
+        stuck_way = way_at;
         stuck_since = now;
-        stuck_at[0] = game_camera.pos[0];
-        stuck_at[1] = game_camera.pos[2];
-    } else if (now - stuck_since > 240) {
+    } else if (now - stuck_since > 300) {
         port_log("route: stuck at %.0f,%.0f", game_camera.pos[0], game_camera.pos[2]);
+        if (++stuck_times == 4) {
+            PORT_FATAL("--route: line %d: no way on from %.0f,%.0f", lines[line_at].line, game_camera.pos[0],
+                       game_camera.pos[2]);
+        }
         tap("cross"); /* (a door) */
         stuck_since = now;
         way_count = 0;
@@ -426,6 +444,7 @@ static int walk(f32 x, f32 z, f32 near) {
     return 0;
 }
 
+static long long free_since;
 static int aimed_line = -1;
 static long long aimed_since;
 
@@ -438,20 +457,27 @@ static int use(const char *kind, int index) {
     Player_FindInteractionTarget(); /* (the frame does it later, and forgot the last frame's) */
     if (player_render_work.interaction_target == model &&
         (model->info->interaction_script_id != 0 || player_render_work.pickup_index != 0xFF)) {
-        tap("cross");
-        return 1;
+        /* once more when nothing came of it: the player may have turned on */
+        if ((long long)port_vblank_count() > used_since + 40) {
+            used_since = (long long)port_vblank_count();
+            tap("cross");
+            uses++;
+        }
+        return uses > 3;
     }
-    memcpy(aim, model->pos, sizeof(aim));
-    aim[1] -= model->height * 0.5f;
+    dev_model_middle(model, aim);
+    if (kind[0] != 'p') {
+        aim[1] -= model->height * 0.5f;
+    }
     if (hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) > model->radius + 160.0f) {
         walk(aim[0], aim[2], 10.0f);
     } else {
-        /* a prop's record does not say how high it is: up it, 40 at a time */
+        /* and up and down it, 40 at a time, in case it has a hole there */
         if (aimed_line != line_at) {
             aimed_line = line_at;
             aimed_since = (long long)port_vblank_count();
         }
-        aim[1] -= (f32)(((long long)port_vblank_count() - aimed_since) / 60 % 8) * 40.0f;
+        aim[1] += (f32)((((long long)port_vblank_count() - aimed_since) / 60 + 2) % 5 - 2) * 40.0f;
         steer(aim, 0, 1);
     }
     return 0;
@@ -500,12 +526,23 @@ void dev_route_frame(void) {
             }
         }
         done = 1;
+    } else if (strcmp(word, "talk") == 0) { /* press on until the player is free again */
+        if (game_work_state.clock_pause_b != 0) {
+            tap("cross");
+            free_since = now;
+        } else if (free_since < line_began) {
+            free_since = line_began;
+        }
+        done = now - free_since > 60;
     } else if (strcmp(word, "fight") == 0) {
         fighting = sscanf(text, "%*s %31s", kind) == 1 && strcmp(kind, "on") == 0;
         done = 1;
     } else if (game_work_state.clock_pause_b != 0 || game_work_state.menu_request != 0 ||
                game_work_state.cam_anchor_flag_b != 0) {
         way_count = 0;
+        if (strcmp(word, "use") == 0 && uses > 0) {
+            next_line();
+        }
         return; /* (the game has the player) */
     } else if (current_stage_id != line_stage) {
         done = 1; /* the way led out of the stage */

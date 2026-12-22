@@ -48,6 +48,11 @@ static int height_at(f32 (*corner)[4], f32 x, f32 z, f32 *y) {
     return 1;
 }
 
+/* on the side of the stage (a house's inside, or the outside) that the player is on; most stages have one side */
+static int on_this_side(ModelInstance *model) {
+    return (model->info->stage_layer & 1) == game_work_state.active_stage_layer;
+}
+
 /* the floors of one model; kinds counts its floor triangles by what they do when given */
 static void search_model(ModelInstance *model, int index, int prop, f32 x, f32 feet, f32 z, DevFloor *best, u32 *kinds) {
     ModelHmdHeader *hmd = model->hmd_data;
@@ -95,12 +100,12 @@ DevFloor dev_floor_under(f32 x, f32 feet, f32 z, int with_off) {
     DevFloor best = {0};
 
     for (s32 i = 0; i < stage_control->slot_count; i++) {
-        if (with_off || !(stage_model_slots[i].flags & 2)) {
+        if (on_this_side(&stage_model_slots[i]) && (with_off || !(stage_model_slots[i].flags & 2))) {
             search_model(&stage_model_slots[i], i, 0, x, feet, z, &best, NULL);
         }
     }
     for (s32 i = 0; i < stage_control->prop_count; i++) {
-        if (with_off || !(stage_prop_model_slots[i].flags & 2)) {
+        if (on_this_side(&stage_prop_model_slots[i]) && (with_off || !(stage_prop_model_slots[i].flags & 2))) {
             search_model(&stage_prop_model_slots[i], i, 1, x, feet, z, &best, NULL);
         }
     }
@@ -174,6 +179,26 @@ static void gather_model(ModelInstance *model, s32 index, int prop) {
     }
 }
 
+void dev_model_middle(ModelInstance *model, f32 *middle) {
+    ModelHmdHeader *hmd = model->hmd_data;
+    f32 low[3] = {1e30f, 1e30f, 1e30f}, high[3] = {-1e30f, -1e30f, -1e30f}, at[3];
+
+    memcpy(middle, model->pos, 4 * sizeof(f32));
+    if (hmd == NULL || hmd->vert_count == 0) {
+        return;
+    }
+    for (u32 i = 0; i < hmd->vert_count; i++) {
+        to_world(model, EE_PTR(sceVu0FVECTOR *, hmd->verts)[i], at);
+        for (int a = 0; a < 3; a++) {
+            low[a] = fminf(low[a], at[a]);
+            high[a] = fmaxf(high[a], at[a]);
+        }
+    }
+    for (int a = 0; a < 3; a++) {
+        middle[a] = (low[a] + high[a]) * 0.5f;
+    }
+}
+
 void dev_floors_gather(void) {
     if (triangles == NULL) {
         triangles = calloc(MAX_TRIANGLES, sizeof(Triangle));
@@ -187,10 +212,12 @@ void dev_floors_gather(void) {
     memset(cell_first, 0xFF, CELLS * CELLS * sizeof(s32));
     triangle_count = cell_entries = 0;
     for (s32 i = 0; i < stage_control->slot_count; i++) {
-        gather_model(&stage_model_slots[i], i, 0);
+        if (on_this_side(&stage_model_slots[i])) {
+            gather_model(&stage_model_slots[i], i, 0);
+        }
     }
     for (s32 i = 0; i < stage_control->prop_count; i++) {
-        if (!(stage_prop_model_slots[i].flags & 2) || !(stage_prop_model_slots[i].flags & 1)) {
+        if (on_this_side(&stage_prop_model_slots[i]) && !(stage_prop_model_slots[i].flags & 1)) {
             gather_model(&stage_prop_model_slots[i], i, 1);
         }
     }

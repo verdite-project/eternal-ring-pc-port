@@ -28,6 +28,8 @@
 
 int port_input_script_add(const char *spec); /* port/include/port/input.h, whose PAD_* are the game's names as well */
 
+#define WORLD_FLAGS (0x00201690 - 0x001FFD90) /* the PS2's addresses: stage_field_state_b is behind them */
+
 static long long play_began = -1;
 
 int port_dev_skip_title(void) {
@@ -289,8 +291,11 @@ static void do_action(const DevAction *action) {
         dev_survey();
         break;
     case DEV_FLAG:
-        if (action->number >= 0 && action->number < 0x2DB) {
-            stage_world_flags[action->number] = (u8)action->count;
+        if (action->number >= 0 && action->number < WORLD_FLAGS) {
+            port_log("dev: world flag %d (%x) is %d", action->number, action->number, stage_world_flags[action->number]);
+            if (action->count >= 0) {
+                stage_world_flags[action->number] = (u8)action->count;
+            }
         }
         break;
     case DEV_LOOK:

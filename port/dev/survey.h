@@ -2,6 +2,8 @@
 #ifndef PORT_DEV_SURVEY_H
 #define PORT_DEV_SURVEY_H
 
+struct ModelInstance;
+
 typedef struct {
     int found;
     float height;
@@ -18,6 +20,8 @@ void dev_floors_gather(void);
 DevFloor dev_gathered_floor(float x, float feet, float z);
 int dev_gathered_walls(float x, float feet, float z, float radius);
 int dev_gathered_wall_between(const float *eye, const float *feet);
+/* The middle of the model's collision shape; its place when it has none. */
+void dev_model_middle(struct ModelInstance *model, float *middle);
 /* --route's file, and its part of each frame (port/dev/route.c) */
 void dev_route_load(const char *path);
 void dev_route_frame(void);

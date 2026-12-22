@@ -26,7 +26,7 @@ typedef enum {
     DEV_KILL,   /* kill[:I]          deal actor I, or every one, more damage than it has health */
     DEV_HURT,   /* hurt:N            take N damage */
     DEV_PRESS,  /* press:B[+B][:H]   hold buttons, as --press */
-    DEV_FLAG,   /* flag:N[:VALUE]    set one of the world's flags, which the scripts read and set (1 by default) */
+    DEV_FLAG,   /* flag:N[:VALUE]    set one of the world's flags, which the scripts read and set (1 by default; -1 only logs it) */
     DEV_LOOK,   /* look:DEGREES      turn there, looking level */
     DEV_SURVEY, /* survey            log the stage's light, fog and floors, and the floor under each entrance */
     DEV_REPORT, /* report            a line in the log: where the player is and how things are */
