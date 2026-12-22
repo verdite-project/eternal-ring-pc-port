@@ -278,14 +278,18 @@ static f32 find_way(f32 x, f32 z) {
 }
 
 /* ---- The pad ------------------------------------------------------------------------------------- */
-static void hold(const char *buttons, int vblanks) {
+static void press_at(const char *buttons, int later, int vblanks) {
     char spec[96];
 
-    snprintf(spec, sizeof(spec), "%lld:%s:%d", (long long)port_vblank_count() + 2, buttons, vblanks);
+    snprintf(spec, sizeof(spec), "%lld:%s:%d", (long long)port_vblank_count() + 2 + later, buttons, vblanks);
     if (!port_input_script_add(spec)) {
         PORT_FATAL("--route: a press was refused: %s", spec);
     }
     port_log("route: press %s", spec);
+}
+
+static void hold(const char *buttons, int vblanks) {
+    press_at(buttons, 0, vblanks);
 }
 
 static f32 turn_to(const f32 *target) {
@@ -422,12 +426,16 @@ static int walk(f32 x, f32 z, f32 near) {
     return 0;
 }
 
+static int aimed_line = -1;
+static long long aimed_since;
+
 static int use(const char *kind, int index) {
     ModelInstance *model = strcmp(kind, "prop") == 0    ? &stage_prop_model_slots[index]
                            : strcmp(kind, "actor") == 0 ? &stage_actor_model_slots[index]
                                                         : &stage_item_model_slots[index];
     f32 aim[4];
 
+    Player_FindInteractionTarget(); /* (the frame does it later, and forgot the last frame's) */
     if (player_render_work.interaction_target == model &&
         (model->info->interaction_script_id != 0 || player_render_work.pickup_index != 0xFF)) {
         tap("cross");
@@ -438,6 +446,12 @@ static int use(const char *kind, int index) {
     if (hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) > model->radius + 160.0f) {
         walk(aim[0], aim[2], 10.0f);
     } else {
+        /* a prop's record does not say how high it is: up it, 40 at a time */
+        if (aimed_line != line_at) {
+            aimed_line = line_at;
+            aimed_since = (long long)port_vblank_count();
+        }
+        aim[1] -= (f32)(((long long)port_vblank_count() - aimed_since) / 60 % 8) * 40.0f;
         steer(aim, 0, 1);
     }
     return 0;
@@ -474,8 +488,16 @@ void dev_route_frame(void) {
     } else if (strcmp(word, "wait") == 0) {
         done = sscanf(text, "%*s %d", &number) == 1 && now - line_began >= number;
     } else if (strcmp(word, "press") == 0) {
-        if (sscanf(text, "%*s %31[^:]:%d", kind, &number) >= 1) {
-            hold(kind, number > 0 ? number : 6);
+        /* B[+B]@LATER... all at once, as a menu keeps this from being asked until it closes */
+        char rest[96];
+
+        snprintf(rest, sizeof(rest), "%s", text + 5);
+        for (char *part = strtok(rest, " "); part != NULL; part = strtok(NULL, " ")) {
+            int later = 0;
+
+            if (sscanf(part, "%31[^@]@%d", kind, &later) >= 1) {
+                press_at(kind, later, 6);
+            }
         }
         done = 1;
     } else if (strcmp(word, "fight") == 0) {
