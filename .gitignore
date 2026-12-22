@@ -1,0 +1,9 @@
+out/
+work/
+build/
+*.iso
+*.chd
+*.bin
+*.gsdump
+__pycache__/
+.vscode/
