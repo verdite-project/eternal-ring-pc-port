@@ -8,6 +8,7 @@ on:
   pull_request:
     paths:
       - packaging/**
+      - build-and-play.bat
       - .github/workflows/package.yml
       - .github/actions/**
       - tools/build_sdl3.sh
@@ -59,6 +60,20 @@ jobs:
           path: dist/symbols/*
           if-no-files-found: error
           retention-days: 30
+
+  # the testers' one file: it brings its own tools and builds this checkout
+  build-and-play:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: call build-and-play.bat --build-only < NUL
+      - shell: cmd
+        run: out\play\eternal-ring.exe --help
+      - if: failure()
+        shell: cmd
+        run: type "%LOCALAPPDATA%\eternal-ring-build\build.log"
 
   linux:
     # the oldest Linux a package supports

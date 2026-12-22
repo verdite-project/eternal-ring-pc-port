@@ -16,8 +16,15 @@ The compiler's runtimes (C++ library, threads) are inside the program, so SDL3 i
 are the test builds' optimisation without their debug information, which goes to `dist/symbols/` instead:
 `llvm-addr2line -f -e dist/symbols/<name>.debug ADDRESS` names the places in a crash's report.
 
-There is no launcher and nothing is built on the player's computer (Holyland does that, Zeptar does not): the program
+A package has no launcher and nothing of it is built on the player's computer (Holyland does that, Zeptar does not): the program
 holds no game data, it reads the tables it needs from the player's disc at every start.
+
+## build-and-play.bat
+
+For testers until there are releases: one file that downloads the tools (pinned by SHA-256, the versions of
+`.github/actions/windows-tools`), keeps a copy of the newest `main`, builds it and starts it. All of it is in
+`%LOCALAPPDATA%\eternal-ring-build`. Started in a git clone it builds that clone as it is. `--build-only` does not start
+the game; a disc image dropped on it is passed on. When a tool moves to another version, change it in both places.
 
 ## Making one
 
