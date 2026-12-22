@@ -15,7 +15,7 @@ no way to die, and plays a script made from the plan's name and the stage's numb
     items   uses every item (one stage is enough)
 
 What counts as wrong: a crash, no end within --timeout, a line of the log that says so (WRONG below), a sanitizer's
-report, and a black picture. DIR/<run>/ keeps the log, the script and the pictures of each run; sheet.png has them all
+report, a black picture, and with --renderer native "--also=--compare soft" a picture of which more than 1% differs. DIR/<run>/ keeps the log, the script and the pictures of each run; sheet.png has them all
 when the Python package Pillow is there. The pictures are the game's: they stay on your machine.
 
 At most 3 at a time (--jobs). --part 2/4 plays the second quarter, for several terminals or a time limit.
@@ -261,6 +261,10 @@ def play(options, name, place, script):
             key = re.sub(r"0x[0-9a-fA-F]+|\d+", "#", line)
             seen.setdefault(key, [line, 0])[1] += 1
     problems += [f"{line} (x{times})" for line, times in list(seen.values())[:12]]
+    for line in text:  # (--renderer native "--also=--compare soft")
+        off = re.search(r"compare (\d+) .* ([\d.]+)% of pixels off", line)
+        if off and float(off.group(2)) > 1.0:
+            problems.append(f"picture {off.group(1)}: {off.group(2)}% of it differs")
     if "play begins" not in "\n".join(text) and not problems:
         problems.append("play never began")
     shots = sorted(pictures.glob("*.png"))
