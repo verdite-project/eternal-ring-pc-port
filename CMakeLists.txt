@@ -382,3 +382,13 @@ er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
 er_test(vu1_disc port/platform/vu1.c port/platform/vif1.c port/platform/dmac.c port/data/sha1.c
     LIBS er_profile m ARGS ${ER_TEST_DISC})
 set_tests_properties(vu1_disc PROPERTIES SKIP_RETURN_CODE 77)
+if(ER_BUILD_GAME)
+    # the whole game with the test's main: its functions from the decomp's drafts, in a world of the test's own
+    add_executable(drafts_test tests/drafts_test.c ${ER_OBJECTS})
+    target_compile_options(drafts_test PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(drafts_test PRIVATE port/include ${ER_SRC}/include ${ER_SRC}/src/game)
+    target_link_options(drafts_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
+    target_link_libraries(drafts_test PRIVATE er_port m)
+    add_test(NAME drafts COMMAND drafts_test)
+endif()
