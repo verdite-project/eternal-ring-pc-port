@@ -942,7 +942,7 @@ static void pitch_update(Voice *v) {
         int32_t q = (t + 0x7F) >> 7;
 
         note += q;
-        t -= q << 7;
+        t -= q * 128;
         if (t != 0) {
             t += 0x80;
             note -= 1;
@@ -1184,7 +1184,7 @@ static void note_setup(Voice *v) {
 
 /* 0x389C: glide from the channel's last key */
 static void porta_setup(Voice *v) {
-    int32_t d = ((int32_t)v->ch->portaKey - v->key) << 7;
+    int32_t d = ((int32_t)v->ch->portaKey - v->key) * 128;
     int32_t r;
 
     v->portaOffset = d;
