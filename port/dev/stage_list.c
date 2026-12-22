@@ -162,6 +162,20 @@ static void read_script(const u32 *words, u32 count, int stage) {
     }
 }
 
+static void read_kinds(const StageControl *control, DevStageInfo *stage) {
+    for (int i = 0; i < control->active_slots && i < 256; i++) {
+        int k = 0;
+
+        while (k < stage->kind_count &&
+               control->actor_spawns[stage->kinds[k]].item_id != control->actor_spawns[i].item_id) {
+            k++;
+        }
+        if (k == stage->kind_count && k < DEV_MAX_KINDS) {
+            stage->kinds[stage->kind_count++] = i;
+        }
+    }
+}
+
 const DevStageInfo *dev_stage_list(void) {
     static int read;
     static CdArchiveEntry table[ARCHIVE_TABLE_SECTORS * SECTOR / sizeof(CdArchiveEntry)];
@@ -187,6 +201,7 @@ const DevStageInfo *dev_stage_list(void) {
             stages[stage].props = file->control.prop_count;
             stages[stage].actors = file->control.active_slots;
             stages[stage].items = file->control.item_count;
+            read_kinds(&file->control, &stages[stage]);
             read_script((const u32 *)(file + 1), (u32)((bytes - sizeof(StageFile)) / sizeof(u32)), stage);
         }
         free(file);
@@ -203,7 +218,7 @@ int port_dev_list_stages(void) {
         fputs("the disc's ERDATA.BIN cannot be read\n", stderr);
         return 1;
     }
-    puts("stage models props actors items script entrances leads-to");
+    puts("stage models props actors items script entrances first-of-each-actor leads-to");
     for (int stage = 0; stage < DEV_STAGES; stage++) {
         const DevStageInfo *s = &list[stage];
 
@@ -213,6 +228,10 @@ int port_dev_list_stages(void) {
         count++;
         printf("%5d %6d %5d %6d %5d %6d %9d", stage, s->models, s->props, s->actors, s->items, s->script_words,
                s->entrance_count);
+        printf(s->kind_count > 0 ? " " : " -");
+        for (int k = 0; k < s->kind_count; k++) {
+            printf(k > 0 ? ",%d" : "%d", s->kinds[k]);
+        }
         for (int to = 0; to < DEV_STAGES; to++) {
             if (s->leads_to[to]) {
                 printf(" %d", to);
