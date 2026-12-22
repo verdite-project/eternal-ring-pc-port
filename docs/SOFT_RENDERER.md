@@ -77,6 +77,9 @@ were checked in turn by breaking the renderer in 19 places, one at a time: each 
 renderer's own answer for 600 random primitives and is there to prove that compilers agree. The tests also ran under
 the address, undefined-behaviour and thread sanitizers.
 
+`ER_SOFT_NO_MIPMAPS=1` makes it read textures at their full size only, for comparing with the native renderer, which makes
+its own mipmaps ([render/BRIDGE.md](render/BRIDGE.md)).
+
 **Another implementation:** [paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs), on the same packets. Build
 `gs_replay` with `-DER_GS_PARALLEL_DIR=<its checkout, with submodules>` and run
 `gs_replay short.er --compare gs --memory`. It is a Vulkan renderer with approximations of its own, not the hardware, so
