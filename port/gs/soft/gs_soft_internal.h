@@ -144,7 +144,7 @@ typedef struct {
     GsmBuffer level[7];
     int tw, th;              /* log2 of the size, the coordinates' scale */
     uint32_t wrap_u, wrap_v, min_u, max_u, min_v, max_v;
-    int mxl, mag_linear, min_filter, fixed_lod, lod_l, lod_k;
+    int mxl, mag_linear, min_filter, fixed_lod, lod_l, lod_k, one_filter;
     uint32_t ta0, ta1, aem;
     uint32_t palette[256];
     GsmPages tex_pages;

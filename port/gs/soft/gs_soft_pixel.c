@@ -138,6 +138,9 @@ static uint32_t filtered(const DrawState *st, int u, int v, double q) {
     int lod = st->lod_k, most = st->mxl * 16, filter = st->min_filter; /* lod: 4 bits of fraction */
     int linear;
 
+    if (st->one_filter) {
+        return sample(st, 0, u, v, st->mag_linear);
+    }
     if (!st->fixed_lod) {
         lod += (log2_inverse_128(q) * (1 << st->lod_l)) >> 3;
     }
@@ -189,6 +192,8 @@ static inline void combine(const DrawState *st, uint32_t t, uint32_t c[4]) {
 
 /* S / Q or T / Q times the texture's size, in sixteenths of a texel; what is outside the GS's range is held to it. */
 static inline int coordinate(double c, int size_log2) {
+    int whole;
+
     c = c * (double)(16 << size_log2) + REAL_BIAS;
     if (!(c > -2047.0 * 16.0)) { /* (also what is not a number) */
         return -2047 * 16;
@@ -196,7 +201,8 @@ static inline int coordinate(double c, int size_log2) {
     if (c > 2047.0 * 16.0) {
         return 2047 * 16;
     }
-    return (int)floor(c);
+    whole = (int)c;
+    return whole - (c < whole); /* floor, without a call */
 }
 
 /* ---- The tests and the blend ------------------------------------------------------------------ */
@@ -223,7 +229,7 @@ static inline int blended(const DrawState *st, int source, int destination, int 
 }
 
 /* What a copy of the pixel function leaves out */
-enum { PLAIN_WRITE = 1, NO_TEXTURE = 2, UV_NEAREST = 4 };
+enum { PLAIN_WRITE = 1, NO_TEXTURE = 2 };
 
 __attribute__((always_inline)) static inline void run(GsSoft *gs, const DrawState *st, const Primitive *p, int y, int x0,
                                                       int x1, uint32_t coverage, int left_out, int probed) {
@@ -288,7 +294,7 @@ __attribute__((always_inline)) static inline void run(GsSoft *gs, const DrawStat
                 tu = coordinate(s / q, st->tw);
                 tv = coordinate(t / q, st->th);
             }
-            texture = (left_out & UV_NEAREST) ? sample(st, 0, tu, tv, 0) : filtered(st, tu, tv, q);
+            texture = filtered(st, tu, tv, q);
             combine(st, texture, colour);
         }
         if (st->fog) {

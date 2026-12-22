@@ -658,6 +658,9 @@ static void set_texture(DrawState *st, const GsState *s, const Context *c, const
     st->lod_l = (int)bits(c->tex1, 19, 2);
     st->lod_k = (int)(bits(c->tex1, 32, 12) ^ 0x800) - 0x800;
 
+    /* the same filter near and far and no smaller levels: the level of detail need not be known */
+    st->one_filter = st->min_filter < 2 && st->min_filter == st->mag_linear;
+
     st->wrap_u = bits(c->clamp, 0, 2);
     st->wrap_v = bits(c->clamp, 2, 2);
     st->min_u = bits(c->clamp, 4, 10);
