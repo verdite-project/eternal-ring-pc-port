@@ -45,6 +45,8 @@ class PlayerMenu {
     // With act false it is only looked up.
     bool input(std::string_view name, bool act);
     bool shown() const;
+    // Where the open menu's frame and its line of keys begin, in the picture's pixels from its top; false: not open
+    bool place(int &top, int &keys_top) const;
     // Each picture it shows, before the context's Update: what changed is written again. dp: the picture's pixels to one
     // of the style sheet's.
     void update(float dp);
