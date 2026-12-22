@@ -8,11 +8,14 @@
      sound_tool <image.iso> effects <entry> <out folder>    every program of the bank, a file each
      sound_tool <image.iso> voice <row> <column> <out.wav>  a stream by the game's table (row: the stage)
      sound_tool <image.iso> stream <n> <out.wav>            the nth stream of the file
+     sound_tool <image.iso> time <n>                        how long pack n takes to make, 1024 frames at a time
      sound_tool <image.iso> check                           renders everything, writes nothing: levels in one table */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
+#include "sound_clock.h"
 #include "sound_rig.h"
 
 static uint32_t rd32(const uint8_t *p) {
@@ -262,6 +265,44 @@ static int list(void) {
     return 1;
 }
 
+/* How long the sound device's thread needs for its 1024 frames, all of a music with an effect twice a second and a
+   voice stream over it: the longest, and on average */
+static int time_music(int n) {
+    static int16_t frames[1024 * 2];
+    static uint32_t lsns[1024];
+    uint32_t size;
+    uint8_t *data = rig_read_entry(RIG_BGM_ENTRY + n, &size);
+    RigFiles files;
+    SoundClockStats s;
+    clock_t start;
+    int i;
+
+    if (data == NULL || rig_stream_list(lsns, 1024) == 0) {
+        free(data);
+        return 0;
+    }
+    rig_find_files(data, size, &files);
+    rig_start(&rig_port);
+    load_bank(data, &files.banks[0], RIG_PORT_BGM);
+    load_bank(data, &files.banks[0], RIG_PORT_EFFECTS);
+    rig_load_sequence(files.sq_count > 1, data + files.sq[files.sq_count > 1], files.sq_size[files.sq_count > 1]);
+    rig_play_sequence(files.sq_count > 1, 127);
+    rig_start_stream(lsns[0]);
+    sound_clock_start(1, NULL);
+    start = clock();
+    for (i = 0; i < 60 * SOUND_RATE / 1024; i++) {
+        if (i % 24 == 0) {
+            rig_note_on(RIG_PORT_EFFECTS, i / 24 % 100, 0, 48 + i % 24, 127, 0, 63);
+        }
+        sound_clock_pull(frames, 1024);
+    }
+    sound_clock_stats(&s);
+    printf("music %d: 1024 frames (%.1f ms) take %.2f ms on average, %.2f ms at most\n", n, 1024000.0 / SOUND_RATE,
+           (double)(clock() - start) * 1000 / CLOCKS_PER_SEC / i, s.busiest * 1024000.0 / SOUND_RATE);
+    free(data);
+    return 1;
+}
+
 static int check(void) {
     static uint32_t lsns[1024];
     int streams = rig_stream_list(lsns, 1024);
@@ -303,7 +344,7 @@ int main(int argc, char **argv) {
     int ok = 0;
 
     if (argc < 3 || !rig_open(argv[1])) {
-        fprintf(stderr, "usage: sound_tool <image.iso> list | music | effect | effects | voice | stream | check ... "
+        fprintf(stderr, "usage: sound_tool <image.iso> list | music | effect | effects | voice | stream | time | check ... "
                         "(see the top of port/audio/tools/sound_tool.c)\n");
         return 2;
     }
@@ -311,6 +352,8 @@ int main(int argc, char **argv) {
         ok = list();
     } else if (strcmp(what, "check") == 0) {
         ok = check();
+    } else if (strcmp(what, "time") == 0 && argc > 3) {
+        ok = time_music(atoi(argv[3]));
     } else if (strcmp(what, "music") == 0 && argc > 4) {
         ok = render_music(atoi(argv[3]), argc > 6 ? atoi(argv[6]) : -1, argc > 5 ? atof(argv[5]) : 600, argv[4]);
     } else if (strcmp(what, "effect") == 0 && argc > 5) {

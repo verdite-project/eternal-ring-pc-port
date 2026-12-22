@@ -672,7 +672,7 @@ static void host_call(int library, int number) {
         break;
     case LIB_SYSCLIB:
         if (number == 23) {
-            strcpy((char *)ram + (a[0] & RAM_MASK), (char *)ram + (a[1] & RAM_MASK));
+            memmove(ram + (a[0] & RAM_MASK), ram + (a[1] & RAM_MASK), strlen((char *)ram + (a[1] & RAM_MASK)) + 1);
             result = a[0];
         } else {
             fail("sysclib call", (uint32_t)number, 0);

@@ -7,14 +7,17 @@
 #include "sound_thread.h"
 
 #define CHUNK 512
-/* The device is gone when this many vblanks pass (half a second of the game's time) without its asking */
+/* The device is gone when this many vblanks pass (half a second of the game's time) without its asking, and this many
+   seconds: after a pause the game may run a burst of vblanks at once */
 #define SILENT_VBLANKS 30
+#define SILENT_SECONDS 0.25
 
 static SoundLock lock = SOUND_LOCK_INIT;
 static SoundSink sink;
 static int has_device;
 static int device_clock;
 static int silent_vblanks;
+static double last_pull;
 static int64_t offset; /* the sound's frame at the game's frame 0 */
 static SoundClockStats counts;
 
@@ -55,6 +58,7 @@ void sound_clock_start(int with_device, SoundSink to) {
     sink = to;
     has_device = device_clock = with_device;
     silent_vblanks = 0;
+    last_pull = now_seconds();
     offset = 0;
     memset(&counts, 0, sizeof(counts));
     sound_unlock(&lock);
@@ -62,7 +66,7 @@ void sound_clock_start(int with_device, SoundSink to) {
 
 void sound_clock_vblank(uint64_t game_frame) {
     sound_lock(&lock);
-    if (device_clock && ++silent_vblanks > SILENT_VBLANKS) {
+    if (device_clock && ++silent_vblanks > SILENT_VBLANKS && now_seconds() - last_pull > SILENT_SECONDS) {
         device_clock = 0;
         offset = (int64_t)sound_time() - (int64_t)game_frame;
         counts.fallbacks++;
@@ -95,6 +99,7 @@ void sound_clock_pull(int16_t *out, int frames) {
 
         sound_lock(&lock);
         silent_vblanks = 0;
+        last_pull = start;
         device_clock = has_device;
         sound_render(out, n);
         sound_unlock(&lock);

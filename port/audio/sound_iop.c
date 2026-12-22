@@ -169,6 +169,14 @@ static int device_open(void) {
         port_log("sound: no device: %s", SDL_GetError());
         return 0;
     }
+    if (getenv("ER_AUDIO_STATS") != NULL) {
+        SDL_AudioSpec own = {0};
+        int frames = 0;
+
+        SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(device), &own, &frames);
+        port_log("sound: %s, %d Hz, %d channels, %d frames at a time", SDL_GetCurrentAudioDriver(), own.freq,
+                 own.channels, frames);
+    }
     return 1;
 }
 #endif
@@ -176,10 +184,11 @@ static int device_open(void) {
 /* The device is closed before the program goes away under its thread */
 static void finish(void) {
 #ifdef ER_HAVE_SDL
-    if (device != NULL) {
+    /* (the window's end may have ended all of SDL, the stream with it) */
+    if (device != NULL && SDL_WasInit(SDL_INIT_AUDIO) != 0) {
         SDL_DestroyAudioStream(device);
-        device = NULL;
     }
+    device = NULL;
 #endif
     if (getenv("ER_AUDIO_STATS") != NULL) {
         SoundClockStats s;
@@ -202,6 +211,7 @@ static void finish(void) {
 void port_sound_init(int with_device) {
     const char *dump = getenv("ER_AUDIO_DUMP");
     int on_device = 0;
+    uint32_t saved = port_host_float_begin();
 
     open_image();
     host.iop_ram = port_iop_ram();
@@ -225,10 +235,14 @@ void port_sound_init(int with_device) {
     }
 #endif
     port_iop_register(SOUND_IOP_SERVICE, driver);
+    port_host_float_end(saved);
 }
 
 void port_sound_vblank(void) {
+    uint32_t saved = port_host_float_begin();
+
     sound_clock_vblank(game_frame());
+    port_host_float_end(saved);
 }
 
 /* ---- Save states ------------------------------------------------------------------------------------------------------------- */

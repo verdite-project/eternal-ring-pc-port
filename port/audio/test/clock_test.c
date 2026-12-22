@@ -64,11 +64,11 @@ static uint64_t pulls_left(void) {
     return left;
 }
 
-static void rest(void) {
+static void rest(int ms) {
 #ifdef _WIN32
-    Sleep(1);
+    Sleep((DWORD)ms);
 #else
-    nanosleep(&(struct timespec){0, 1000000}, NULL);
+    nanosleep(&(struct timespec){0, ms * 1000000L}, NULL);
 #endif
 }
 
@@ -78,7 +78,7 @@ SOUND_THREAD_FUNCTION(fake_device, argument) {
     (void)argument;
     while (pulls_left() > 0) {
         sound_clock_pull(frames, 1024);
-        rest();
+        rest(1);
         sound_lock(&device_lock);
         pulled += 1024;
         pulls_wanted--;
@@ -112,7 +112,7 @@ static void test_device(void) {
         rig_remote(0x10, 0, 0, 0, 0, 0);
         sound_clock_leave();
         if (++n % 20 == 0) {
-            rest(); /* the lock is not a fair one: calls without a pause would keep the device out */
+            rest(1); /* the lock is not a fair one: calls without a pause would keep the device out */
         }
     }
     sound_thread_join(thread);
@@ -121,8 +121,17 @@ static void test_device(void) {
     sound_clock_stats(&s);
     check(s.device_clock && s.fallbacks == 0, "the device's clock is still in use", s.fallbacks, 0);
 
-    /* it stops asking: half a second later the game's clock takes over, from there; then it asks again */
     before = sound_time();
+    for (n = 0; n < 100; n++) {
+        sound_clock_vblank(FIELD(n));
+    }
+    sound_clock_stats(&s);
+    check(s.device_clock && sound_time() == before, "a burst of vblanks is not the device's end", s.fallbacks, 0);
+
+    /* it stops asking: half a second later the game's clock takes over, from there; then it asks again */
+    sound_clock_pull(frames, 1024);
+    before = sound_time();
+    rest(300);
     for (n = 10; n < 100; n++) {
         sound_clock_vblank(FIELD(n));
     }
