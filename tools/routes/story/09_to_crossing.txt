@@ -1,0 +1,11 @@
+#! --frames 90000
+# Stage 3 to stage 4
+level 11
+do give:51:5
+ring 1 301
+fight well
+safe on
+walk 5150 9600 30
+stage 4
+save 0
+end

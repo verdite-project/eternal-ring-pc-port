@@ -1,0 +1,9 @@
+#! --frames 90000
+# Stage 4, the crossing: on to stage 7. (Stage 5's way to 8 ends in a pit one can only drop into from above.)
+level 13
+do give:51:5
+safe on
+walk -5100 5250 60
+stage 7
+save 0
+end

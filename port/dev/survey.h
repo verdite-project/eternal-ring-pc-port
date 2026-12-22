@@ -7,7 +7,7 @@ struct ModelInstance;
 typedef struct {
     int found;
     float height;
-    int kind;        /* what it does: 1 and 2 kill */
+    int kind;        /* what it does: 1 kills who falls onto it, 2 kills */
     int model, prop; /* the model's number among the stage's, or among the props */
     int off;         /* the model's collision is switched off */
 } DevFloor;
@@ -32,6 +32,10 @@ int dev_route_go(float x, float z, float near);
 int dev_route_tap(const char *button);
 /* A line of the file whose word route.c does not know: 1 done, 0 not yet, -1 not a word of the story's either */
 int dev_story_word(const char *word, const char *text, long long began, long long now);
+/* As a player does in a fight: eats a herb when health is low; casts the worn ring when it is charged, 1 when it did */
+void dev_story_heal(void);
+extern int dev_story_safe; /* health is made full again each frame */
+int dev_story_cast(void);
 /* Puts a ring that casts something in slot 0 to 4, and changes nothing else; 0 when it casts nothing */
 int dev_wear_ring(int slot, int ring_id);
 /* One of --do's actions, VERB[:...], at once; 0 when it is not understood */

@@ -27,6 +27,7 @@
 #define PATIENCE 6000       /* vblanks that `until` and `boss` wait, unless told otherwise */
 #define HEAL_BELOW 0.45f    /* of the health there can be */
 
+int dev_story_safe;
 static int crossing = 1; /* `until` presses cross through messages */
 static long long last_cross;
 
@@ -110,21 +111,41 @@ static struct {
     long long began, last_hurt, last_log;
 } bout = {.actor = -1};
 
-static void heal(void) {
-    static const u8 kinds[] = {0x33, 0x34, 0x35, 0x39, 0x3A};
-
+/* uses the first item the player has of one of these kinds, as the item menu asks for it; 0 when there is none */
+static int use_kind(const u8 *kinds, size_t count) {
     if (item_use_request.pending || player_render_work.unk_1BC != 0) {
-        return;
+        return 0;
     }
     for (int i = 1; i < 128; i++) {
-        if (item_icon_flags[i] > 0 && memchr(kinds, item_info_table[i].use_kind, sizeof(kinds)) != NULL) {
-            /* as the item menu asks for it */
+        if (item_icon_flags[i] > 0 && memchr(kinds, item_info_table[i].use_kind, count) != NULL) {
             item_use_request.item_id = (s16)i;
             item_use_request.pending = 1;
-            bout.healed++;
-            return;
+            return 1;
         }
     }
+    return 0;
+}
+
+void dev_story_heal(void) {
+    static const u8 health[] = {0x33, 0x34, 0x35, 0x39, 0x3A}, cures[4] = {0x3D, 0x3E, 0x3B, 0x3C};
+    const s16 *ills[4] = {D_001FFB02, D_001FFB04, D_001FFB06, D_001FFB08}; /* what Item_Use ends with those cures */
+
+    if (game_work_state.cur_hp < (s32)(HEAL_BELOW * game_work_state.max_hp)) {
+        bout.healed += use_kind(health, sizeof(health));
+    }
+    for (int i = 0; i < 4; i++) {
+        if (ills[i][0] != 0) {
+            bout.healed += use_kind(&cures[i], 1);
+        }
+    }
+}
+
+int dev_story_cast(void) {
+    int worn = game_work_state.equipped_rings[game_work_state.ring_slot];
+    RingDef *ring = &spell_entry_table[worn];
+
+    return worn != 0 && ring->spell_idx != 0xFF && game_work_state.ring_charge >= 100 &&
+           game_work_state.cur_mp >= ring->mp_cost && dev_route_tap("square");
 }
 
 static void bout_line(const char *what) {
@@ -142,7 +163,6 @@ static void bout_line(const char *what) {
 static int fight_to_end(int actor, int spells_only, long long now, long long patience) {
     ActorCtrl *ctrl = &active_actor_slots[actor];
     ModelInstance *model = &stage_actor_model_slots[actor];
-    RingDef *ring = &spell_entry_table[game_work_state.equipped_rings[game_work_state.ring_slot]];
     f32 aim[4], far;
     int before, blocked;
 
@@ -176,9 +196,7 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
         bout_line("no end");
         PORT_FATAL("--route: the fight does not end (last hurt %lld vblanks ago)", now - bout.last_hurt);
     }
-    if (game_work_state.cur_hp < (s32)(HEAL_BELOW * game_work_state.max_hp)) {
-        heal();
-    }
+    dev_story_heal();
     memcpy(aim, model->pos, sizeof(aim));
     aim[1] -= model->height * 0.5f;
     far = hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) - model->radius;
@@ -192,9 +210,8 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
     if (!before) {
         return 0;
     }
-    if (game_work_state.ring_charge >= 100 && game_work_state.cur_mp >= ring->mp_cost && ring->spell_idx != 0xFF &&
-        game_work_state.equipped_rings[game_work_state.ring_slot] != 0) {
-        bout.casts += dev_route_tap("square");
+    if (dev_story_cast()) {
+        bout.casts++;
     } else if (!spells_only && far < 220.0f) {
         bout.swings += dev_route_tap("triangle");
     }
@@ -312,6 +329,10 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
             return 0;
         }
         return fight_to_end(number, strcmp(mode, "spells") == 0, now, within != NULL ? atoi(within + 7) : 4 * PATIENCE);
+    }
+    if (strcmp(word, "safe") == 0) { /* safe on|off: for the ways between, as this walks into every blow */
+        dev_story_safe = strncmp(rest, "on", 2) == 0;
+        return 1;
     }
     if (strcmp(word, "save") == 0) { /* save SLOT: a quick save, and wait until it is there */
         static long long asked = -1;

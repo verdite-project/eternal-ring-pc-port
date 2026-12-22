@@ -12,13 +12,13 @@ page, with the view on the prop; its script then looks at the item's kind (2 to 
 | Step | Stage | What opens the way | Leads to | Run |
 |---|---|---|---|---|
 | 1 | 71, 72 | the prologue and the boat (71.1); the landing | 70 | yes |
-| 2 | 70, the town by day | actor 6, in the house behind door prop 68, gives item 2; used on the shopkeeper (actor 3) it becomes weapon 202 (70.13) | 2 | item 2 yes, the exchange not yet |
+| 2 | 70, the town by day | actor 6, in the house behind door prop 68, gives item 2; used on the shopkeeper (actor 3, behind door prop 76) it becomes weapon 202 (70.13), and the shop opens | 2 | yes |
 | 3 | 2 | lever prop 75 raises the stairs (2.43); door prop 73. Turrets are actors 4 to 8 (2.35 to 2.39) | 1 | yes |
 | 4 | 1 | doors props 0 and 1 begin the first boss | | yes |
 | 5 | 1 | doors props 3 and 4, then the altar (prop 8, touched through prop 9): a scene, the Water Key (item 4), 1.7 | 2 | yes |
 | 6 | 73, the town at night | stage 2 leads here instead of to 70 while 1.7 is set. A scene (73.6, 73.7), then the boss before the gate, woken by coming near (73.8, dead 73.9) | | yes |
 | 7 | 73 | the Water Key used on the gate, prop 122 (73.14) | 74 | yes |
-| 8 | 74, 3 | on arrival in 3 a scene (3.1, 3.2) that gives ring 366 | 0, 4 | |
+| 8 | 74, 3 | coming to the middle of 3 begins a scene (3.1, 3.2) that gives ring 366 | 0, 4 | |
 | 9 | 4 | the crossing to 3, 5, 7, 9 (only with 9.7) and 90 | | |
 | 10 | 5, 6, 7, 8 | 5 changes with the time of day; the Bracelet (item 3) used on its actor 0 gives ring 427 | 10 | |
 | 11 | 10, 11 | the boss of 11; the Fire Key used on props 20 and 21 (11.27, 11.28) | 12 | |

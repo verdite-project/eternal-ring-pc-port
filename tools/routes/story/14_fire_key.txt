@@ -1,0 +1,12 @@
+#! --frames 90000
+# The Fire Key (item 6) lies in stage 11 and opens the way to its boss, doors props 20 and 21 (flags 11.27, 11.28)
+level 24
+do give:51:8
+safe on
+use item 0
+until have6 = 1
+use prop 20 item 6
+until flag11.28 = 1
+until free = 1
+save 0
+end

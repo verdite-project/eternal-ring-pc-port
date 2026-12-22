@@ -1,0 +1,10 @@
+level 27
+do give:52:5
+use prop 2
+until free = 1
+meet 5000 -300
+until free = 1 within 9000
+boss 6
+until free = 1 within 9000
+save 0
+end
