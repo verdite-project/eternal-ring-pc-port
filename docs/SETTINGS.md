@@ -18,7 +18,7 @@ version reaches everyone who never touched that setting.
 | Name | Values | Default | Takes effect |
 | --- | --- | --- | --- |
 | `disc` | the disc image's path | none | next start |
-| `graphics.renderer` | `"soft"`, `"native"`, `"gs"` (developers' builds) | `"soft"` for now | next start |
+| `graphics.renderer` | `"soft"`, `"native"`, `"gs"` (developers' builds) | `"native"`; where Vulkan 1.3 does not start, that run draws with `"soft"` and says so | next start |
 | `graphics.resolution` | `"window"`, or 1 to 10 times the PS2's 448 lines | `"window"` | at once |
 | `graphics.fullscreen` | `true`, `false` | `false` | at once |
 | `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |
@@ -29,6 +29,7 @@ version reaches everyone who never touched that setting.
 | `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |
 | `graphics.vsync` | `true`, `false` | `true` | at once |
 | `graphics.bent_textures` | `true`: people, effects and the sky without perspective, as on the PS2 | `false` | at once |
+| `graphics.native_failed_on` | written by the game: the graphics card and driver that `"native"` did not draw on, or lost again and again. `"soft"` is used until either changes, or the player chooses the modern renderer in the menu again | none | next start |
 | `sound.volume` | 0 to 100 | 100 | at once |
 | `sound.mute` | `true`, `false` | `false` | at once |
 | `sound.music`, `sound.effects`, `sound.voice`, `sound.movies` | 0 to 100 | 100 | at once |

@@ -22,7 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROUTES = Path(__file__).resolve().parent / 'routes'
-BAD = re.compile(r'\bERROR\b|runtime error|AddressSanitizer|--float-check:|\bNaN\b|script faults [0-9]*[1-9]|FATAL')
+BAD = re.compile(r'\bERROR\b|runtime error|AddressSanitizer|--float-check:|\bNaN\b|script faults [0-9]*[1-9]|FATAL|render: validation:')
 NEW_GAME = ['--press', '330:up', '--press', '400:cross']
 
 

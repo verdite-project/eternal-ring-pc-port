@@ -53,12 +53,27 @@ def main():
 
     held = ["--renderer", "native", "--headless", "--pictures", "120", "--start-stage", "1", "--frames", "900",
             "--keys", "60:player_menu,600:menu.down"]
-    code, log, _ = run("lost", *held, ER_LOSE_PICTURE="200")
+    code, log, _ = run("lost", *held, "--frames", "500", ER_LOSE_PICTURE="700")  # (not a third time)
     check("lost under the menu: started again", code == 0 and "and was started again" in log, log)
     code, log, data = run("gone", *held, ER_LOSE_PICTURE="200", ER_LOSE_FOR_GOOD="1")
     check("gone under the menu: the menu closed, the game saved and ended",
           code == 1 and "nobody is there to close it" not in log
           and os.path.exists(os.path.join(data, "quicksaves", "quick0.erquick")), log)
+    # A device that is lost at every picture: no restart without end, and the next start does not try it again
+    kept = os.path.join(args.out, "often.json")
+    with open(kept, "w", encoding="utf-8") as f:
+        f.write('{"graphics": {"renderer": "native"}}')
+    often = ["--headless", "--pictures", "120", "--start-stage", "1", "--frames", "900", "--settings", kept]
+    code, log, data = run("often", *often, ER_LOSE_PICTURE="1")
+    check("lost again and again: two restarts, then the game saved and ended",
+          code == 1 and log.count("and was started again") == 2 and "again and again" in log
+          and os.path.exists(os.path.join(data, "quicksaves", "quick0.erquick")), log)
+    code, log, _ = run("before", "--headless", "--frames", "60", "--settings", kept)
+    check("the next start: the software renderer, and it says why",
+          code == 0 and "failed on this graphics card before" in log and "renderer: soft" in log, log)
+    code, log, _ = run("asked", "--headless", "--frames", "60", "--settings", kept, "--renderer", "native")
+    with open(kept, encoding="utf-8") as f:
+        check("asked for by name it is tried again, and works", code == 0 and "native_failed_on" not in f.read(), log)
     print(f"{len(failures)} failed" if failures else "all passed")
     return 1 if failures else 0
 

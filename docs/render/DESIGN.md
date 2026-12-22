@@ -76,7 +76,11 @@ for the blend (not on every GPU, and the sum still ends at 1), a capture for the
   cases. Unused textures are dropped after some seconds.
 - This is a decoder, not a GS: no pixel is ever drawn into it.
 - All textures are RGBA8 in one bindless array, holes marked by alpha 255 as on the disc.
-- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours.
+- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours. The
+  disc's own rule for the smaller copies goes by distance alone and was made for 640x224. Measured on the boat scene's
+  cliffs against a picture of 6400x4480 made small (root mean square, levels of 255, where the disc's rule takes a
+  smaller copy; four moments): ours 2.0 to 2.5 at 2x, no smaller copies 3.5 to 4.0 (it speckles), the disc's rule 5.4 to
+  8.6 (it blurs); at 4x 0.4 to 0.5, 0.7 to 0.9 and 3.8 to 6.7. (The disc's rule with our copies, not its own.)
 
 ## Depth
 
@@ -233,8 +237,13 @@ past the end and back.
 
 **A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). Where
 it does not come back, the game runs on unseen until a last quick save is written, says so and ends (an open player
-menu closes, for it would hold the game). `tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a
-PC without Vulkan gets the software renderer in a window.
+menu closes, for it would hold the game). The start and each start again draw one picture as play does and look at it
+(`render_draws`): where that fails with anti-aliasing it is tried without, and then the software renderer draws. A
+device lost three times, each within ten seconds of its start, ends the game the same way. Both are kept in
+`graphics.native_failed_on` with the card and the driver's version, so that the next start does not try the same again.
+A pipeline that cannot be made counts as a lost device: drawing without it faults the GPU itself.
+`tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a PC without Vulkan gets the software
+renderer in a window.
 
 For developers: `--pictures RATE` without a window, `ER_PICTURES_LOG=FILE` (a line for each picture), `--dump-between N`
 (the pictures at 1/N, 2/N... beside each dumped one), `--dump-state FILE`, `ER_LOSE_PICTURE=N` (as if the graphics device

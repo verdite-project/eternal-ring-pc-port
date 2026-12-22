@@ -74,7 +74,7 @@ static void usage(FILE *out) {
         "  --headless         no window, and no sound device\n"
         "  --no-audio         no sound device\n"
         "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
-        "                     or none; soft by default for now\n"
+        "                     or none; the default is the setting's, native, or soft where Vulkan 1.3 does not start\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
@@ -536,7 +536,7 @@ int main(int argc, char **argv) {
             PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
         }
         /* (the setting stays: a driver's update may be all it needs) */
-        port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
+        port_notice("%s", port_native_refused());
         port_window_close();
         port_options.renderer = "soft";
         port_settings_renderer_is("soft");

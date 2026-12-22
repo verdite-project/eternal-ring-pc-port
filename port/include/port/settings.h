@@ -34,6 +34,7 @@ typedef enum {
     SETTING_FRAME_RATE,
     SETTING_VSYNC,
     SETTING_BENT_TEXTURES,
+    SETTING_NATIVE_FAILED, /* the graphics card and driver that the native renderer did not work on; "" */
     SETTING_VOLUME_MASTER,
     SETTING_MUTE,
     SETTING_VOLUME_MUSIC,
@@ -145,7 +146,8 @@ const char *port_settings_start(const char *const *assignments, int count);
 /* 1 when this run is one a person plays. A test or a measurement must be the same whatever the player chose, and change
    nothing. */
 int port_run_is_played(void);
-/* 1 when settings.json, not the command line, named the renderer: the start may then go on with another. */
+/* 1 when the setting, or its default, named the renderer and not the command line: the start may then go on with
+   another. */
 int port_settings_chose_renderer(void);
 /* The renderer this run draws with after all, by its name in the table, for the menu to say. NULL: as set. */
 void port_settings_renderer_is(const char *name);

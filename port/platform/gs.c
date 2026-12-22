@@ -39,7 +39,7 @@ extern const PortGsRenderer port_gs_soft;
 extern const PortGsRenderer port_gs_parallel;
 #endif
 
-/* The first is what runs without --renderer. (native goes first once the game's functions draw with it.) */
+/* The first is what runs where the setting names one that this build has not (settings_apply.c). */
 static const struct {
     const char *name;
     const PortGsRenderer *renderer; /* NULL: packets are dropped */

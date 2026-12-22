@@ -15,6 +15,8 @@ extern int port_native_packets_too;
 
 /* Starts it on an SDL window, or headless (NULL); 0 when it cannot (it is said why). */
 int port_native_open(void *sdl_window);
+/* Why it could not, for the player */
+const char *port_native_refused(void);
 void port_native_close(void);
 /* Each vblank, and as often while the game is held: the window's size and the menu's picture for the pictures' thread
    (port/include/port/pictures.h), which shows them with the newest frames; and a lost graphics device started again. */
