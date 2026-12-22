@@ -10,6 +10,7 @@
 #include "scene.h"
 #include "texmem.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
