@@ -242,7 +242,8 @@ typedef struct {
     RenderTexture texture;
     bool nearest;
     bool clamp_texture;
-    bool smooth;           /* sharper and smoother than bilinear where the texture is drawn larger (Catmull-Rom) */
+    bool smooth;           /* sharper and smoother than bilinear where the texture is drawn larger (Catmull-Rom), and
+                              nothing of the texture around the part shown; `nearest` then counts in strict pictures only */
     RenderBlend blend;
     float fix;
     bool cut_holes;
