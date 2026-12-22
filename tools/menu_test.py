@@ -88,7 +88,7 @@ class Case:
         texts = g.texts
         self.pages += 1
         if self.args.pictures:
-            g.picture(name)
+            g.picture(name.replace(":", "-"))  # (a file of its own on Windows too)
         for t in texts:
             self.check(t.unknown == 0, f"{name}: {t!r} has {t.unknown} signs the font does not have")
             self.check(all(0 <= x and x + w <= 640 and 0 <= y and y + 8 <= 224 for x, y, w in letters(t)),
@@ -1329,6 +1329,7 @@ def ailments(c):
         well = g.state
         for k in range(4):
             g.set(f"ill.{k}", 260)
+            g.set("tint.0", k + 1)  # (the picture's colour, as Stage_PushOverlayQueue asks for it)
             g.run(20)
             c.check(g.state["ill"][k] < 260, f"ailment {k} does not pass")
             if c.args.pictures:
@@ -1350,6 +1351,7 @@ def ailments(c):
             else:
                 c.same(s["hp"], 900, f"health after ailment {k}")
             c.same(s["power"], well["power"], f"attributes after ailment {k}")
+            c.same(s["tint"][0], 0, f"the colour of ailment {k} goes")
 
 
 def new_game_after(c, g, what):

@@ -142,6 +142,7 @@ static const Number numbers[] = {
     {"ring_slot", &game_work_state.ring_slot, 1, 1},
     {"active_item", &game_work_state.active_item, -2, 1},
     {"ill", game_work_state.status_timers, -2, 8},
+    {"tint", game_work_state.overlay_queue, -1, 4},
     {"aura", player_render_work.aura_timers, -4, 4},
     {"menu", &game_work_state.menu_request, -1, 1},
     {"pause_menu", &game_work_state.ring_menu_open_timer, -1, 1},
