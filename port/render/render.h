@@ -251,6 +251,9 @@ typedef struct {
     bool clamp_texture;
     bool flat_texture;          /* the PS2 laid its textures without regard to depth (Q 1), which bends them; here only
                                    with RenderSettings.bent_textures, and in strict pictures */
+    bool whole_triangles;       /* a triangle with a corner behind the eye, or far off the picture, is not drawn, as on the
+                                   PS2; without this it is cut at the eye. Strict drops them always */
+    bool early_near;            /* that rule holds from Z 2^20 on, about 16 units from the eye, not from 1 unit */
     bool cut;
     const char *tag;            /* who draws it: a string that stays */
 } RenderInstance;
@@ -350,10 +353,6 @@ typedef struct {
 /* The tags in the frame ended last, with the colours that settings.tags shows them in. Returns how many there are;
  * fills in at most `room`. */
 uint32_t render_tags(RenderTag *tags, uint32_t room);
-
-/* The tags of the "over" draws whose alpha may have passed 1.0 since the start, which the renderer cannot draw exactly
- * (DESIGN.md, Materials). Each is also logged once. Returns how many there are; fills in at most `room`. */
-uint32_t render_over_above_one(const char **tags, uint32_t room);
 
 #ifdef __cplusplus
 }

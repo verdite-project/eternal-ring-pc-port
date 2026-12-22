@@ -359,6 +359,10 @@ bool bridge_world_camera(RenderCameraId *id) {
     return true;
 }
 
+const RenderCamera *bridge_camera(void) {
+    return &now.camera;
+}
+
 const float (*bridge_view(void))[4] {
     return (const float (*)[4])now.view;
 }

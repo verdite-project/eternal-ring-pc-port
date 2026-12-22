@@ -71,20 +71,25 @@ void main() {
             v_uv = vec3((inst.projection * vec4(world, 1.0)).xy, 1.0);
         }
     }
-    if (inst.point_colour.w != 0.0) {
+    if ((uint(inst.point_colour.w) & 1u) != 0u) {
         v_uv *= w; // takes back the division the rasterizer does
     }
     v_colour = clamp(v_colour, 0.0, 255.0);
     v_fog = fog;
 
-#if STRICT
+    float most_z = (uint(inst.point_colour.w) & 4u) != 0u ? Z_ONE / 16.0 : Z_ONE;
+#if !STRICT
+    if ((uint(inst.point_colour.w) & 2u) != 0u &&
+        (z > most_z * w || any(greaterThan(abs(clip.xy) * scene.pixels.xy, vec2(2047.0 * w)))))
+        v_dropped = 1.0;
+#else
     {
         // Places in 1/16 pixel and whole Z, cut off as FTOI4 does; a triangle with a corner outside the GS's range is
         // not drawn; and the GS samples at the pixel's corner.
         v_colour = floor(v_colour);
         vec2 at = (clip.xy / w * scene.pixels.xy) + 2048.0;
         if (!(w > 0.0) || any(lessThan(at, vec2(1.0))) || any(greaterThan(at, vec2(4095.0))) || z < 0.0 ||
-            z > Z_ONE * w) {
+            z > most_z * w) {
             v_dropped = 1.0;
         } else {
             at = floor(at * 16.0) / 16.0;

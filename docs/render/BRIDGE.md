@@ -67,6 +67,8 @@ Never called in the game, so not hooked: `Model_DrawLitStrips`, `ModelShadow_Dra
 | the title's loop with its movies, 7,200 vblanks | 0.00% |
 | the boat scene | 0.00 to 0.31%, with `ER_SOFT_NO_MIPMAPS=1` |
 | play, 749 pictures over 38 stages (`tools/stage_tour.py --plan views`) | median 0.00%, 2 over 1% (stage 12, below) |
+| all round from four places, 1,280 pictures over 41 stages (`--plan turn`) | median 0.00%, 8 over 1% (stage 88, parts with no texture; one of stage 10) |
+| at enemies, over 580 pictures (`--plan duel`, 16 stages; `--plan rings`, stages 17 and 60 to 62) | none over 1%; the most 0.38% |
 | play with menus, 304 pictures over 38 stages (`--plan walk`), soft drawing every frame | none over 1%; the most, 0.96%, are menus |
 
 What is left, and named:
@@ -85,10 +87,11 @@ What is left, and named:
 - **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
   is seen, and in the strict picture ours falls the other way. The normal picture has a rule (DESIGN.md, "Depth") and shows
   the wall, as the PS2 does for the most part.
-- **Alpha above 1.0** in the menu: its arrow and sun dial blend with an alpha of 255, twice the source less the frame, and
-  look harder on the PS2. Held to 1.0 here so far.
 - **Parts with no texture.** Some of the disc's triangles have a TEX0 of all but nothing, which the PS2 takes for one
-  pixel in the middle of the frame buffer (stage 51's enemy has such a scrap). Here they have their material's own colour.
+  pixel in the middle of the frame buffer (stage 51's enemy has such a scrap, stage 88 whole pieces of floor: up to 7%).
+  Here they have their material's own colour.
+- **Rows of a floor seen straight on** (stage 10, 1.1% of one picture): two bands of speckle. Not traced; it looks like a
+  texture row that is the same for the whole line and falls between two of the filter's 16 steps.
 
 (All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 
