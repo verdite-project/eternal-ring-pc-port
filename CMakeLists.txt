@@ -242,6 +242,7 @@ add_library(er_port STATIC
     port/platform/card_import.c
     port/platform/copies.c
     port/platform/crash.c
+    port/platform/crash_exception.cpp
     port/platform/data_dir.c
     port/platform/data_folder.c
     port/platform/disc.c
@@ -509,7 +510,7 @@ er_test(log_ring port/platform/log_ring.c)
 # the log's files and what is taken out of them, and a crash that starts its page (port/report, port/platform/crash.c)
 foreach(name report crash)
     add_executable(${name}_test tests/${name}_test.cpp port/report/log_file.cpp port/report/redact.cpp
-        port/platform/file_replace.c port/platform/crash.c port/platform/crash_note.c)
+        port/platform/file_replace.c port/platform/crash.c port/platform/crash_exception.cpp port/platform/crash_note.c)
     target_include_directories(${name}_test PRIVATE port/include port/report)
     target_compile_options(${name}_test PRIVATE -Wall -Wextra -Wshadow)
     set_target_properties(${name}_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)

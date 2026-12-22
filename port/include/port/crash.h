@@ -15,6 +15,10 @@ const char *port_crash_start(char **argv);
 void port_crash_page_on(void);
 /* Starts the page by hand, for an end that is no crash (PORT_FATAL): 1, or 0 when there is none */
 int port_crash_page(const char *why);
+/* What the program knows of its end that comes now: the page and the log say it in place of the bare signal */
+void port_crash_words(const char *text);
+/* A C++ exception that nobody takes is a crash (port/platform/crash_exception.cpp); port_crash_start calls it */
+void port_crash_exceptions(void);
 /* POSIX: the signal is a crash from here on, whoever had it */
 void port_crash_signal(int number);
 
