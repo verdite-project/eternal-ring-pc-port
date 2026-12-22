@@ -12,7 +12,7 @@ index 984cf7e1bffc19036ab46692332f0f85b19026c6..706bb3cd11d2d0f5f44a2fa4f652b296
      }
  }
 diff --git a/src/game/effect/effect_w29_b2.c b/src/game/effect/effect_w29_b2.c
-index ac94e2ccdf0d724b6f30eb855a8176f1dbd7abf8..913c61e8dfdc67c719006c25b80eb541c47612d3 100644
+index ac94e2ccdf0d724b6f30eb855a8176f1dbd7abf8..0264ab5f722b6f8f5af1845346c8e65760177514 100644
 --- a/src/game/effect/effect_w29_b2.c
 +++ b/src/game/effect/effect_w29_b2.c
 @@ -14,10 +14,12 @@ Spell *effect_w29_b_spawn_spell(s16 spell_id, f32 *pos, f32 *rot, ActorAttack *a
@@ -29,12 +29,13 @@ index ac94e2ccdf0d724b6f30eb855a8176f1dbd7abf8..913c61e8dfdc67c719006c25b80eb541
          active_id = slot_id;
          spell->spell_id = spell_id;
          spell->flags = flags;
-@@ -33,6 +35,14 @@ Spell *effect_w29_b_spawn_spell(s16 spell_id, f32 *pos, f32 *rot, ActorAttack *a
+@@ -33,6 +35,15 @@ Spell *effect_w29_b_spawn_spell(s16 spell_id, f32 *pos, f32 *rot, ActorAttack *a
      }
  }
  
-+/* PC: for callers that write into the spell they asked for without looking whether there was a free slot. With all 512
-+   taken retail wrote to the bottom of the memory, which is a crash here; what is written here is never read. */
++/* PC: for callers that write into the spell they asked for without looking whether they got one. With all 512
++   slots taken, or for an enemy whose magic is sealed, retail wrote to the bottom of the memory, which is a crash here;
++   what is written into this one is never read. */
 +Spell *Spell_OrSpare(Spell *spell) {
 +    static Spell spare;
 +

@@ -230,6 +230,11 @@ def beacon_and_guard(g):
     g.watch(400, lambda: "HoverGuard_Init" in g.steps[guard])
     g.did(beacon, "map_w46_g_beacon_alert_step")
     g.did(guard, "map_w38_g_hover_guard_drop_step", "hover_entity_on_hit", "hover_entity_on_death", "HoverGuard_Init")
+    g.watch(300)
+    g.tell(f"actor {guard} hurt 30000")
+    g.watch(30)
+    g.do("goto:9700,-150,11700,0", 1)  # (far away it comes back unseen, and lets go of its sound)
+    g.watch(400)
 
 
 def raise_shield(g, i):
@@ -496,6 +501,22 @@ def full_case(name, rings):
 full_case("full_1", range(1, 34))
 full_case("full_2", range(34, 67))
 full_case("full_3", range(67, 101))
+
+
+@case(17)
+def silenced_guard(g):
+    """the guard hit under its shield while its magic is sealed: nothing breaks then (retail wrote through the NULL)"""
+    i = g.number(13)
+    g.beside(i, gap=900, side=-0.4)
+    g.tell(f"actor {i} awake 1")
+    g.watch(30)
+    raise_shield(g, i)
+    g.tell(f"actor {i} ill 2 600")
+    g.tell(f"actor {i} health 3000")
+    g.tell(f"actor {i} hurt 2500")
+    g.watch(60)
+    g.did(i, "script_behav_guard_on_hit")
+    assert 29 not in g.kinds, "a spell in spite of the seal"
 
 
 @case(17)
