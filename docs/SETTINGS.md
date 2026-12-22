@@ -1,0 +1,70 @@
+# Settings
+
+The player's settings are in `settings.json` in the data folder: `%APPDATA%\eternal-ring` on Windows,
+`~/.local/share/eternal-ring` on Linux, or the folder `ER_DATA_DIR` names. The menu (F1) changes it; it can be edited by
+hand while the game is closed.
+
+It holds only what the player has chosen. A setting that is not in it has its default, so a better default in a later
+version reaches everyone who never touched that setting.
+
+```json
+{
+    "disc": "D:/Games/Eternal Ring.iso",
+    "graphics": { "vsync": false, "anisotropic_filtering": "8x" },
+    "sound": { "music": 70 }
+}
+```
+
+| Name | Values | Default | Takes effect |
+| --- | --- | --- | --- |
+| `disc` | the disc image's path | none | next start |
+| `graphics.renderer` | `"soft"`, `"native"`, `"gs"` (developers' builds) | `"soft"` for now | next start |
+| `graphics.resolution` | `"window"`, or 1 to 10 times the PS2's 448 lines | `"window"` | at once |
+| `graphics.fullscreen` | `true`, `false` | `false` | at once |
+| `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |
+| `graphics.field_of_view` | 50 to 110, degrees across a 4:3 picture | 64, the game's | at once |
+| `graphics.antialiasing` | `"off"`, `"2x"`, `"4x"`, `"8x"` | `"4x"` | at once |
+| `graphics.anisotropic_filtering` | `"off"`, `"2x"`, `"4x"`, `"8x"`, `"16x"` | `"16x"` | at once |
+| `graphics.frame_rate` | `"screen"`, or 30 to 500 pictures a second | `"screen"` | at once |
+| `graphics.vsync` | `true`, `false` | `true` | at once |
+| `sound.volume` | 0 to 100 | 100 | at once |
+| `sound.mute` | `true`, `false` | `false` | at once |
+| `sound.music`, `sound.effects`, `sound.voice`, `sound.movies` | 0 to 100 | 100 | at once |
+| `menu.pause_when_open` | `true`, `false` | `true` | at once |
+| `quick_saves.slot` | 0 to 9 | 0 | at once |
+
+Working now: `disc`, `graphics.renderer` and the sound's. The rest are read, kept and written, and do something once the
+part that needs them is there (the native renderer, the menu, quick saves).
+
+## What happens to the file
+
+- It is read once, at the start, and written half a second after the last change and at exit: the whole of it to
+  `settings.json.new`, which then takes the old one's place in one step. A crash never leaves half a file.
+- What this version does not know stays in the file as it was, and so does a value it cannot use (its default is used,
+  and the log says so) until the player changes that setting.
+- A file that is not a JSON object is renamed `settings.json.bad`, the defaults are used, and saving goes on. If it can
+  be neither read nor moved (another program holds it), it is left alone and nothing is saved in that run. The player is
+  told in both cases, and when the file cannot be written; a failed write is tried again every five seconds.
+- A run that is a test or a measurement neither reads nor writes it: `--headless`, `--fast`, `--frames`,
+  `--dump-frames`, `--record-gs`, `--compare`, `--press`.
+
+## On the command line
+
+- `--settings FILE` uses that file in place of the data folder's, in any run (for tests of the settings themselves).
+- `--set NAME=VALUE` changes a setting for that run alone: `--set graphics.shape=21:9`. Repeatable. Never written.
+- `--disc` and `--renderer` go before the settings.
+
+## In the code
+
+`port/platform/settings_table.c` is the one table: name, type, range, default and when it takes effect. A new setting is
+a row there and its name in `port/include/port/settings.h`; then
+
+- code that asks for it where it is used calls `port_setting(SETTING_...)`,
+- code that must be told of a change gets a row in `appliers` (`port/platform/settings_apply.c`),
+- the menu gets a row for it.
+
+A part with an object of its own form in the file (`"controls"`) uses `port_settings_object` and
+`port_settings_set_object`.
+
+On Windows the program's manifest (`packaging/windows/eternal-ring.manifest`) makes every path UTF-8, so a disc or a
+data folder under any name opens.

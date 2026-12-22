@@ -110,6 +110,15 @@ static uint32_t *alloc_picture(void) {
     return p;
 }
 
+int port_gs_has_renderer(const char *name) {
+    for (size_t i = 0; i < RENDERER_COUNT; i++) {
+        if (strcmp(renderers[i].name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static const PortGsRenderer *renderer_named(const char *name) {
     for (size_t i = 0; i < RENDERER_COUNT; i++) {
         if (strcmp(renderers[i].name, name) == 0) {

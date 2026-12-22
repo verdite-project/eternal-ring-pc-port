@@ -1,0 +1,115 @@
+/* The settings in the program (port/include/port/settings.h): which runs keep them, and what each one does. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "port/input.h"
+#include "port/platform.h"
+#include "port/settings.h"
+#include "port/sound_iop.h"
+
+/* ---- What each setting does ---------------------------------------------------------------------------------------- */
+static void apply_volume(PortSetting setting, int percent) {
+    static const PortSoundVolume lines[SETTING_COUNT] = {
+        [SETTING_VOLUME_MUSIC] = PORT_SOUND_MUSIC,
+        [SETTING_VOLUME_EFFECTS] = PORT_SOUND_EFFECTS,
+        [SETTING_VOLUME_VOICE] = PORT_SOUND_VOICE,
+        [SETTING_VOLUME_MOVIES] = PORT_SOUND_MOVIE,
+    };
+
+    port_sound_volume(lines[setting], (float)percent / 100.0f);
+}
+
+static void apply_master(PortSetting setting, int value) {
+    (void)setting;
+    (void)value;
+    port_sound_volume(PORT_SOUND_MASTER,
+                      port_setting(SETTING_MUTE) ? 0.0f : (float)port_setting(SETTING_VOLUME_MASTER) / 100.0f);
+}
+
+/* the settings something must be told of; the rest are asked for where they are used */
+static const struct {
+    PortSetting setting;
+    void (*apply)(PortSetting setting, int value);
+} appliers[] = {
+    {SETTING_VOLUME_MASTER, apply_master}, {SETTING_MUTE, apply_master},
+    {SETTING_VOLUME_MUSIC, apply_volume},  {SETTING_VOLUME_EFFECTS, apply_volume},
+    {SETTING_VOLUME_VOICE, apply_volume},  {SETTING_VOLUME_MOVIES, apply_volume},
+};
+#define APPLIER_COUNT (sizeof(appliers) / sizeof(appliers[0]))
+
+void port_settings_apply(void) {
+    static int applied[APPLIER_COUNT], started;
+
+    for (size_t i = 0; i < APPLIER_COUNT; i++) {
+        int value = port_setting(appliers[i].setting);
+
+        if (!started || applied[i] != value) {
+            applied[i] = value;
+            appliers[i].apply(appliers[i].setting, value);
+        }
+    }
+    started = 1;
+    port_settings_poll(port_wall_seconds());
+}
+
+/* ---- The start ----------------------------------------------------------------------------------------------------- */
+/* A run a person plays: a test or a measurement must be the same whatever the player chose, and change nothing. */
+static int run_is_played(void) {
+    return !port_options.headless && !port_options.fast && port_options.frames == 0 &&
+           port_options.dump_frames == NULL && port_options.record_gs == NULL && port_options.compare == NULL &&
+           !port_input_scripted();
+}
+
+static void flush_at_exit(void) {
+    (void)port_settings_flush();
+}
+
+/* --renderer goes before the setting, and a renderer this build has not leaves gs.c its own default */
+static void choose_renderer(void) {
+    const PortSettingInfo *info = port_setting_info(SETTING_RENDERER);
+    int value = port_setting(SETTING_RENDERER);
+
+    if (port_options.renderer != NULL || value == info->standard) {
+        return;
+    }
+    for (const PortSettingName *n = info->names; n->name != NULL; n++) {
+        if (n->value == value && port_gs_has_renderer(n->name)) {
+            port_options.renderer = n->name;
+            return;
+        }
+    }
+    port_log("settings: this build does not have the renderer that graphics.renderer names");
+}
+
+const char *port_settings_start(const char *const *assignments, int count) {
+    char path[4096];
+
+    port_settings_defaults();
+    if (port_options.settings != NULL || run_is_played()) {
+        int n = port_options.settings != NULL
+                    ? snprintf(path, sizeof(path), "%s", port_options.settings)
+                    : snprintf(path, sizeof(path), "%s/settings.json", port_data_dir());
+
+        if (n < 0 || (size_t)n >= sizeof(path)) {
+            port_log("settings: their file's name is too long: not kept");
+        } else {
+            static const char *const states[] = {"none yet", "read", "damaged", "not readable"};
+
+            port_log("settings: %s (%s)", path, states[port_settings_open(path)]);
+            if (atexit(flush_at_exit) != 0) {
+                port_log("settings: changes just before the exit may be lost");
+            }
+        }
+    }
+    for (int i = 0; i < count; i++) {
+        if (!port_setting_parse_for_this_run(assignments[i])) {
+            return assignments[i];
+        }
+    }
+    choose_renderer();
+    if (port_options.disc == NULL && port_setting_text(SETTING_DISC)[0] != 0) {
+        port_options.disc = port_setting_text(SETTING_DISC);
+    }
+    return NULL;
+}
