@@ -18,6 +18,7 @@
 #include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
+#include "port/play_input.h"
 #include "port/quicksave.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
@@ -86,6 +87,9 @@ static void usage(FILE *out) {
         "  --shots DIR        where --keys' shots go: pictures of the window's contents, menu included, in the sizes\n"
         "                     of --shot-sizes WxH,... (1280x720)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
+        "  --act V:ACTION[=AMOUNT][:H]  (developers) a play action by its name in settings.json, e.g.\n"
+        "                     700:walk_forward=0.5:60 (repeatable); play then goes by the port's controls\n"
+        "  --mouse V:DX,DY[:H] (developers) the mouse moved so many pixels over H vblanks (1), in play\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --skip-movies      (developers) every movie ends at once\n"
         "  --card-fault WHAT  (developers) a memory card that is not there (none), says it has little room (free:KB),\n"
@@ -241,6 +245,16 @@ static void parse_options(int argc, char **argv) {
             } else if (strcmp(arg, "--start-stage") == 0) {
                 if (!dev_option_start_stage(value)) {
                     bad_option(arg, "N[:ENTRANCE] or N:X,Y,Z[,YAW[,PITCH]]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--act") == 0) {
+                if (!port_play_script_add(value)) {
+                    bad_option(arg, "VBLANK:ACTION[=AMOUNT][:HOLD]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--mouse") == 0) {
+                if (!port_play_script_mouse(value)) {
+                    bad_option(arg, "VBLANK:DX,DY[:HOLD]", value);
                 }
                 known = 1;
             } else if (strcmp(arg, "--card-fault") == 0) {

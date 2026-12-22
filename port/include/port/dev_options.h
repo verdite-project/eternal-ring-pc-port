@@ -16,6 +16,7 @@ typedef struct {
 typedef enum {
     DEV_STAGE,  /* stage:N[:PLACE]   go to a stage */
     DEV_CAST,   /* cast:RING         put the ring on and cast it */
+    DEV_WEAR,   /* wear:SLOT:RING    put the ring in slot 1 to 5, with the magic to cast it; an action casts it */
     DEV_USE,    /* use:ITEM          use one of the item */
     DEV_GIVE,   /* give:ID[:COUNT]   as the script's: items below 200, weapons to 299, rings to 499, gems above */
     DEV_WEAPON, /* weapon:ID         hold the weapon */

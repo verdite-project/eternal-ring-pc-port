@@ -7,6 +7,7 @@
 #include "port/host.h"
 #include "port/input.h"
 #include "port/platform.h"
+#include "port/play_input.h"
 #include "port/savestate.h"
 #include "sdk/libpad.h"
 
@@ -18,6 +19,7 @@ static PortPadMode pad_mode = PORT_PAD_ANALOG; /* pressure once the game enters 
 
 void port_pad_poll(long long vblank) {
     port_pad_report(port_input_state(vblank), pad_mode, held);
+    port_play_capture(vblank);
 }
 
 int scePadInit(int mode) {
@@ -96,10 +98,16 @@ int scePadSetActAlign(int port, int slot, char *data) {
     return 1;
 }
 
+/* The small motor is on or off (the first byte), the large one has 256 strengths (the second). The game puts both on
+   together, the small one whatever the strength is, so it goes with the large one here: a controller's small motor all
+   the way up would drown the fading of a blow. */
 int scePadSetActDirect(int port, int slot, unsigned char *data) {
-    (void)port;
+    float strength = (float)data[1] / 255.0f;
+
     (void)slot;
-    (void)data;
+    if (port == 0) {
+        port_input_host_rumble(strength, data[0] != 0 ? strength : 0.0f);
+    }
     return 1;
 }
 

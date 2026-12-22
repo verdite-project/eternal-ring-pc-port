@@ -1,6 +1,7 @@
 /* The window (port/platform/window_sdl.c) on SDL's dummy video driver, which shows nothing: it opens, takes pictures of
-   any size, gives the port's menu its events and actions, and closes. The events are put in SDL's queue; no device and
-   no key of the machine is used. */
+   any size, gives the port's menu its events and actions, and closes. Then the devices, from there to what the game's
+   player code gets (port/platform/play_input.c): keys, the mouse, and a gamepad that SDL makes up. The events are put
+   in SDL's queue; no device and no key of the machine is used, and SDL's drivers for real controllers are off. */
 #include <SDL3/SDL.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -11,6 +12,7 @@
 #include "port/host.h"
 #include "port/input.h"
 #include "port/platform.h"
+#include "port/play_input.h"
 #include "port/window.h"
 
 /* the program's, which the window calls */
@@ -79,6 +81,229 @@ static void press(SDL_Scancode code) {
     CHECK(SDL_PushEvent(&event));
 }
 
+/* ---- Play: what the devices give the game ------------------------------------------------------------------------ */
+static PortGsFrame picture;
+static long long vblank;
+static unsigned buttons;
+static PortPlayMove move;
+
+/* one vblank and one pass of the game's loop, in play or in one of its menus */
+static int step(int playing) {
+    int ours;
+
+    port_window_present(&picture);
+    vblank++;
+    port_input_state(vblank);
+    port_play_capture(vblank);
+    buttons = 0xDEAD;
+    ours = port_play_frame(playing, &buttons);
+    CHECK(port_play_move(&move));
+    return ours;
+}
+
+static void key(SDL_Scancode code, bool down) {
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+    event.key.scancode = code;
+    event.key.down = down;
+    CHECK(SDL_PushEvent(&event));
+    /* (an event put in the queue does not change what SDL says is held: the array it hands out is the real one) */
+    ((bool *)SDL_GetKeyboardState(NULL))[code] = down;
+}
+
+static void mouse(float dx, float dy) {
+    SDL_Event event;
+
+    SDL_zero(event);
+    event.type = SDL_EVENT_MOUSE_MOTION;
+    event.motion.xrel = dx;
+    event.motion.yrel = dy;
+    CHECK(SDL_PushEvent(&event));
+}
+
+static int near(double a, double b) {
+    return a - b < 1e-4 && b - a < 1e-4;
+}
+
+static void keys_and_mouse(void) {
+    const double pixel = 0.15 * 3.14159265358979 / 180.0;
+    PortControls controls = port_controls_defaults();
+
+    port_controls_set(&controls);
+    CHECK(step(1) == 1 && buttons == 0 && move.forward == 0.0f && move.ring_choice == -1);
+    key(SDL_SCANCODE_W, true);
+    CHECK(step(1) == 1 && buttons == PAD_UP && move.forward == 1.0f && move.side == 0.0f);
+    key(SDL_SCANCODE_D, true);
+    step(1);
+    CHECK(near(move.forward, 0.70710678) && near(move.side, 0.70710678));
+    key(SDL_SCANCODE_W, false);
+    key(SDL_SCANCODE_D, false);
+    step(1);
+    CHECK(move.forward == 0.0f && move.side == 0.0f);
+
+    /* the window holds the mouse in play, and its motion turns the view by its distance */
+    CHECK(SDL_GetWindowRelativeMouseMode(port_window_handle()));
+    mouse(100.0f, 0.0f);
+    mouse(-40.0f, -10.0f);
+    step(1);
+    CHECK(near(move.mouse_turn, 60.0 * pixel) && near(move.mouse_look, 10.0 * pixel));
+    step(1);
+    CHECK(move.mouse_turn == 0.0f && move.mouse_look == 0.0f);
+
+    /* a menu of the game's: the pad's own buttons, the mouse free; the key that opened it does not work in it */
+    key(SDL_SCANCODE_ESCAPE, true);
+    CHECK(step(1) == 1 && (buttons & PAD_START) != 0);
+    CHECK(step(0) == 1 && buttons == 0); /* (the pass that leaves play) */
+    CHECK(step(0) == 0 && port_input_last().buttons == 0);
+    CHECK(!SDL_GetWindowRelativeMouseMode(port_window_handle()));
+    key(SDL_SCANCODE_ESCAPE, false);
+    step(0);
+    key(SDL_SCANCODE_ESCAPE, true);
+    step(0);
+    CHECK((port_input_last().buttons & PAD_CIRCLE) != 0);
+
+    /* and the key that closed it does not work in play */
+    CHECK(step(1) == 1 && buttons == 0);
+    CHECK(step(1) == 1 && buttons == 0);
+    key(SDL_SCANCODE_ESCAPE, false);
+    step(1);
+    key(SDL_SCANCODE_ESCAPE, true);
+    step(1);
+    CHECK(buttons == PAD_START);
+    key(SDL_SCANCODE_ESCAPE, false);
+    step(1);
+
+    /* the port's menu: nothing reaches the game */
+    open_now = 1;
+    key(SDL_SCANCODE_W, true);
+    mouse(100.0f, 0.0f);
+    step(1);
+    step(1);
+    CHECK(buttons == 0 && move.forward == 0.0f && move.mouse_turn == 0.0f);
+    CHECK(!SDL_GetWindowRelativeMouseMode(port_window_handle()));
+    open_now = 0;
+    key(SDL_SCANCODE_W, false);
+    step(1);
+}
+
+static struct {
+    int calls;
+    Uint16 strong, weak;
+} rumbled;
+
+static bool SDLCALL rumble(void *data, Uint16 strong, Uint16 weak) {
+    (void)data;
+    rumbled.calls++;
+    rumbled.strong = strong;
+    rumbled.weak = weak;
+    return true;
+}
+
+static SDL_JoystickID plug_in(void) {
+    SDL_VirtualJoystickDesc desc;
+    SDL_JoystickID id;
+
+    SDL_INIT_INTERFACE(&desc);
+    desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+    desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+    desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+    desc.name = "made up";
+    desc.Rumble = rumble;
+    id = SDL_AttachVirtualJoystick(&desc);
+    CHECK(id != 0);
+    return id;
+}
+
+static void gamepad(void) {
+    SDL_JoystickID first, second;
+    SDL_Joystick *stick;
+    int count = 0;
+
+    SDL_free(SDL_GetJoysticks(&count));
+    CHECK(count == 0); /* (none of the machine's) */
+    first = plug_in();
+    step(1);
+    stick = SDL_GetJoystickFromID(first);
+    if (stick == NULL) {
+        CHECK(!"the gamepad was opened");
+        return;
+    }
+    /* the triggers rest at the low end of a made-up one's axes */
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, -32768);
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, -32768);
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFTY, -32768);
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHTX, 32767);
+    step(1);
+    step(1);
+    CHECK(near(move.forward, 1.0) && move.side == 0.0f);
+    CHECK(near(move.turn, 2.0 * 0.026) && move.look == 0.0f); /* (twice the game's own speed: the default) */
+
+    /* half way through what lies past the dead zone */
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFTY, -(8000 + (32767 - 8000) / 2));
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHTX, 7000);
+    step(1);
+    CHECK(move.forward > 0.49f && move.forward < 0.51f);
+    step(1);
+    CHECK(move.turn == 0.0f);
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFTY, 0);
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, 32767);
+    SDL_SetJoystickVirtualButton(stick, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, true);
+    step(1);
+    CHECK((buttons & PAD_TRIANGLE) != 0 && move.ring_step == 1);
+    step(1);
+    CHECK((buttons & PAD_TRIANGLE) != 0 && move.ring_step == 0); /* (held is not pressed again) */
+
+    /* the motors: a change at once, a menu stops them */
+    port_input_host_rumble(0.5f, 0.25f);
+    CHECK(rumbled.calls == 1 && rumbled.strong > 32000 && rumbled.strong < 33000 && rumbled.weak > 16000);
+    port_input_host_rumble(0.5f, 0.25f);
+    CHECK(rumbled.calls == 1);
+    open_now = 1;
+    port_input_host_rumble(0.5f, 0.25f);
+    CHECK(rumbled.calls == 2 && rumbled.strong == 0 && rumbled.weak == 0);
+    open_now = 0;
+
+    /* pulled out while its stick is pushed; the other one takes its place, and then none */
+    SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFTY, -32768);
+    step(1);
+    step(1);
+    CHECK(near(move.forward, 1.0));
+    second = plug_in();
+    step(1);
+    CHECK(SDL_DetachVirtualJoystick(first));
+    step(1);
+    step(1);
+    CHECK(move.forward == 0.0f && buttons == 0);
+    stick = SDL_GetJoystickFromID(second);
+    CHECK(stick != NULL);
+    if (stick != NULL) {
+        SDL_SetJoystickVirtualAxis(stick, SDL_GAMEPAD_AXIS_LEFTY, 32767);
+        step(1);
+        step(1);
+        CHECK(near(move.forward, -1.0));
+        CHECK(SDL_DetachVirtualJoystick(second));
+    }
+    step(1);
+    step(1);
+    CHECK(move.forward == 0.0f && buttons == 0);
+    port_input_host_rumble(1.0f, 1.0f); /* (no gamepad: nothing) */
+}
+
+/* none of SDL's drivers for real controllers */
+static void no_real_controllers(void) {
+    static const char *const hints[] = {
+        SDL_HINT_JOYSTICK_HIDAPI,   SDL_HINT_XINPUT_ENABLED, SDL_HINT_JOYSTICK_DIRECTINPUT,
+        SDL_HINT_JOYSTICK_RAWINPUT, SDL_HINT_JOYSTICK_WGI,   SDL_HINT_JOYSTICK_GAMEINPUT,
+    };
+
+    for (size_t i = 0; i < SDL_arraysize(hints); i++) {
+        CHECK(SDL_SetHintWithPriority(hints[i], "0", SDL_HINT_OVERRIDE));
+    }
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_DEVICE, "/nowhere", SDL_HINT_OVERRIDE));
+}
+
 int main(void) {
     static const PortWindowMenu menu = {is_open, event_for_menu, action_for_menu, draw_menu};
     static uint32_t pixels[640 * 480];
@@ -90,6 +315,7 @@ int main(void) {
         fprintf(stderr, "no dummy video driver to ask for\n");
         return 1;
     }
+    no_real_controllers();
     CHECK(!port_window_is_open());
     if (!port_window_open(0)) {
         return 1;
@@ -149,6 +375,11 @@ int main(void) {
     open_now = 1;
     pad = port_input_host_state();
     CHECK(pad.buttons == 0 && pad.lx == 0x80 && pad.ly == 0x80 && pad.rx == 0x80 && pad.ry == 0x80);
+
+    open_now = 0;
+    picture = frame;
+    keys_and_mouse();
+    gamepad();
 
     port_window_set_menu(NULL);
     port_window_close();

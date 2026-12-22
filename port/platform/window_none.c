@@ -1,4 +1,5 @@
 /* Built without SDL3: no window, and the host's devices give nothing (port/include/port/window.h, input.h). */
+#include "port/controls.h"
 #include "port/input.h"
 #include "port/window.h"
 
@@ -38,6 +39,19 @@ PortPadState port_input_host_state(void) {
     PortPadState none = {0, 0x80, 0x80, 0x80, 0x80};
 
     return none;
+}
+
+int port_input_host_play(float *amounts) {
+    port_controls_read_play(0, NULL, amounts);
+    return 1;
+}
+
+void port_input_hold_over(void) {
+}
+
+void port_input_host_rumble(float strong, float weak) {
+    (void)strong;
+    (void)weak;
 }
 
 void port_window_set_menu(const PortWindowMenu *menu) {

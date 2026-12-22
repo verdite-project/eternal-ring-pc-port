@@ -156,27 +156,35 @@ static void stand_near(ModelInstance *model) {
     place_player(place, 0.0f, Vec_AngleXZ(place, model->pos));
 }
 
-/* puts the ring in the first slot, as the ring screen does, and presses the button that casts */
-static void cast_ring(s32 ring_id) {
+/* puts the ring in a slot, as the ring screen does, with the magic to cast it; 0 for a ring that casts nothing */
+static int wear_ring(s32 slot, s32 ring_id) {
     RingDef *ring;
 
     if (ring_id <= 0 || ring_id >= 128 || spell_entry_table[ring_id].spell_idx == 0xFF) {
         port_log("dev: ring %d casts nothing", ring_id);
-        return;
+        return 0;
     }
     ring = &spell_entry_table[ring_id];
-    if (game_work_state.equipped_rings[0] != ring_id) {
-        game_work_state.equipped_rings[0] = (u8)ring_id;
+    if (game_work_state.equipped_rings[slot] != ring_id) {
+        game_work_state.equipped_rings[slot] = (u8)ring_id;
         if (ring->load_flag > 0) {
             CdArchive_WaitAll();
             CdArchive_ReadEntry(ring->spell_idx + 0x5DC, stage_asset_buf_a, 1, 1);
-            Texture_CaptureTableToSlot(stage_asset_buf_a, 0);
+            Texture_CaptureTableToSlot(stage_asset_buf_a, slot);
         }
     }
-    game_work_state.ring_slot = 0;
     game_work_state.ring_charge = 100;
     game_work_state.ring_charge_count = game_work_state.ring_charge_frames = 10;
     game_work_state.cur_mp = game_work_state.max_mp = 999;
+    return 1;
+}
+
+/* and presses the button that casts */
+static void cast_ring(s32 ring_id) {
+    if (!wear_ring(0, ring_id)) {
+        return;
+    }
+    game_work_state.ring_slot = 0;
     pad_buttons_held |= PAD_SQUARE;
     pad_buttons_pressed |= PAD_SQUARE;
 }
@@ -215,12 +223,13 @@ static void report(void) {
         alive += active_actor_slots[i].active && !(active_actor_slots[i].motion.fields.flags & 0x80);
     }
     port_log("dev: stage %d at %.0f,%.0f,%.0f,%.3f,%.3f area %d hp %d mp %d level %d; %d of %d actors alive; paused %d, "
-             "scene %d, menu %d; falling %d; script faults %d%d%d%d%d%d%d; %u bad places",
+             "scene %d, menu %d; falling %d; script faults %d%d%d%d%d%d%d; %u bad places; ring slot %d, swings %d",
              current_stage_id, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], game_camera.rot[1],
              game_camera.rot[0], game_work_state.cur_area, game_work_state.cur_hp, game_work_state.cur_mp,
              game_work_state.level, alive, stage_control->active_slots, game_work_state.clock_pause_b,
              game_work_state.cam_anchor_flag_b, game_work_state.menu_request, player_render_work.falling, D_001FF990[0], script_command_overflow[0],
-             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places());
+             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places(),
+             game_work_state.ring_slot + 1, player_render_work.swings_left);
 }
 
 static void do_action(const DevAction *action) {
@@ -234,6 +243,9 @@ static void do_action(const DevAction *action) {
         break;
     case DEV_CAST:
         cast_ring(action->number);
+        break;
+    case DEV_WEAR:
+        wear_ring(action->number - 1, action->count);
         break;
     case DEV_USE:
         give(action->number, 1);

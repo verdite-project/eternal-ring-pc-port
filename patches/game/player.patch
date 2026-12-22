@@ -53,6 +53,173 @@ index a78997c797d50c96fccca72f5a4ff0fd536d144e..084de82c88939adfd6402b3e6b19c302
      ring_cast_e_orbit_follow_b(spell, step_result);
      if (step_result == 2) {
          ring_cast_e_detonate_target(spell);
+diff --git a/src/game/player/player_control.c b/src/game/player/player_control.c
+index a8b762501b39f4dba004719ee1eea6624c74a8d1..cb0d3b5aa4884e0ea36b34f7d80df56db0eef422 100644
+--- a/src/game/player/player_control.c
++++ b/src/game/player/player_control.c
+@@ -16,6 +16,7 @@
+ #include "game/ui.h"
+ #include "game/item.h"
+ #include "game/sound.h"
++#include "port/play_input.h"
+ 
+ void Player_UpdateControls(void) {
+     sceVu0FVECTOR move;
+@@ -49,6 +50,11 @@ void Player_UpdateControls(void) {
+     s32 cost;
+     u32 flags;
+     s32 slot;
++    /* PC: the player's own bindings, sticks and mouse (port/include/port/play_input.h) take the place of the pad's
++       buttons; they work as the pressure-sensitive buttons do */
++    PortPlayMove play;
++    s32 ported = port_play_move(&play);
++    s32 pad_mode = ported ? PAD_MODE_PRESSURE : player_render_work.pad_mode;
+ 
+     memset(offset, 0, sizeof(offset));
+     offset[3] = 1.0f;
+@@ -76,7 +82,7 @@ void Player_UpdateControls(void) {
+ 
+     player_render_work.pressure_scale = player_pressure_scales[game_work_state.pressure_level];
+     inv_scale = 1.0f / player_render_work.pressure_scale;
+-    if (player_render_work.pad_mode == PAD_MODE_PRESSURE) {
++    if (!ported && pad_mode == PAD_MODE_PRESSURE) {
+         switch (game_work_state.button_config) {
+         case 0:
+             forward_press = pad_report.pressure[2];
+@@ -123,7 +129,27 @@ void Player_UpdateControls(void) {
+ 
+     held = pad_buttons_held;
+     if (game_work_state.clock_pause_b == 0 && player_render_work.input_lock_frames == 0) {
+-        if (player_render_work.pad_mode != PAD_MODE_PRESSURE) {
++        if (ported) {
++            turn[0] = play.look;
++            turn[1] = play.turn;
++            push[0] = play.side * 5.5f;
++            push[2] = play.forward * 5.5f;
++            if (turn[0] != 0.0f) {
++                player_render_work.unk_C4 |= 8;
++            }
++
++            if (turn[1] != 0.0f) {
++                player_render_work.unk_C4 |= 4;
++            }
++
++            if (push[0] != 0.0f) {
++                player_render_work.unk_C4 |= 1;
++            }
++
++            if (push[2] != 0.0f) {
++                player_render_work.unk_C4 |= 2;
++            }
++        } else if (pad_mode != PAD_MODE_PRESSURE) {
+             if (held & player_render_work.mask_190) {
+                 player_render_work.cam_vec_d[0]--;
+                 if (player_render_work.cam_vec_d[0] < -25) {
+@@ -389,7 +415,7 @@ void Player_UpdateControls(void) {
+ 
+     move[3] = 1.0f;
+     move[1] = 0.0f;
+-    if (player_render_work.pad_mode != PAD_MODE_PRESSURE) {
++    if (pad_mode != PAD_MODE_PRESSURE) {
+         if (player_render_work.unk_C4 & 1) {
+             if (player_render_work.unk_C4 & 2) {
+                 player_render_work.fly_velocity[0] =
+@@ -439,8 +465,9 @@ void Player_UpdateControls(void) {
+     } else {
+         if (player_render_work.unk_C4 & 1) {
+             if (player_render_work.unk_C4 & 2) {
+-                player_render_work.fly_velocity[0] = push[0] * 0.70710677f;
+-                player_render_work.fly_velocity[2] = push[2] * 0.70710677f;
++                /* PC: (what comes from a stick is no longer than its own length already) */
++                player_render_work.fly_velocity[0] = push[0] * (ported ? 1.0f : 0.70710677f);
++                player_render_work.fly_velocity[2] = push[2] * (ported ? 1.0f : 0.70710677f);
+                 goto moved;
+             }
+ 
+@@ -478,7 +505,7 @@ void Player_UpdateControls(void) {
+ moved:
+     move[0] = player_render_work.fly_velocity[0];
+     move[2] = player_render_work.fly_velocity[2];
+-    if (player_render_work.pad_mode != PAD_MODE_PRESSURE) {
++    if (pad_mode != PAD_MODE_PRESSURE) {
+         if (player_render_work.unk_C4 & 8) {
+             player_render_work.fog_scroll_delta[0] =
+                     turn[0] + player_render_work.cam_vec_b[0] * player_render_work.cam_vec_d[0];
+@@ -558,14 +585,21 @@ moved:
+ 
+     if (game_work_state.clock_pause_b == 0 && player_render_work.input_lock_frames == 0) {
+         if (player_render_work.recoil_flag_a == 0 || player_render_work.recoil_flag_b == 0) {
+-            if ((pad_buttons_held & player_render_work.mask_188) &&
+-                    (pad_buttons_pressed & player_render_work.mask_188)) {
+-                player_render_work.recoil_flag_a = 4;
+-            }
++            if (ported) {
++                if (play.level_view) { /* PC: one button for retail's two at once */
++                    player_render_work.recoil_flag_a = 4;
++                    player_render_work.recoil_flag_b = 4;
++                }
++            } else {
++                if ((pad_buttons_held & player_render_work.mask_188) &&
++                        (pad_buttons_pressed & player_render_work.mask_188)) {
++                    player_render_work.recoil_flag_a = 4;
++                }
+ 
+-            if ((pad_buttons_held & player_render_work.mask_190) &&
+-                    (pad_buttons_pressed & player_render_work.mask_190)) {
+-                player_render_work.recoil_flag_b = 4;
++                if ((pad_buttons_held & player_render_work.mask_190) &&
++                        (pad_buttons_pressed & player_render_work.mask_190)) {
++                    player_render_work.recoil_flag_b = 4;
++                }
+             }
+ 
+             if (player_render_work.recoil_flag_a != 0) {
+@@ -592,7 +626,21 @@ moved:
+ 
+     game_camera.rot[0] += player_render_work.fog_scroll_delta[0];
+     game_camera.rot[1] += player_render_work.fog_scroll_delta[1];
+-    if (held & PAD_CROSS) {
++    /* PC: the mouse turns the view by as far as it moved, slowed or not */
++    if (ported && game_work_state.clock_pause_b == 0 && player_render_work.input_lock_frames == 0 &&
++            player_render_work.cam_path.active == 0) {
++        game_camera.rot[0] += play.mouse_look;
++        game_camera.rot[1] += play.mouse_turn;
++        while (PI + TWO_PI < game_camera.rot[1]) { /* (more than a turn at once: the check below takes off one) */
++            game_camera.rot[1] -= TWO_PI;
++        }
++
++        while (game_camera.rot[1] < -PI - TWO_PI) {
++            game_camera.rot[1] += TWO_PI;
++        }
++    }
++
++    if (ported ? play.walk_slowly : (held & PAD_CROSS) != 0) {
+         run = 0;
+     } else {
+         Vector_Scale(move, move, 2.0f);
+@@ -687,10 +735,19 @@ moved:
+         }
+ 
+         if (count != 0) {
+-            if (game_work_state.ring_menu_open_timer == 0 && (held & PAD_CIRCLE) &&
+-                    (pad_buttons_pressed & PAD_CIRCLE)) {
++            /* PC: a ring chosen by its number */
++            if (ported && play.ring_choice >= 0 &&
++                    spell_entry_table[game_work_state.equipped_rings[play.ring_choice]].spell_idx != 0xFF) {
++                game_work_state.ring_slot = play.ring_choice;
++                RingSelectBar_Show();
++            }
++
++            if (game_work_state.ring_menu_open_timer == 0 &&
++                    (ported ? play.ring_step != 0 : (held & PAD_CIRCLE) && (pad_buttons_pressed & PAD_CIRCLE))) {
+                 for (slot = 0; slot < 5; slot++) {
+-                    game_work_state.ring_slot = (game_work_state.ring_slot + 1) % 5;
++                    /* PC: the ring before is four on */
++                    game_work_state.ring_slot =
++                            (game_work_state.ring_slot + (ported && play.ring_step < 0 ? 4 : 1)) % 5;
+                     if (spell_entry_table[game_work_state.equipped_rings[game_work_state.ring_slot]]
+                                     .spell_idx != 0xFF) {
+                         break;
 diff --git a/src/game/player/player_frame.c b/src/game/player/player_frame.c
 index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..8b80297c27430c6d349c69b820a94d5b83971da5 100644
 --- a/src/game/player/player_frame.c
