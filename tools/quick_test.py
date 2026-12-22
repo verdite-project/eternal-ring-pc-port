@@ -3,7 +3,8 @@
 
   tools/quick_test.py --exe out/windows-clang/eternal-ring.exe --disc "Eternal Ring.iso" --out DIR
 
-- a run with a quick save draws the same pictures after it as one without
+- a run with a quick save draws the same pictures after it as one without, and so does one whose game RAM is not at its
+  usual address, as on a PC where something else is there
 - a load in play and one from the title put the player where the save was made, and a save made right after a load is
   the same as the first one, but for what the game counts in frames
 - a save is refused, with the reason, on the title, in a menu, in an event and while dying; a load from an empty slot
@@ -33,7 +34,7 @@ def main():
     args = parser.parse_args()
     failures = []
 
-    def run(name, frames, *options, data=None, pictures=None):
+    def run(name, frames, *options, data=None, pictures=None, **more):
         folder = os.path.join(args.out, name)
         os.makedirs(folder, exist_ok=True)
         command = [os.path.abspath(args.exe), "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames", str(frames),
@@ -41,7 +42,7 @@ def main():
         command += ["--renderer", "soft", "--draw-for-dumps", "--dump-frames", folder, "--dump-at", pictures] \
             if pictures else ["--renderer", "none"]
         done = subprocess.run(command, capture_output=True, timeout=170,
-                              env=dict(os.environ, ER_DATA_DIR=data or os.path.join(folder, "data")))
+                              env=dict(os.environ, ER_DATA_DIR=data or os.path.join(folder, "data"), **more))
         log = (done.stdout + done.stderr).decode("utf-8", "replace").replace("\r\n", "\n")
         with open(os.path.join(folder, "log.txt"), "w", encoding="utf-8") as f:
             f.write(log)
@@ -63,7 +64,7 @@ def main():
             data = f.read()
         return data[-IMAGE:]
 
-    for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged"):
+    for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged", "elsewhere"):
         # only what this test makes
         for part in ("data",):
             shutil.rmtree(os.path.join(args.out, name, part), ignore_errors=True)
@@ -72,17 +73,22 @@ def main():
     with ThreadPoolExecutor(3) as pool:
         plain = pool.submit(run, "plain", 1100, *walk, pictures=shots)
         saved = pool.submit(run, "saved", 1100, *walk, "--quick-save-at", "600:1", pictures=shots)
+        elsewhere = pool.submit(run, "elsewhere", 1100, *walk, "--quick-save-at", "600:1", pictures=shots,
+                                ER_RAM_ELSEWHERE="1")
         refused = pool.submit(run, "refused", 900, "--start-stage", "0", "--press", "300:start", "--keys",
                               "340:game_save,345:game_load")
         dying = pool.submit(run, "dying", 700, "--start-stage", "0", "--do", "300:hurt:9999", "--keys", "330:game_save")
         event = pool.submit(run, "event", 700, "--start-stage", "71", "--keys", "500:game_save")
         empty = pool.submit(run, "empty", 1100, "--keys", "700:game_save,1000:game_load")
-        plain, saved = plain.result()[0], saved.result()
+        plain, saved, elsewhere = plain.result()[0], saved.result(), elsewhere.result()[0]
         says("saved in play", saved[1], "Quick saved to slot 1")
         for v in shots.split(","):
             name = f"frame_{int(v):06d}.png"
-            with open(os.path.join(plain, name), "rb") as a, open(os.path.join(saved[0], name), "rb") as b:
-                check(f"the picture at {v} is as without the save", a.read() == b.read())
+            with open(os.path.join(plain, name), "rb") as a, open(os.path.join(saved[0], name), "rb") as b, \
+                    open(os.path.join(elsewhere, name), "rb") as c:
+                picture = a.read()
+                check(f"the picture at {v} is as without the save", picture == b.read())
+                check(f"the picture at {v} is the same with game RAM elsewhere", picture == c.read())
         data = os.path.join(saved[0], "data")
 
         def with_save(name):

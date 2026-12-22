@@ -238,6 +238,7 @@ add_library(er_port STATIC
     port/dev/float_check.c
     port/dev/state_dump.c
     port/platform/crash_note.c
+    port/platform/copies.c
     port/platform/data_dir.c
     port/platform/data_folder.c
     port/platform/disc.c
@@ -471,6 +472,8 @@ if(SDL3_FOUND)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
+er_test(copies port/platform/copies.c port/platform/data_dir.c port/platform/file_replace.c
+    ARGS ${CMAKE_BINARY_DIR}/copies_test_files)
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
 er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr

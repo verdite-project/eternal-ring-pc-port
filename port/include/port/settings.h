@@ -130,6 +130,8 @@ PortSettingsFile port_settings_open(const char *path);
 void port_settings_poll(double now);
 /* Writes what changed now (at exit, or before something that may not come back). 1 when nothing is left to write. */
 int port_settings_flush(void);
+/* From here on nothing is written: the file is another running copy's of the game (port/copies.h). */
+void port_settings_leave_file(void);
 /* A line for the player about the settings file (it was bad; it cannot be written), once each; NULL when there is
    nothing to say. */
 const char *port_settings_take_problem(void);

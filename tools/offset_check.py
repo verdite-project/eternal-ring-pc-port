@@ -15,6 +15,12 @@ Flagged, in the preprocessed PC build (so code under `#if PLATFORM_PS2` is not l
   copy      memset/memcpy/memmove/bzero of a struct holding a pointer, by a number of bytes
             (`memset(&item_mdl_load, 0, 0x1C)`): the struct grew, so the copy stops short (or, for a
             smaller one, runs past) and can leave half a pointer behind.
+  width     the address of a number cast to that of a pointer (or of an integer as wide as one), or
+            the reverse: `*(char **)&state->end = (char *)0x5010` writes 8 bytes into a 4-byte field and
+            puts 0 over the next one. (No sound effect was heard in the whole game for this one.)
+  half      a number stored in a record's union whose other member is a pointer: `o->link.raw = 0`
+            clears half of the pointer, and `o->link.actor != NULL` stays true. A union that is a
+            local variable is not looked at: its function shows how it is read.
 
 Not flagged: amounts built from sizeof/offsetof (right on both machines), and amounts read from the
 data itself (`chunk + chunk->size`): those walk disc formats, whose structs tools/layout_check.py keeps
@@ -54,6 +60,19 @@ HOLDS_POINTER = ("recordType(hasDeclaration(recordDecl(hasDescendant(fieldDecl(a
 TYPED_POINTER = "hasDestinationType(pointerType(unless(pointee(isAnyCharacter())), unless(pointee(voidType()))))"
 
 
+# As wide as a pointer: pointers, and the integers that hold one
+POINTER_WIDE = ('anyOf(hasCanonicalType(pointerType()), '
+                'qualType(hasDeclaration(typedefNameDecl(hasAnyName("uptr", "sptr", "uintptr_t", "intptr_t")))))')
+NARROW = f"unless({POINTER_WIDE}), unless(voidType())"
+
+
+def width_cast(to: str, what: str) -> str:
+    """a cast of the address of (or an array of) `what` to the address of `to`"""
+    source = f"expr(anyOf(hasType(pointerType(pointee({what}))), hasType(arrayType(hasElementType({what})))))"
+    return (f"m cStyleCastExpr(hasDestinationType(pointerType(pointee({to}))), "
+            f"hasSourceExpression(ignoringParenImpCasts({source}))).bind(\"width\")")
+
+
 def byte_address(amount: str) -> str:
     return (f"binaryOperator(hasAnyOperatorName(\"+\",\"-\"), hasEitherOperand(ignoringParenImpCasts({BYTE_BASE})), "
             f"{NO_SIZEOF}, hasEitherOperand(ignoringParenImpCasts({amount})))")
@@ -82,6 +101,14 @@ QUERY = "\n".join([
     f"hasAnyArgument(ignoringParenImpCasts(expr(anyOf(hasType(pointerType(pointee(hasCanonicalType({HOLDS_POINTER})))), "
     f"hasType(arrayType(hasElementType(hasCanonicalType({HOLDS_POINTER})))))))), "
     f"hasAnyArgument(ignoringParenImpCasts({NONZERO}))).bind(\"copy\")",
+    width_cast(POINTER_WIDE, f"allOf({NARROW})"),
+    width_cast(f"allOf({NARROW})", POINTER_WIDE),
+    # half: the number's member of a union in a record, stored to
+    "m binaryOperator(isAssignmentOperator(), hasLHS(ignoringParenImpCasts(memberExpr("
+    f"member(fieldDecl(hasType(qualType({NARROW})), hasParent(recordDecl(isUnion(), "
+    "has(fieldDecl(hasType(hasCanonicalType(pointerType())))))))), "
+    "unless(hasObjectExpression(ignoringParenImpCasts(declRefExpr(to(varDecl(hasLocalStorage()))))))"
+    ")))).bind(\"half\")",
 ])
 
 BIND = re.compile(r"^(?P<file>.+?):(?P<line>\d+):(?P<col>\d+): note: \"(?P<name>\w+)\" binds here")
@@ -170,8 +197,8 @@ def main() -> int:
     for m in matches:
         if "literal" in m:
             findings.add(("literal", m["literal"]))
-        elif "copy" in m:
-            findings.add(("copy", m["copy"]))
+        elif "offset_use" not in m and (kind := next((k for k in ("copy", "width", "half") if k in m), None)):
+            findings.add((kind, m[kind]))
         elif "offset_use" in m and m["var"] in stepped_vars:
             findings.add(("stepped", m["offset_use"]))
 

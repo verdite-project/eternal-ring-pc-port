@@ -48,6 +48,8 @@ the game itself.
 - A file that is not a JSON object is renamed `settings.json.bad`, the defaults are used, and saving goes on. If it can
   be neither read nor moved (another program holds it), it is left alone and nothing is saved in that run. The player is
   told in both cases, and when the file cannot be written; a failed write is tried again every five seconds.
+- A second copy of the game on the same data folder reads the file but does not write it, and says so
+  (`port/platform/copies.c`). The temporary files of each copy have names of their own.
 - A run that is a test or a measurement neither reads nor writes it: `--headless`, `--fast`, `--frames`,
   `--dump-frames`, `--record-gs`, `--compare`, `--press`, `--keys`.
 

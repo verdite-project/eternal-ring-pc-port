@@ -19,6 +19,7 @@
 #include "game/enemy.h"
 #include "game/gfx.h"
 #include "game/math.h"
+#include "game/model.h"
 #include "game/player.h"
 #include "game/ring.h"
 #include "game/sound.h"
@@ -305,6 +306,19 @@ static void count_particle(Particle *particle) {
     (void)particle;
 }
 
+/* A stalker that is hit stands still at once. Not a draft: retail clears its speed through the record of another kind */
+static void check_stalker_hit(void) {
+    ActorCtrl *ctrl = &active_actor_slots[0];
+
+    now = "model_behav_stalk_on_damage";
+    make_world(0);
+    add_actor(0, 0.0f, 0.0f, 0.0f);
+    ctrl->step_state = 1;
+    ACTOR_WORK(ctrl, ActorWorkStalker)->move_speed = 3.0f;
+    model_behav_stalk_on_damage(ctrl);
+    CHECK(ACTOR_WORK(ctrl, ActorWorkStalker)->move_speed == 0.0f);
+}
+
 static void check_orbiter(void) {
     static Spell spell;
     int found = 0;
@@ -392,6 +406,7 @@ int main(void) {
     check_layers();
     check_actor_mover();
     check_patrol_boss();
+    check_stalker_hit();
     check_orbiter();
     check_frame();
     if (failures) {

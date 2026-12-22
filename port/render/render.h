@@ -67,8 +67,10 @@ void render_window_size(int width, int height);
 /* ---- Textures ---- */
 
 /* Texels in memory, RGBA with alpha as the GS has it (128 is 1.0, 255 a hole). The same content gives the same texture,
- * kept until render_shutdown. */
+ * kept until render_texture_forget or render_shutdown. */
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height);
+/* Kept no longer: its memory is free some seconds after a frame last drew it. */
+void render_texture_forget(RenderTexture texture);
 
 /* The same for a movie's picture, of which there is a new one every time: good for the frame it is drawn in, not looked
  * for among the others, without mipmaps. All alpha is 128 or less. The images are used again and again. */

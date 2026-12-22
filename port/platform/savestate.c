@@ -137,7 +137,15 @@ typedef struct {
     PortStateIo io;
     uint8_t *data;
     size_t size, room, at; /* (at: loading, the next byte) */
+    int no_memory;         /* (saving: it is not whole) */
 } Buffer;
+
+/* realloc; for tests, ER_STATE_ROOM=MB is all the memory there is */
+static uint8_t *grown(uint8_t *data, size_t room) {
+    const char *most = getenv("ER_STATE_ROOM");
+
+    return most != NULL && room > (size_t)strtoul(most, NULL, 10) << 20 ? NULL : realloc(data, room);
+}
 
 static void buffer_bytes(PortStateIo *io, void *data, size_t size) {
     Buffer *b = (Buffer *)io;
@@ -150,16 +158,23 @@ static void buffer_bytes(PortStateIo *io, void *data, size_t size) {
         b->at += size;
         return;
     }
+    if (b->no_memory) {
+        return;
+    }
     if (size > b->room - b->size) {
         size_t room = b->room != 0 ? b->room : FIRST_ROOM;
+        uint8_t *data_grown;
 
         while (size > room - b->size) {
             room *= 2;
         }
-        b->data = realloc(b->data, room);
-        if (b->data == NULL) {
-            PORT_FATAL("no memory for a save state of %zu MB", room >> 20);
+        data_grown = grown(b->data, room);
+        if (data_grown == NULL) {
+            port_log("state: no memory for %zu MB", room >> 20);
+            b->no_memory = 1;
+            return;
         }
+        b->data = data_grown;
         b->room = room;
     }
     state_copy(b->data + b->size, data, size);
@@ -346,8 +361,13 @@ static int save(int slot, int *said_waiting) {
     writer.buffer.io.bytes = buffer_bytes;
     writer.buffer.io.loading = 0;
     writer.buffer.size = 0;
+    writer.buffer.no_memory = 0;
     (void)this_run(); /* (made here, for the thread) */
     all_parts(&writer.buffer.io);
+    if (writer.buffer.no_memory) {
+        port_notice("Can't save the %s: there is not enough memory", name_of(slot));
+        return 1;
+    }
     writer.copy_ms = (port_wall_seconds() - start) * 1000.0;
     start_write();
     return 1;
@@ -357,7 +377,7 @@ static int load(int slot) {
     char path[PATH_BYTES];
     const char *why = refused();
     double start = port_wall_seconds();
-    Buffer buffer = {{buffer_bytes, 1}, NULL, 0, 0, 0};
+    Buffer buffer = {{buffer_bytes, 1}, NULL, 0, 0, 0, 0};
 
     if (why == NULL) {
         why = busy();

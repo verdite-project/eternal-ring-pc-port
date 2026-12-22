@@ -870,6 +870,37 @@ static void wb(uint32_t base, int32_t v, int irq)
         irq_check(a, 1);
 }
 
+/* The sum beside the exact one for spu2_render_wide: what core_finish adds up,
+   without the 16-bit limits on the way (the reverb's own stay: its RAM is the
+   PS2's).  Host only: nothing in the SPU2 reads it. */
+static int32_t *wide_at;
+static int32_t wide_core[SPU2_CORES][2];
+
+static inline int32_t wmul15(int32_t a, int32_t b)
+{
+    return (int32_t)(((int64_t)a * b) >> 15);
+}
+
+static void core_wide(int ci, const int32_t bus[4], const int32_t mem[2], const int32_t rv[2])
+{
+    const core *c = &S.c[ci];
+    uint16_t mmix = c->regs[SPU2_R_MMIX / 2];
+    int ch;
+
+    for (ch = 0; ch < 2; ch++) {
+        int32_t o = 0;
+
+        if (mmix & (ch ? SPU2_MMIX_VOICE_DRY_R : SPU2_MMIX_VOICE_DRY_L))
+            o += bus[ch];
+        if (ci == 1 && (mmix & (ch ? SPU2_MMIX_SIN_DRY_R : SPU2_MMIX_SIN_DRY_L)))
+            o += wmul15(wide_core[0][ch], (int16_t)c->xregs[(SPU2_R_AVOLL - 0x760) / 2 + ch]);
+        if (mmix & (ch ? SPU2_MMIX_MEMIN_DRY_R : SPU2_MMIX_MEMIN_DRY_L))
+            o += mem[ch];
+        o += mul15(rv[ch], (int16_t)c->xregs[(SPU2_R_EVOLL - 0x760) / 2 + ch]);
+        wide_core[ci][ch] = wmul15(o, c->mvol[ch].level);
+    }
+}
+
 /* The rest of a frame for core ci after its voices (from the external and
    AutoDMA inputs of step 2 on, and step 3): `bus` the four voice buses (dry L, dry R, wet L, wet R) before
    saturation, v1 and v3 voice 1's and 3's outputs for the write-back, `p`
@@ -918,6 +949,8 @@ static void core_finish(int ci, const int32_t bus[4], int32_t v1, int32_t v3, co
     SPU2_LAP(SPU2_PROF_BUS);
     reverb_frame(c, p, wet, rv);
     SPU2_LAP(SPU2_PROF_REVERB);
+    if (wide_at != NULL)
+        core_wide(ci, bus, mem, rv);
     for (ch = 0; ch < 2; ch++) {
         int32_t o =
             clamp16(dry[ch]) + mul15(rv[ch], (int16_t)c->xregs[(SPU2_R_EVOLL - 0x760) / 2 + ch]);
@@ -1277,6 +1310,10 @@ static void frame_end(int16_t *out)
 {
     out[0] = (int16_t)S.c[1].out[0];
     out[1] = (int16_t)S.c[1].out[1];
+    if (wide_at != NULL) {
+        *wide_at++ = wide_core[1][0];
+        *wide_at++ = wide_core[1][1];
+    }
     memin_advance(0);
     memin_advance(1);
     S.now++;
@@ -1810,6 +1847,13 @@ void spu2_render(int16_t *out, int frames)
         out += 2 * n;
         frames -= n;
     }
+}
+
+void spu2_render_wide(int16_t *out, int32_t *wide, int frames)
+{
+    wide_at = wide;
+    spu2_render(out, frames);
+    wide_at = NULL;
 }
 
 void spu2_get_stats(spu2_stats *st)
