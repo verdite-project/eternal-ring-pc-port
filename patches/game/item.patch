@@ -1,3 +1,37 @@
+diff --git a/src/game/item/inventory_add.c b/src/game/item/inventory_add.c
+index 242db07701c75264c00f155d095665365372294d..4d80fa053f1ee5a615a49d946b8cab53f32444aa 100644
+--- a/src/game/item/inventory_add.c
++++ b/src/game/item/inventory_add.c
+@@ -6,8 +6,9 @@
+ 
+ /* Adds count (negative to take) to the stock of item_id: items below 200, rings below 300,
+    ring stock below 500 (also marking the ring seen) and magic levels above, each held between
+-   0 and 99. An item or ring that runs out is deselected. For rings the cap of 99 is written
+-   at the unadjusted id, as retail does. */
++   0 and 99. An item or ring that runs out is deselected. */
++/* PC: retail wrote the cap of 99 for weapons and rings at the unadjusted id, 200 or 300 places past the one that is full:
++   that one went on to 127 and then to nothing, and something else became 99 */
+ void Inventory_AddItem(s32 item_id, s32 count) {
+     s32 slot;
+     u8 reserved[0x10]; /* unused; retail reserves the frame */
+@@ -34,7 +35,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
+         }
+ 
+         if (ring_icon_flags[slot] >= 99) {
+-            ring_icon_flags[item_id] = 99;
++            ring_icon_flags[slot] = 99;
+         }
+     } else if (item_id < 500) {
+         slot = item_id - 300;
+@@ -45,7 +46,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
+         }
+ 
+         if (ring_owned_counts[slot] >= 99) {
+-            ring_owned_counts[item_id] = 99;
++            ring_owned_counts[slot] = 99;
+         }
+     } else {
+         slot = item_id - 500;
 diff --git a/src/game/item/item_act_h.h b/src/game/item/item_act_h.h
 index a2dd62685bb36b754eb8e442d4b9c6a367ed6fd7..e6507d8f71ce86b6c01a29aa6fe9a2736ff395b3 100644
 --- a/src/game/item/item_act_h.h
