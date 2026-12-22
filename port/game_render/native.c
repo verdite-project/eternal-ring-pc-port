@@ -160,7 +160,6 @@ int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *h
     as = settings;
     if (strict) {
         as.strict = true;
-        as.half_line = bridge_half_line();
         render_set_settings(&as);
     }
     render_picture_size(&w, &h);

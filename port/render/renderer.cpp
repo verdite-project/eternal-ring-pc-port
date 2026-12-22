@@ -2,6 +2,7 @@
 #include "render.h"
 
 #include "gpu.h"
+#include "layers.h"
 #include "scene.h"
 #include "texmem.h"
 #include "ui.h"
@@ -32,7 +33,13 @@ struct HeldBuffer {
 
 struct Mesh {
     std::shared_ptr<HeldBuffer> vertices, indices;
+    // What is drawn at once: triangles of one part and one layer.
+    struct Run {
+        uint32_t first, count, part, layer;
+    };
     std::vector<RenderMeshPart> parts; // (their textures: MeshEntry's, copied into each instance)
+    std::vector<Run> runs;
+    std::shared_ptr<const Solid> solid;
     uint32_t vertex_count = 0, index_count = 0;
     float most_alpha = 0;
 };
@@ -42,6 +49,7 @@ namespace {
 constexpr uint32_t TEXTURES = 4096, CAPTURES = 4;
 constexpr uint32_t FIRST_CAPTURE = TEXTURES - CAPTURES - 1, LAST_CAPTURE = TEXTURES - 1;
 constexpr uint64_t FORGET_AFTER = 600; // frames a texture stays without being drawn
+constexpr float LAYER_STEPS = 32, LAYER_SLOPE = 1 / 16.0f; // of depth: in steps of a float, and in pixels of its slope
 
 // As shaders/scene.glsl has them.
 struct GpuCamera {
@@ -263,6 +271,7 @@ public:
     RenderSettings settings{};
     TextureMemory memory;
     std::shared_ptr<Frame> next_, now_, before_, kept_;
+    Layers layers_;
     RenderStats stats{};
     std::vector<const char *> over_tags;
 
@@ -498,6 +507,7 @@ VkPipeline Renderer::pipeline(bool flat, GpuBlend blend) {
     VkPipelineRasterizationStateCreateInfo raster{};
     raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
     raster.lineWidth = 1;
+    raster.depthBiasEnable = VK_TRUE;
     VkPipelineMultisampleStateCreateInfo multi{};
     multi.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
     multi.rasterizationSamples = samples_;
@@ -516,10 +526,11 @@ VkPipeline Renderer::pipeline(bool flat, GpuBlend blend) {
     blending.attachmentCount = 1;
     blending.pAttachments = &at;
     VkDynamicState states[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_DEPTH_TEST_ENABLE,
-                               VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP};
+                               VK_DYNAMIC_STATE_DEPTH_WRITE_ENABLE, VK_DYNAMIC_STATE_DEPTH_COMPARE_OP,
+                               VK_DYNAMIC_STATE_DEPTH_BIAS};
     VkPipelineDynamicStateCreateInfo dynamic{};
     dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamic.dynamicStateCount = 5;
+    dynamic.dynamicStateCount = 6;
     dynamic.pDynamicStates = states;
     VkFormat colour = VK_FORMAT_R8G8B8A8_UNORM;
     VkPipelineRenderingCreateInfo rendering{};
@@ -734,7 +745,24 @@ RenderMesh Renderer::make_mesh(const RenderVertex *v, uint32_t nv, const uint32_
     auto m = std::make_shared<Mesh>();
     m->vertices =
         make_held(v, nv * sizeof *v, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
-    m->indices = make_held(i, ni * sizeof *i, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
+    std::shared_ptr<Solid> solid = make_solid(v, nv, i, ni);
+    std::vector<uint8_t> layer = layers_within(*solid);
+    std::vector<uint32_t> sorted; // each part's triangles by layer
+    sorted.reserve(ni);
+    for (uint8_t l : layer)
+        solid->deepest = std::max(solid->deepest, l);
+    for (uint32_t k = 0; k < np; k++)
+        for (uint32_t l = 0; l <= solid->deepest; l++) {
+            Mesh::Run run{uint32_t(sorted.size()), 0, k, l};
+            for (uint32_t t = p[k].first_index; t < p[k].first_index + p[k].index_count; t += 3)
+                if (layer[t / 3] == l)
+                    sorted.insert(sorted.end(), {i[t], i[t + 1], i[t + 2]});
+            run.count = uint32_t(sorted.size()) - run.first;
+            if (run.count)
+                m->runs.push_back(run);
+        }
+    m->solid = std::move(solid);
+    m->indices = make_held(sorted.data(), sorted.size() * sizeof *i, VK_BUFFER_USAGE_INDEX_BUFFER_BIT);
     if (!m->vertices->buffer.buffer || !m->indices->buffer.buffer)
         return 0;
     m->parts.assign(p, p + np);
@@ -769,6 +797,7 @@ void Renderer::update_mesh(RenderMesh h, const RenderVertex *v, uint32_t nv) {
     m->vertices =
         make_held(v, nv * sizeof *v, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT);
     m->most_alpha = most_alpha_of(v, nv);
+    m->solid = make_solid(v, nv, m->solid->indices.data(), uint32_t(m->solid->indices.size()));
     if (m->vertices->buffer.buffer)
         meshes_[h].mesh = std::move(m);
 }
@@ -830,6 +859,7 @@ void Renderer::draw(const RenderInstance &in) {
     SceneInstance s;
     s.in = in;
     s.mesh = e.mesh;
+    s.solid = e.mesh->solid;
     s.textures = in.texture ? std::vector<RenderTexture>(e.textures.size(), in.texture) : e.textures;
     s.first_bone = uint32_t(next_->bones.size());
     s.lights = 0;
@@ -892,6 +922,7 @@ void Renderer::flat(const RenderStyle2d &style, const RenderPoint2d *p, uint32_t
 }
 
 void Renderer::end() {
+    layers_.give(*next_);
     before_ = now_;
     now_ = std::move(next_);
     next_ = nullptr;
@@ -1213,7 +1244,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
     scene.pixels[1] = RENDER_SCREEN_H / 2;
     if (settings.strict) { // the GS samples a pixel at its corner; the field's half line moves the picture up
         scene.sample_shift[0] = 0.5f / scene.pixels[0];
-        scene.sample_shift[1] = (settings.half_line ? 0.0f : 0.5f) / scene.pixels[1];
+        scene.sample_shift[1] = (now.info.half_line ? 0.0f : 0.5f) / scene.pixels[1];
     }
     auto array = [&](size_t count, size_t size) { return gpu.span(std::max<size_t>(1, count) * size); };
 
@@ -1319,6 +1350,15 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         vkCmdSetScissor(cmd, 0, 1, &all);
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set_, 0, nullptr);
     };
+    // A layer lies this much further off than the one before it: for places that come out a hair apart, and for corners
+    // that the rasterizer moves to its grid (1/256 of a pixel), which tells most where a surface is seen from the side.
+    uint32_t moved_back = ~0u;
+    auto move_back = [&](uint32_t layers) {
+        if (layers != moved_back)
+            vkCmdSetDepthBias(cmd, -float(layers) * LAYER_STEPS, 0, -float(layers) * LAYER_SLOPE);
+        moved_back = layers;
+    };
+    move_back(0);
     VkPipeline bound = VK_NULL_HANDLE;
     auto use = [&](bool is_flat, RenderBlend blend, VkCompareOp test, bool z_test, bool z_write) {
         if (settings.tags && blend != RENDER_OPAQUE)
@@ -1381,15 +1421,16 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         vkCmdBindIndexBuffer(cmd, s.mesh->indices->buffer.buffer, 0, VK_INDEX_TYPE_UINT32);
         for (int again = 0; again < (state.holes == RENDER_HOLES_KEEP_DEPTH ? 2 : 1); again++) {
             use(false, state.blend, test, true, state.depth_write && !again);
-            for (size_t p = 0; p < s.mesh->parts.size(); p++) {
-                const RenderMeshPart &part = s.mesh->parts[p];
-                name_texture(push, s.textures[p], part.nearest, s.in.clamp_texture, true,
+            for (const Mesh::Run &run : s.mesh->runs) {
+                const RenderMeshPart &part = s.mesh->parts[run.part];
+                move_back(settings.strict || state.depth != RENDER_DEPTH_GREATER ? 0 : s.layer + run.layer);
+                name_texture(push, s.textures[run.part], part.nearest, s.in.clamp_texture, true,
                              state.holes == RENDER_HOLES_CUT);
                 push.flags |= (again ? FLAG_ONLY_HOLES : 0) | (part.decal ? FLAG_DECAL : 0);
                 send(push);
-                vkCmdDrawIndexed(cmd, part.index_count, 1, part.first_index, 0, 0);
+                vkCmdDrawIndexed(cmd, run.count, 1, run.first, 0, 0);
                 stats.draw_calls++;
-                stats.triangles += part.index_count / 3;
+                stats.triangles += run.count / 3;
             }
         }
     }
