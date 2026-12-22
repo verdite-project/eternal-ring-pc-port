@@ -203,8 +203,10 @@ if(ER_BUILD_GAME)
         # the PS2 runtime's names, pointed at the port's (port/include/port/game_names.h)
         target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     endforeach()
-    # what the developers' options do to the game (port/include/port/dev_options.h): the port's, on the game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c)
+    # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game: the port's, on the
+    # game's headers
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c
+        port/game/quick_game.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
@@ -244,6 +246,7 @@ add_library(er_port STATIC
     port/platform/fiber.c
     port/platform/file_replace.c
     port/platform/gs.c
+    port/platform/host_keys.c
     port/platform/host_time.c
     port/platform/input.c
     port/platform/int_divide.c
@@ -251,8 +254,13 @@ add_library(er_port STATIC
     port/platform/kernel.c
     port/platform/log_ring.c
     port/platform/memory.c
+    port/platform/notice.c
     port/platform/pacing.c
     port/platform/png.c
+    port/platform/quick_history.c
+    port/platform/quick_history_rules.c
+    port/platform/quick_info.c
+    port/platform/quicksave.c
     port/platform/settings.c
     port/platform/settings_apply.c
     port/platform/settings_table.c
@@ -412,6 +420,8 @@ endfunction()
 if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
+    er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
+        LIBS SDL3::SDL3 m)
 endif()
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
@@ -423,6 +433,8 @@ er_test(mc_path port/sdk/mc_path.c)
 er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
+er_test(quick_history port/platform/quick_history_rules.c)
+er_test(quick_info port/platform/quick_info.c)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(vblank_list port/platform/vblank_list.c)
