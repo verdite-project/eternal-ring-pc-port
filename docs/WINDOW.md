@@ -12,10 +12,11 @@ renderer's pictures).
   mode. The cursor is hidden two seconds after it last moved.
 - **Another window in front:** the game goes on, as a console would, but gets no keys, mouse, buttons or rumble, and the
   mouse is let go. A key held while coming back does nothing until it is let go.
-- **Minimised:** the native renderer draws nothing; the game goes on.
+- **Minimised or hidden:** the native renderer draws nothing; the game goes on. It never waits for the screen: pictures
+  have a thread of their own, which gives up on a picture after a tenth of a second.
 - **Moved to another screen, a screen's mode changed:** size and refresh rate are asked for with every picture.
-- **The graphics driver restarted:** the software reference's window makes its picture again. The native renderer does
-  not handle a lost device yet.
+- **The graphics driver restarted:** the software reference's window makes its picture again. The native renderer
+  starts again with everything in it, or saves and ends ([DESIGN.md](render/DESIGN.md)).
 
 ## Without a person
 
@@ -36,5 +37,7 @@ What no hidden window can show. Nobody has tried these yet:
 3. Alt+Tab out of play with W held, and back: the mouse is free outside, held again in play, nobody walks by themselves.
 4. Minimise for a while and come back: picture and sound go on.
 5. Drag the window between two screens of different scale or refresh rate; unplug the second screen.
-6. Drag and resize for some seconds (Windows holds the program while it does): the game's speed is right afterwards.
-7. A controller: plugged in while the game runs, pulled out while its stick is pushed, plugged in again; rumble.
+6. `graphics.frame_rate` at the screen's rate, a limit and 60, each with VSync on and off: turning slowly by the stick
+   and by the mouse is even; no tearing with VSync.
+7. Drag and resize for some seconds (Windows holds the program while it does): the game's speed is right afterwards.
+8. A controller: plugged in while the game runs, pulled out while its stick is pushed, plugged in again; rumble.

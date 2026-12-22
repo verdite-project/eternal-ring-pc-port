@@ -174,6 +174,20 @@ static void forget(Kept *k) {
     free(k);
 }
 
+void bridge_models_lost(void) {
+    for (uint32_t i = 0; i < kept.room; i++) {
+        if (kept.at[i] != NULL) {
+            for (uint32_t p = 0; p < kept.at[i]->piece_count; p++) {
+                free(kept.at[i]->pieces[p].parts);
+            }
+            free(kept.at[i]);
+        }
+    }
+    free(kept.at);
+    memset(&kept, 0, sizeof kept);
+    bridge_stats.models = bridge_stats.triangles = 0;
+}
+
 void bridge_models_end_frame(void) {
     uint32_t frame = bridge_frame_number(), gone = 0;
 
@@ -599,6 +613,7 @@ static RenderInstance start(const NativeModel *m, uint32_t bone_count) {
     in.fog[1] = m->fog[1];
     in.z_bias = m->z_bias;
     in.tag = m->tag;
+    in.follows = strcmp(m->tag, "weapon") == 0 ? RENDER_WITH_VIEW : RENDER_IN_WORLD;
     if (m->point_light != NULL && m->point_colour != NULL) {
         memcpy(in.point_light, m->point_light, sizeof in.point_light);
         memcpy(in.point_colour, m->point_colour, sizeof in.point_colour);
@@ -805,6 +820,7 @@ void native_strips_sky(const NativeModel *m, const NativePart *parts, NativeMatr
     }
     in = start(m, n);
     in.flat_texture = true;
+    in.follows = RENDER_ROUND_THE_EYE;
     /* The game puts 65536 where its matrix has the Z row's own number, which comes to a Z of 1 or 2 out of 2^24 all
      * over: behind everything. With W = middle - z the same numbers are a camera's. */
     bridge_camera_numbers(screen, &c);

@@ -28,7 +28,10 @@ whose draw it is (`NativeModel_SetOwner`), so that a particle can be found again
 | `sceGsExecLoadImage`, `sceGsExecStoreImage` | `native_upload`, `native_download` | all textures, glyphs, scrolls |
 | `GsVram_CopyRect`, `_CopyRectReverse` | `native_copy` | |
 | any model's draw, when `world_view_matrix` has changed | `native_camera` | from its two parts, `D_001FF180` and `D_001FF100` |
-| stage change, teleport | `native_camera_cut` | not called yet: nothing is drawn between frames so far |
+| the same, before `sceGsSyncV` | `native_frame_done` | the frame is done: pictures need not wait for the vblank |
+| `load_stage` in `main.c` | `native_camera_cut` | teleports inside a stage are seen by how far things went |
+| `GsVram_ShiftDown` | `native_scrolled` | how far a texture was moved round |
+| `Player_UpdateControls` | `port_play_view_turned` | the mouse turned the view in this frame |
 | `ModelPacket_SendToVu1`, `_WithVectors`, and the callers of `game_loop_a_send_vif1_light_packet` | `native_packet` | slots, props, items, unskinned actors, the weapon (Z + 2,000,000) |
 | `Model_DrawLitTexturedStrips` | `native_strips_lit` | skinned actors |
 | `Model_DrawEnvironmentMappedStrips` | `native_strips_lit`, `native_strips_environment` | the second for the parts that shine |

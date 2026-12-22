@@ -269,11 +269,11 @@ void Gpu::shutdown() {
             vkDestroyDebugUtilsMessengerEXT(instance, messenger_, nullptr);
         vkDestroyInstance(instance, nullptr);
     }
-    *this = Gpu();
 }
 
 bool Gpu::allocate(const VkMemoryRequirements &need, VkMemoryPropertyFlags want, VkMemoryPropertyFlags like, bool image,
                    Allocation &out) {
+    std::lock_guard<std::mutex> hold(mutex_);
     for (VkMemoryPropertyFlags flags : {want | like, want}) {
         for (uint32_t type = 0; type < memory_.memoryTypeCount; type++) {
             if (!(need.memoryTypeBits >> type & 1) || (memory_.memoryTypes[type].propertyFlags & flags) != flags)
@@ -341,6 +341,7 @@ bool Gpu::allocate(const VkMemoryRequirements &need, VkMemoryPropertyFlags want,
 void Gpu::free(const Allocation &a) {
     if (a.pool == ~0u)
         return;
+    std::lock_guard<std::mutex> hold(mutex_);
     Block &b = pools_[a.pool].blocks[a.block];
     auto &f = b.free;
     size_t i = 0;
@@ -430,7 +431,10 @@ Image Gpu::make_image(VkFormat format, uint32_t w, uint32_t h, VkImageUsageFlags
     return i;
 }
 
-void Gpu::later(std::function<void()> f) { later_.push_back({serial_, std::move(f)}); }
+void Gpu::later(std::function<void()> f) {
+    std::lock_guard<std::mutex> hold(mutex_);
+    later_.push_back({serial_, std::move(f)});
+}
 
 void Gpu::release(Buffer &b) {
     if (b.buffer)
@@ -452,9 +456,15 @@ void Gpu::release(Image &i) {
 }
 
 void Gpu::collect(uint64_t done) {
-    while (!later_.empty() && later_.front().serial <= done) {
-        auto f = std::move(later_.front().f);
-        later_.pop_front();
+    for (;;) {
+        std::function<void()> f; // (outside the lock: it frees memory, and may ask for more to be done later)
+        {
+            std::lock_guard<std::mutex> hold(mutex_);
+            if (later_.empty() || later_.front().serial > done)
+                return;
+            f = std::move(later_.front().f);
+            later_.pop_front();
+        }
         f();
     }
 }
@@ -508,7 +518,10 @@ Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {
 void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
     Slot &s = slots_[slot_];
     ok(vkEndCommandBuffer(s.cmd), "vkEndCommandBuffer");
-    s.serial = serial_++;
+    {
+        std::lock_guard<std::mutex> hold(mutex_);
+        s.serial = serial_++;
+    }
     VkSemaphoreSubmitInfo w{};
     w.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
     w.semaphore = wait;

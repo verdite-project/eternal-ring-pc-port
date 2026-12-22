@@ -25,7 +25,7 @@ version reaches everyone who never touched that setting.
 | `graphics.field_of_view` | 50 to 110, degrees across a 4:3 picture | 64, the game's | at once |
 | `graphics.antialiasing` | `"off"`, `"2x"`, `"4x"`, `"8x"` | `"4x"` | at once |
 | `graphics.anisotropic_filtering` | `"off"`, `"2x"`, `"4x"`, `"8x"`, `"16x"` | `"16x"` | at once |
-| `graphics.frame_rate` | `"screen"`, or 30 to 500 pictures a second | `"screen"` | at once |
+| `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |
 | `graphics.vsync` | `true`, `false` | `true` | at once |
 | `graphics.bent_textures` | `true`: people, effects and the sky without perspective, as on the PS2 | `false` | at once |
 | `sound.volume` | 0 to 100 | 100 | at once |
@@ -34,9 +34,8 @@ version reaches everyone who never touched that setting.
 | `menu.pause_when_open` | `true`, `false` | `true` | at once |
 | `quick_saves.slot` | 0 to 9 | 0 | at once |
 
-The graphics settings but `renderer` and `fullscreen` are the native renderer's. `shape`, `field_of_view`, `frame_rate`
-and `vsync` are read, kept and written, but nothing uses them yet (`SETTING_NOT_YET` in the table), and the menu does not
-offer them. What each does to the picture is in [render/DESIGN.md](render/DESIGN.md). None of them changes anything in
+The graphics settings but `renderer` and `fullscreen` are the native renderer's. `shape` and `field_of_view` are read,
+kept and written, but nothing uses them yet (`SETTING_NOT_YET` in the table), and the menu does not offer them. What each does to the picture is in [render/DESIGN.md](render/DESIGN.md). None of them changes anything in
 the game itself.
 
 ## What happens to the file

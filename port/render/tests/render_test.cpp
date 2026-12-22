@@ -2,12 +2,14 @@
 // of its own: er_render_test GROUP [--dump DIR]. Vulkan's validation is on wherever it is installed, and any message
 // of it is a failure. Exit 77: no Vulkan 1.3 here, which is
 // a failure when ER_RENDER_NEEDS_GPU is set (CI, where a software Vulkan is installed).
+#include "frame_clock.h"
 #include "layers.h"
 #include "render.h"
 #include "ui.h"
 #include "scene.h"
 #include "texmem.h"
 
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -16,6 +18,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 
 #ifdef RENDER_SDL
@@ -372,7 +375,7 @@ void test_between() {
     CHECK(m.bones[4].m[3][0] == 3 && m.bones[5].m[3][0] == 4, "two of one name were moved");
     CHECK(m.paired == 2 && m.cut == 1 && m.unpaired == 3, "%u %u %u", m.paired, m.cut, m.unpaired);
     // A longer step makes the same distance slower.
-    b.info.step_seconds = 0.2f;
+    b.info.step_seconds = 1.0f;
     CHECK(render::move_between(&a, b, 0.5f).bones[3].m[3][0] == 2500, "the step's length is not used");
     b.info.step_seconds = 0;
 
@@ -396,6 +399,170 @@ void test_between() {
     CHECK(m.bones[0].m[3][0] == 20 && m.cut == 1, "things slid while the camera jumped");
     auto round = frame_with({{1, 20}}, 0, 2.5f);
     CHECK(render::move_between(&a, round, 0.5f).cut == 1, "a turn half round was drawn as a movement");
+}
+
+// The way things go along with the view: the weapon, the sky, and what the hand's turn does to both.
+void test_view() {
+    auto place = [](const render::Matrix &m, const RenderCamera &c, float out[3]) { // in the eye's space
+        for (int r = 0; r < 3; r++)
+            out[r] = c.view[0][r] * m.m[3][0] + c.view[1][r] * m.m[3][1] + c.view[2][r] * m.m[3][2] + c.view[3][r];
+    };
+    auto a = frame_with({{1, 0}, {2, 0}}, 0, 0), b = frame_with({{1, 0}, {2, 0}}, 30, 0.3f);
+    auto hold = [&](render::Frame &f) { // the second thing 100 before the eye and 20 to its right
+        const RenderCamera world = f.cameras[0].camera;
+        const auto &v = world.view;
+        render::Matrix &m = f.bones[1];
+        float eye[3];
+        for (int i = 0; i < 3; i++)
+            eye[i] = -(v[i][0] * v[3][0] + v[i][1] * v[3][1] + v[i][2] * v[3][2]);
+        for (int i = 0; i < 3; i++) {
+            m.m[3][i] = eye[i] + v[i][0] * 20 + v[i][2] * 100;
+            for (int c = 0; c < 3; c++)
+                m.m[c][i] = v[i][c];
+        }
+        f.instances[1].in.follows = RENDER_WITH_VIEW;
+        f.cameras.push_back({game_camera(), 2}); // the sky's
+        render::SceneInstance sky = f.instances[0];
+        sky.in.id.owner = 9;
+        sky.in.camera = 1;
+        sky.in.follows = RENDER_ROUND_THE_EYE;
+        sky.first_bone = uint32_t(f.bones.size());
+        render::Matrix s;
+        memcpy(s.m, v, sizeof s.m);
+        s.m[3][0] = s.m[3][1] = 0, s.m[3][2] = 500;
+        f.bones.push_back(s);
+        f.instances.push_back(sky);
+    };
+    hold(a);
+    hold(b);
+    for (render::Turn turn : {render::Turn{0, 0}, render::Turn{0.25f, -0.1f}})
+        for (float t : {0.0f, 0.3f, 0.7f, 1.0f}) {
+            auto m = render::move_between(&a, b, render::link_frames(&a, b), t, turn);
+            float at[3];
+            place(m.bones[1], m.cameras[0], at);
+            CHECK(std::fabs(at[0] - 20) < 1e-3f && std::fabs(at[1]) < 1e-3f && std::fabs(at[2] - 100) < 1e-3f,
+                  "the weapon is not still in the view at %g: %f %f %f", t, at[0], at[1], at[2]);
+            bool same = true;
+            for (int c = 0; c < 3; c++)
+                for (int r = 0; r < 3; r++)
+                    same &= std::fabs(m.bones[2].m[c][r] - m.cameras[0].view[c][r]) < 1e-4f;
+            CHECK(same && std::fabs(m.bones[2].m[3][2] - 500) < 1e-3f, "the sky does not stand still at %g", t);
+        }
+    // What is ahead goes left when the view turns right, and down when it turns up; the eye stays.
+    auto m = render::move_between(&a, b, render::link_frames(&a, b), 1, {0.1f, 0});
+    float at[3];
+    const auto &v = b.cameras[0].camera.view;
+    render::Matrix ahead = b.bones[1];
+    for (int i = 0; i < 3; i++)
+        ahead.m[3][i] -= v[i][0] * 20;
+    place(ahead, m.cameras[0], at);
+    CHECK(std::fabs(at[0] + 100 * std::sin(0.1f)) < 1e-2f && std::fabs(at[2] - 100 * std::cos(0.1f)) < 1e-2f,
+          "a turn to the right: %f %f %f", at[0], at[1], at[2]);
+    m = render::move_between(&a, b, render::link_frames(&a, b), 1, {0, 0.1f});
+    place(ahead, m.cameras[0], at);
+    CHECK(std::fabs(at[1] - 100 * std::sin(0.1f)) < 1e-2f && std::fabs(at[0]) < 1e-3f, "a turn up: %f %f %f", at[0],
+          at[1], at[2]);
+    m = render::move_between(&a, b, render::link_frames(&a, b), 1, {0, 3});
+    place(ahead, m.cameras[0], at);
+    CHECK(std::fabs(at[1] - 100 * std::sin(1.0f)) < 1e-2f, "the view goes over: %f %f %f", at[0], at[1], at[2]);
+
+    // Something fast is a jump the first time only; a bone that jumps cuts the whole.
+    auto s0 = frame_with({{1, 0}}), s1 = frame_with({{1, 300}}), s2 = frame_with({{1, 600}}), s3 = frame_with({{1, 610}});
+    s1.links = render::link_frames(&s0, s1);
+    s2.links = render::link_frames(&s1, s2);
+    s3.links = render::link_frames(&s2, s3);
+    CHECK(s1.links.cut == 1 && s2.links.cut == 0 && s3.links.cut == 0, "fast things: %u %u %u", s1.links.cut,
+          s2.links.cut, s3.links.cut);
+    s1.cut = true;
+    CHECK(render::link_frames(&s0, s1).unpaired == 1, "a frame that does not go on from the last was joined to it");
+
+    // Turns: `angles` about z for each bone of one thing, which moves by 10 a step.
+    auto turned = [](std::vector<float> angles, float x) {
+        auto f = frame_with({{1, x}});
+        f.bones.clear();
+        for (float angle : angles) {
+            render::Matrix bone{};
+            bone.m[0][0] = bone.m[1][1] = 2 * std::cos(angle);
+            bone.m[0][1] = 2 * std::sin(angle);
+            bone.m[1][0] = -bone.m[0][1];
+            bone.m[2][2] = -2; // (and mirrored)
+            bone.m[3][0] = x;
+            bone.m[3][3] = 1;
+            f.bones.push_back(bone);
+        }
+        f.instances[0].in.bone_count = uint32_t(angles.size());
+        return f;
+    };
+    auto shown = [](const render::Moved &moved, int bone) {
+        const auto &t = moved.bones[size_t(bone)].m;
+        CHECK(std::fabs(std::hypot(t[0][0], t[0][1]) - 2) < 1e-4f && std::fabs(t[2][2] + 2) < 1e-4f, "its size changed");
+        return std::atan2(t[0][1], t[0][0]);
+    };
+    auto near_to = [](float is, float want) { return std::fabs(is - want) < 1e-3f; };
+    // One fast limb of three goes round its arc; more than half of them is a jump, and so is a limb half round.
+    auto limb = turned({0, 0, 1.6f}, 10), all = turned({0, 1.6f, 1.6f}, 10), far = turned({0, 0, 2.5f}, 10);
+    auto still = turned({0, 0, 0}, 0);
+    m = render::move_between(&still, limb, 0.25f);
+    CHECK(m.cut == 0 && near_to(shown(m, 2), 0.4f) && m.bones[2].m[3][0] == 2.5f, "a fast limb: %f", shown(m, 2));
+    CHECK(render::move_between(&still, all, 0.5f).cut == 1 && render::move_between(&still, far, 0.5f).cut == 1,
+          "a new pose was drawn as a movement");
+    // A thing of one bone that is turned anew each step moves with its new turn; one that spins evenly spins.
+    auto w0 = turned({0}, 0), w1 = turned({1.2f}, 10), w2 = turned({2.4f}, 20), w3 = turned({0.9f}, 30);
+    w1.links = render::link_frames(&w0, w1);
+    w2.links = render::link_frames(&w1, w2);
+    w3.links = render::link_frames(&w2, w3);
+    m = render::move_between(&w0, w1, w1.links, 0.5f);
+    CHECK(near_to(shown(m, 0), 1.2f) && m.bones[0].m[3][0] == 5, "turned anew: %f", shown(m, 0));
+    m = render::move_between(&w1, w2, w2.links, 0.5f);
+    CHECK(near_to(shown(m, 0), 1.8f) && m.bones[0].m[3][0] == 15, "a spin: %f", shown(m, 0));
+    m = render::move_between(&w2, w3, w3.links, 0.5f);
+    CHECK(near_to(shown(m, 0), 0.9f) && m.bones[0].m[3][0] == 25, "turned anew after a spin: %f", shown(m, 0));
+}
+
+// The clock that says what a picture shows: evenly, whatever the pictures' rate, and still when the game is.
+void test_clock() {
+    const double STEP = 1001.0 / 60000;
+    for (double rate : {48.0, 60.0, 144.0, 239.76}) {
+        render::FrameClock clock;
+        srand(3);
+        double shown = 0, worst = 0, last_when = 0;
+        int step = 0, seen = 0, still = 0;
+        for (int k = 0; k < int(rate * 6); k++) {
+            double when = 100 + k / rate, now = when - 0.003;
+            for (; 100 + step * STEP + 0.006 <= now; step++) { // (a frame takes 2 to 6 ms, and is there by then)
+                auto f = std::make_shared<render::Frame>();
+                f->serial = uint64_t(step + 1);
+                double at = 100 + step * STEP;
+                clock.add({f, nullptr, at, at + 0.002 + 0.004 * rand() / RAND_MAX});
+            }
+            auto s = clock.pick(when, now);
+            if (k > rate) { // (after the first second)
+                double moved = s.at - shown, passed = when - last_when;
+                worst = std::max(worst, std::fabs(moved / passed - 1));
+                still += moved <= 0;
+                seen++;
+                CHECK(when - s.at < 0.030, "%g ms behind", (when - s.at) * 1000);
+            }
+            shown = s.at;
+            last_when = when;
+        }
+        CHECK(worst < 0.021 && !still, "at %g pictures a second: %g off, %d of %d stood still", rate, worst, still, seen);
+    }
+    // The game held, then going on: the pictures stand still, and do not go back or slide over the gap.
+    render::FrameClock clock;
+    auto add = [&](double at) {
+        auto f = std::make_shared<render::Frame>();
+        clock.add({f, nullptr, at, at + 0.003});
+    };
+    for (int i = 0; i < 20; i++)
+        add(10 + i * STEP);
+    double end = 10 + 19 * STEP;
+    CHECK(clock.pick(11, 10.998).at == end && clock.pick(12, 11.998).t == 1, "a held game moves");
+    add(12.0);
+    auto s = clock.pick(12.005, 12.003);
+    CHECK(s.at == end && s.t == 1, "the first frame after a hold slides: %g", s.at - end);
+    s = clock.pick(12.030, 12.028);
+    CHECK(s.at > 12.0 - STEP && s.at <= 12.0, "the first frame after a hold does not come: %g", s.at);
 }
 
 // ---- meshes ----
@@ -955,17 +1122,71 @@ void test_frames() {
         render_frame_end();
     };
     frame(0, false);
-    frame(100, false);
+    frame(40, false);
     Picture p = read("frames_half", 0.5f);
-    CHECK(p.r(160, 110) == 200 && p.r(110, 110) == 0 && p.r(210, 110) == 0, "not half way");
+    CHECK(p.r(130, 110) == 200 && p.r(110, 110) == 0 && p.r(150, 110) == 0, "not half way");
     CHECK(p.g(410, 110) == 200, "what stands still moved");
     p = read("frames_quarter", 0.25f);
-    CHECK(p.r(135, 110) == 200, "not a quarter of the way");
+    CHECK(p.r(112, 110) == 200 && p.r(128, 110) == 200 && p.r(132, 110) == 0, "not a quarter of the way");
     p = read("frames_end", 1);
-    CHECK(p.r(210, 110) == 200, "the frame itself is wrong");
+    CHECK(p.r(150, 110) == 200, "the frame itself is wrong");
     frame(0, true);
     p = read("frames_cut", 0.5f);
     CHECK(p.r(110, 110) == 200 && p.r(160, 110) == 0, "a cut was drawn as a movement");
+
+    // Water: vertices of their own every frame, and a texture that runs round its edges.
+    {
+        settings(false, [](RenderSettings &s) { s.width = 640, s.height = 224; });
+        RenderMesh low = screen_quad(100, 100, 120, 120, 1000, RED), high = screen_quad(140, 100, 160, 120, 1000, GREEN);
+        RenderMesh meshes[2] = {low, high};
+        for (RenderMesh m : meshes) {
+            begin();
+            RenderCameraId c = render_add_camera(&cam, 1);
+            RenderInstance in = instance_of(m, c);
+            in.id.owner = 5;
+            render_draw(&in);
+            render_frame_end();
+        }
+        p = read("frames_morph", 0.5f);
+        CHECK_RGB(p, 130, 110, 100, 100, 0, 1);
+        CHECK(p.at(110, 110) == 0xFF000000 && p.at(150, 110) == 0xFF000000, "the vertices are not half way");
+        p = read("frames_morph_end", 1);
+        CHECK_RGB(p, 150, 110, 0, 200, 0, 0);
+
+        std::vector<uint32_t> px(64 * 32);
+        for (size_t i = 0; i < px.size(); i++) // (a line across, two texels high)
+            px[i] = i / 64 / 2 == 4 ? rgba(255, 255, 255, 128) : rgba(0, 0, 0, 128);
+        render_texmem_upload(0x3A00, 1, 0, 0, 0, 64, 32, px.data());
+        const uint64_t tex0 = 0x3A00ull | 1ull << 14 | 6ull << 26 | 5ull << 30 | 1ull << 34;
+        const float white[4] = {128, 128, 128, 128};
+        RenderMesh wall = screen_quad(100, 100, 164, 132, 1000, white);
+        for (int i = 0; i < 2; i++) {
+            begin();
+            if (i) { // down by four
+                std::vector<uint32_t> moved(px.size());
+                for (size_t k = 0; k < px.size(); k++)
+                    moved[(k + 4 * 64) % px.size()] = px[k];
+                render_texmem_upload(0x3A00, 1, 0, 0, 0, 64, 32, moved.data());
+                render_texmem_scrolled(0x3A00, 0, 4 / 32.0f);
+            }
+            RenderCameraId c = render_add_camera(&cam, 1);
+            render_mesh_set_texture(wall, 0, render_texture_tex0(tex0));
+            RenderInstance in = instance_of(wall, c);
+            in.id.owner = 7;
+            render_draw(&in);
+            render_frame_end();
+        }
+        for (int k = 0; k <= 4; k++) {
+            p = read("frames_scroll", float(k) / 4);
+            bool right = true;
+            for (int y = 0; y < 32; y++)
+                right &= (p.r(130, 100 + y) > 128) == (y == 8 + k || y == 9 + k);
+            CHECK(right, "the texture is not %d of 4 of the way down", k);
+        }
+        render_mesh_destroy(low);
+        render_mesh_destroy(high);
+        render_mesh_destroy(wall);
+    }
 
     // The ring menu's way: a capture in one frame, its background for the frames after, at any size, even when the
     // frame with the capture was never shown.
@@ -1212,34 +1433,111 @@ void test_menu() {
 }
 
 void test_window() {
-#ifdef RENDER_SDL
     ui::Frame menu = menu_frame(800, 450);
     menu.draws.pop_back();
     render_ui(&menu);
+    bool resized = false;
     for (int i = 0; i < 12; i++) {
         settings(false, [&](RenderSettings &s) { s.vsync = i % 2 != 0; });
         begin(uint8_t(i * 20), 0, 0);
         sprite(style_of(RENDER_OPAQUE), 100, 50, 200, 100, 255, 255, 255, 128);
         render_frame_end();
         CHECK(render_present(1), "picture %d was not presented", i);
-        if (i == 6) {
-            SDL_SetWindowSize(SDL_GetWindows(nullptr)[0], 400, 500);
+#ifdef RENDER_SDL
+        int windows = 0;
+        SDL_Window **window = SDL_GetWindows(&windows);
+        if (i == 6 && windows) {
+            SDL_SetWindowSize(window[0], 400, 500);
             SDL_PumpEvents();
+            resized = true;
         }
+        SDL_free(window);
+#endif
     }
     Picture p = read("window");
-    CHECK(p.w <= 400 && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
-#endif
+    CHECK((p.w <= 400 || !resized) && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
 }
 
 } // namespace
 
+double seconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+// The pictures on a thread of their own while frames are built and everything a game does goes on.
+void test_threads() {
+    std::atomic<bool> stop{false};
+    std::atomic<int> shown{0}, lost{0};
+    std::thread pictures([&] {
+        while (!stop) {
+            RenderShow show{};
+            show.when = seconds() + 0.002;
+            show.has_hand = true;
+            show.hand[0] = seconds();
+            RenderShown r = render_show(&show);
+            shown += r == RENDER_SHOWN;
+            lost += r == RENDER_LOST;
+            std::this_thread::yield();
+        }
+    });
+    RenderCamera cam = game_camera();
+    std::vector<RenderMesh> meshes;
+    double end = seconds() + 3;
+    int frames = 0, read_back = 0;
+    for (; seconds() < end; frames++) {
+        RenderFrameInfo info{};
+        info.at = seconds();
+        render_frame_begin(&info);
+        const double hand[2] = {info.at, 0};
+        render_frame_hand(hand, frames % 200 < 150);
+        std::vector<uint32_t> px(16 * 16, rgba(uint32_t(frames) & 255, uint32_t(frames) >> 8, 9, 128));
+        render_texmem_upload(0x3000, 1, 0, 0, 0, 16, 16, px.data());
+        RenderTexture tex = render_texture_tex0(0x3000ull | 1ull << 14 | 4ull << 26 | 4ull << 30 | 1ull << 34);
+        meshes.push_back(screen_quad(100, 100, 300, 200, 1000 + float(frames % 7), RED, tex));
+        RenderCameraId c = render_add_camera(&cam, 1);
+        for (RenderMesh m : meshes) {
+            RenderInstance in = instance_of(m, c);
+            in.id.owner = 5 + m;
+            render_draw(&in);
+        }
+        if (frames % 50 == 0)
+            render_capture();
+        sprite(style_of(RENDER_OPAQUE, render_last_capture()), 0, 0, 100, 50, 64, 64, 64, 128);
+        render_frame_end();
+        if (meshes.size() > 20) {
+            render_mesh_destroy(meshes.front());
+            meshes.erase(meshes.begin());
+        }
+        if (frames % 97 == 0)
+            settings(false, [&](RenderSettings &s) { s.width = 320 + frames % 300, s.height = 224; s.vsync = frames % 2; });
+        if (frames % 211 == 0) {
+            Picture p = read("threads");
+            read_back++;
+        }
+        std::this_thread::sleep_for(std::chrono::microseconds(500));
+    }
+    stop = true;
+    pictures.join();
+    printf("%d frames, %d pictures, %d read back\n", frames, shown.load(), read_back);
+    CHECK(shown > 50 && !lost, "%d pictures shown, lost %d times", shown.load(), lost.load());
+
+    // The graphics device goes and comes back: what is in texture memory is still there.
+    CHECK(render_restart(), "it does not start again");
+    begin(0, 0, 50);
+    std::vector<uint32_t> none;
+    RenderTexture tex = render_texture_tex0(0x3000ull | 1ull << 14 | 4ull << 26 | 4ull << 30 | 1ull << 34);
+    sprite(style_of(RENDER_OPAQUE, tex), 0, 0, 640, 224, 128, 128, 128, 128);
+    render_frame_end();
+    Picture p = read("restarted");
+    frames--;
+    CHECK(p.r(100, 100) == (frames & 255) && p.b(100, 100) == 9, "after a restart: %08x", p.at(100, 100));
+}
+
 int main(int argc, char **argv) {
     std::map<std::string, void (*)()> groups = {
-        {"memory", test_memory}, {"between", test_between}, {"meshes", test_meshes}, {"blends", test_blends},
-        {"cut_outs", test_cut_outs}, {"flat", test_flat}, {"frames", test_frames}, {"layers", test_layers},
-        {"movie", test_movie},
-        {"menu", test_menu},     {"window", test_window}, {"speed", time_speed}};
+        {"memory", test_memory}, {"between", test_between}, {"view", test_view}, {"clock", test_clock}, {"meshes", test_meshes}, {"blends", test_blends},
+        {"cut_outs", test_cut_outs}, {"flat", test_flat},     {"frames", test_frames},   {"layers", test_layers}, {"movie", test_movie},
+        {"menu", test_menu},     {"threads", test_threads},     {"window", test_window}, {"speed", time_speed}};
     std::string group = argc > 1 ? argv[1] : "";
     RenderConfig config{};
     for (int i = 2; i + 1 < argc; i++) {
@@ -1250,32 +1548,24 @@ int main(int argc, char **argv) {
     }
     if (!groups.count(group)) {
         printf(
-            "usage: er_render_test memory|between|meshes|blends|cut_outs|flat|frames|layers|movie|menu|window|speed "
-            "[--dump DIR] [--gpu NAME]\n");
+            "usage: er_render_test memory|between|view|clock|threads|meshes|blends|cut_outs|flat|frames|layers|movie|menu|window|speed [--dump DIR] [--gpu NAME]\n");
         return 2;
     }
-    bool gpu = group != "memory" && group != "between";
+    bool gpu = group != "memory" && group != "between" && group != "view" && group != "clock";
     config.validation = group != "speed";
+    config.now = seconds;
+    config.window_nowhere = group == "window"; // (when there is no SDL window)
 #ifdef RENDER_SDL
     if (group == "window") {
         SDL_Window *w = nullptr;
         if (SDL_Init(SDL_INIT_VIDEO))
             w = SDL_CreateWindow("test", 800, 450, SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
-        if (!w) {
-            printf("skipped: no window here: %s\n", SDL_GetError());
-            return 77;
-        }
         config.sdl_window = w;
-    }
-#else
-    if (group == "window") {
-        printf("skipped: built without SDL3\n");
-        return 77;
     }
 #endif
     if (gpu && !render_init(&config)) {
-        bool needed = getenv("ER_RENDER_NEEDS_GPU") != nullptr;
-        printf("%s: no Vulkan 1.3 here\n", needed ? "failed" : "skipped");
+        bool needed = getenv("ER_RENDER_NEEDS_GPU") != nullptr && group != "window";
+        printf("%s: no Vulkan 1.3 here%s\n", needed ? "failed" : "skipped", group == "window" ? ", or no window" : "");
         return needed ? 1 : 77;
     }
     groups[group]();

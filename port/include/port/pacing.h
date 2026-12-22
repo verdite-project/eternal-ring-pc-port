@@ -23,5 +23,7 @@ typedef struct {
 void port_pacing_start(PortPacing *pacing, double now);
 /* A step is about to run: how many seconds to wait first (0: it is due, or late). */
 double port_pacing_step(PortPacing *pacing, double now);
+/* When the step that ran last was due */
+double port_pacing_due(const PortPacing *pacing);
 
 #endif

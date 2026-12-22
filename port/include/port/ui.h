@@ -37,6 +37,8 @@ int port_ui_input_known(const char *name);
 const void *port_ui_frame(int width, int height);
 /* The same for the open window's size, for the native renderer (render_ui, port/render/ui.h). */
 const void *port_ui_window_frame(void);
+/* The way it is drawn has lost the textures it was given: they are all in the next frame again. */
+void port_ui_textures_lost(void);
 /* Draws it with the window's SDL_Renderer, over what was drawn. */
 void port_ui_draw_sdl(void *sdl_renderer);
 /* Draws it into a picture (RGBA, rows from the top), on the CPU: for pictures without a window. */
