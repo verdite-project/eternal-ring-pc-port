@@ -9,6 +9,7 @@
 #include "bridge.h"
 #include "port/gs_backend.h"
 #include "port/platform.h"
+#include "port/savestate.h"
 
 PortOptions port_options;
 
@@ -514,6 +515,93 @@ static void test_flat(void) {
     CHECK(!memcmp(in, out, sizeof in), "texture memory came back changed");
 }
 
+/* ---- A save state ---- */
+
+static uint8_t *state_bytes;
+static size_t state_size, state_at;
+
+static void state_copy(PortStateIo *io, void *part, size_t size) {
+    if (io->loading) {
+        CHECK(state_at + size <= state_size, "a load reads more than was saved");
+        if (state_at + size <= state_size) {
+            memcpy(part, state_bytes + state_at, size);
+        }
+        state_at += size;
+        return;
+    }
+    state_bytes = realloc(state_bytes, state_size + size);
+    if (state_bytes == NULL) {
+        abort();
+    }
+    memcpy(state_bytes + state_size, part, size);
+    state_size += size;
+}
+
+static void state_picture(void) {
+    static const int32_t white[4] = {128, 128, 128, 128};
+    static const float middle[4] = {0.5f, 0.5f, 0.5f, 0.5f};
+    int32_t v[2][4];
+
+    begin();
+    native_frame_restore();
+    corner(v[0], 300, 50);
+    corner(v[1], 400, 100);
+    native_sprite("texture", white, (const int32_t(*)[4])v, tex0_of(0x2370, 0, 1, 0), middle,
+                  (PRIM_SPRITE | PRIM_TEXTURED) << 15, 1);
+    take();
+}
+
+static void test_save_state(void) {
+    static const int32_t red[4] = {200, 0, 0, 128}, green[4] = {0, 200, 0, 128};
+    PortStateIo save = {state_copy, 0}, load = {state_copy, 1};
+    int32_t v[2][4];
+
+    load_plain(0x2370, 0x80C80000);
+    corner(v[0], 100, 50);
+    corner(v[1], 200, 100);
+    begin();
+    native_sprite("kept", red, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_frame_backup();
+    take();
+    port_native_state(&save);
+
+    /* the game goes on: another texture at the same place, another kept frame, and a frame half built */
+    load_plain(0x2370, 0x8000C800);
+    begin();
+    native_sprite("kept", green, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_frame_backup();
+    take();
+    state_picture();
+    PIXEL(150, 75, 0, 200, 0);
+    PIXEL(350, 75, 0, 200, 0);
+    begin();
+
+    for (int i = 0; i < 2; i++) { /* (twice: a state may be loaded again) */
+        state_at = 0;
+        port_native_state(&load);
+        CHECK(state_at == state_size, "a load reads %zu of %zu bytes", state_at, state_size);
+        state_picture();
+        PIXEL(150, 75, 200, 0, 0);
+        PIXEL(250, 75, 0x10, 0x20, 0x30);
+        PIXEL(350, 75, 0, 0, 200);
+    }
+
+    /* a state saved after a load has the loaded kept frame; a new kept frame takes its place */
+    state_size = 0;
+    port_native_state(&save);
+    begin();
+    native_sprite("kept", green, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_frame_backup();
+    take();
+    state_picture();
+    PIXEL(150, 75, 0, 200, 0);
+    state_at = 0;
+    port_native_state(&load);
+    state_picture();
+    PIXEL(150, 75, 200, 0, 0);
+    free(state_bytes);
+}
+
 static void test_tags(void) {
     static const int32_t white[4] = {128, 128, 128, 128};
     RenderSettings tags = {0};
@@ -643,6 +731,7 @@ int main(void) {
     test_shadow();
     test_flat();
     test_as_the_game();
+    test_save_state();
     test_tags();
     render_stats(&stats);
     CHECK(stats.validation_messages == 0, "%u messages of the validation layer", stats.validation_messages);
