@@ -278,6 +278,13 @@ static void do_action(const DevAction *action) {
     case DEV_REPORT:
         report();
         break;
+    case DEV_SAVE:
+        /* as a save point's script does (script_op_start_dialog) */
+        RingSelectBar_Hide();
+        game_work_state.ring_menu_open_timer = 1;
+        game_work_state.dialog_trigger = 1;
+        game_work_state.dialog_id = (u16)action->number;
+        break;
     case DEV_PRESS:
     case DEV_VERBS:
         break;
