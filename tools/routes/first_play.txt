@@ -1,0 +1,36 @@
+# from the first free step: save, fight through the cave, the town, on to the next stage
+stage 72
+fight on
+use prop 9
+press cross@120 cross@300 cross@480
+wait 600
+walk -700 7400
+walk -700 7700
+stage 70
+fight off
+wait 60
+use actor 1
+talk
+use prop 68
+talk
+use actor 6
+talk
+use prop 74
+talk
+use prop 81
+talk
+wait 60
+walk -2900 7250
+walk -3200 7250
+stage 2
+wait 60
+fight on
+walk 4200 -5500
+use prop 28
+talk
+wait 120
+walk 4200 -4500
+use prop 26
+talk
+wait 120
+walk 4200 -3300

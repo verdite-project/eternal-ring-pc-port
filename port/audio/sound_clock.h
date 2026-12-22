@@ -44,7 +44,9 @@ typedef struct {
     unsigned fallbacks;  /* times the game's clock took over */
 } SoundClockStats;
 void sound_clock_stats(SoundClockStats *stats);
-/* After a save state was loaded: the game's time and the sound's are lined up anew */
-void sound_clock_realign(uint64_t game_frame);
+/* The sound's state while a save state is loaded, in place of sound_clock_enter and _leave: nothing is made up to the
+   game's new time, and at the end the two times are lined up anew. */
+void sound_clock_load_enter(void);
+void sound_clock_load_leave(uint64_t game_frame);
 
 #endif

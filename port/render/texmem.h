@@ -38,6 +38,9 @@ public:
               int dx, int dy, int format, int w, int h);
     void download(uint32_t block, uint32_t width_64, int format, int x, int y, int w, int h, void *data) const;
     void clear();
+    // A save state's (docs/SAVE_STATES.md): the memory and what of it was ever loaded, through `bytes`, which reads them
+    // or, when loading, writes them.
+    void state(void (*bytes)(void *user, void *data, size_t size), void *user);
     // Whether something was ever uploaded or copied to all of a texture's and its palette's place.
     bool loaded(const Tex0 &t) const;
     // What a texture's bytes are now: the same for the same content in the same shape.

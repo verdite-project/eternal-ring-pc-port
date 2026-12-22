@@ -113,7 +113,8 @@ int dev_option_give(const char *text) {
 
 static int read_action(const char *text, DevAction *action) {
     static const char *const verbs[DEV_VERBS] = {
-        "stage", "cast", "wear", "use", "give", "weapon", "script", "touch", "goto", "near", "kill", "hurt", "gain", "press", "save", "report",
+        "stage", "home", "cast", "wear", "use", "give", "weapon", "script", "touch", "goto", "near", "kill", "hurt",
+        "gain", "press", "flag", "look", "survey", "save", "report",
     };
     char *end;
     size_t length;
@@ -150,6 +151,7 @@ static int read_action(const char *text, DevAction *action) {
     case DEV_GOTO:
         return read_place(text, &action->stage);
     case DEV_GIVE:
+    case DEV_FLAG:
         return read_number(&text, &action->number) &&
                (*text == 0 || (read_number(&text, &action->count) && *text == 0));
     case DEV_WEAR:
@@ -160,6 +162,7 @@ static int read_action(const char *text, DevAction *action) {
     case DEV_WEAPON:
     case DEV_SCRIPT:
     case DEV_HURT:
+    case DEV_LOOK:
     case DEV_GAIN:
     case DEV_SAVE:
         return read_number(&text, &action->number) && *text == 0;
@@ -176,6 +179,8 @@ static int read_action(const char *text, DevAction *action) {
         }
         strcpy(action->text, text);
         return 1;
+    case DEV_SURVEY:
+    case DEV_HOME:
     case DEV_REPORT:
         return *text == 0;
     case DEV_VERBS:
