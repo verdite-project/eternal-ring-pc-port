@@ -19,6 +19,7 @@
 #include "game/ui.h"
 #include "port/cheats.h"
 #include "port/dev_game.h"
+#include "port/console.h"
 #include "port/dev_options.h"
 #include "port/game_data.h"
 #include "port/platform.h"
@@ -290,6 +291,11 @@ static void enemy_cast(s32 index, s32 number) {
             port_log("dev: spell %d (%x) is of kind %d, range %.0f, speed %.1f", i, i, params->spell_id, params->range,
                      params->speed);
         }
+        for (s32 i = 1; i < 128; i++) {
+            if (spell_entry_table[i].spell_idx != 0xFF) {
+                port_log("dev: ring %d casts spell %d", 300 + i, spell_entry_table[i].spell_idx);
+            }
+        }
         return;
     }
     if (index >= stage_control->active_slots || !ctrl->active || ctrl->actor == NULL || number >= ENEMY_SPELLS) {
@@ -324,6 +330,7 @@ static void do_action(const DevAction *action) {
     case DEV_WEAR:
         if (wear_ring(action->number - 1, action->count)) {
             ready_ring();
+            Ring_UpdateAccessoryFlags(); /* (slots 6 to 10: the rings that are only worn) */
         }
         break;
     case DEV_USE:
@@ -459,6 +466,7 @@ void port_dev_frame(void) {
     if (dev_options.watch) {
         port_dev_watch();
     }
+    port_console_frame();
     if (!dev_options.active) {
         return;
     }

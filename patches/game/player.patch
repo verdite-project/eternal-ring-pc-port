@@ -54,7 +54,7 @@ index a78997c797d50c96fccca72f5a4ff0fd536d144e..084de82c88939adfd6402b3e6b19c302
      if (step_result == 2) {
          ring_cast_e_detonate_target(spell);
 diff --git a/src/game/player/player_control.c b/src/game/player/player_control.c
-index a8b762501b39f4dba004719ee1eea6624c74a8d1..f1bd1d78468a31946b6fa640452607f680be9de2 100644
+index a8b762501b39f4dba004719ee1eea6624c74a8d1..84dfc9f493b07bc585235571167448c0dd34b090 100644
 --- a/src/game/player/player_control.c
 +++ b/src/game/player/player_control.c
 @@ -16,6 +16,7 @@
@@ -221,6 +221,32 @@ index a8b762501b39f4dba004719ee1eea6624c74a8d1..f1bd1d78468a31946b6fa640452607f6
                      if (spell_entry_table[game_work_state.equipped_rings[game_work_state.ring_slot]]
                                      .spell_idx != 0xFF) {
                          break;
+@@ -762,10 +820,10 @@ moved:
+                                 }
+ 
+                                 /* Retail passes the unsigned spell ID without sign extension. */
+-                                CALL_UNPROTOTYPED(Spell *, effect_w29_b_spawn_spell,
++                                Spell_OrSpare(CALL_UNPROTOTYPED(Spell *, effect_w29_b_spawn_spell,
+                                         (s32, f32 *, f32 *, ActorAttack *, u32))(def->spell_id,
+                                         game_camera.pos, cast_rot, &ring->attack,
+-                                        (flags << 16) | 0x100)
++                                        (flags << 16) | 0x100))
+                                         ->meta = def;
+                             }
+ 
+@@ -783,10 +841,10 @@ moved:
+                             }
+ 
+                             /* Retail passes the unsigned spell ID without sign extension. */
+-                            CALL_UNPROTOTYPED(Spell *, effect_w29_b_spawn_spell,
++                            Spell_OrSpare(CALL_UNPROTOTYPED(Spell *, effect_w29_b_spawn_spell,
+                                     (s32, f32 *, f32 *, ActorAttack *, u32))(def->spell_id,
+                                     game_camera.pos, game_camera.rot, &ring->attack,
+-                                    (flags << 16) | 0x100)
++                                    (flags << 16) | 0x100))
+                                     ->meta = def;
+                             game_work_state.cur_mp -= cost;
+                             game_work_state.ring_charge = 0;
 diff --git a/src/game/player/player_frame.c b/src/game/player/player_frame.c
 index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..8b80297c27430c6d349c69b820a94d5b83971da5 100644
 --- a/src/game/player/player_frame.c

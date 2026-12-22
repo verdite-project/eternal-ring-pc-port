@@ -182,6 +182,15 @@ class Game:
         return json.loads(self.ask("state"))
 
     @property
+    def actors(self):
+        """by number: what it is, where, its health, the function that leads it (step: see tools/watch_names.py)"""
+        return {a["actor"]: a for a in json.loads(self.ask("actors"))}
+
+    @property
+    def spells(self):
+        return json.loads(self.ask("spells"))
+
+    @property
     def names(self):
         """the disc's tables: things by number, each as a dictionary; the shops as [kind, number, price]"""
         n = json.loads(self.ask("names"))
@@ -243,3 +252,21 @@ class Game:
                 self.process.wait()
         (self.folder / "log.txt").write_text("\n".join(self.log), encoding="utf-8")
         return self.process.returncode
+
+
+def effects(exe, disc, record):
+    """(vblank, bank, effect) of each effect a game asked for, by its recording (ER_AUDIO_RECORD) played again
+    (docs/SOUND.md)"""
+    exe = pathlib.Path(exe).resolve()
+    log, out, vblank = record.with_suffix(".txt"), [], 0
+    replay = exe.with_name("sound_replay" + exe.suffix)
+    if not replay.exists():  # (where CMake puts it when the build is not a preset's)
+        replay = exe.parent / "port/audio" / replay.name
+    subprocess.run([str(replay), str(disc), str(record), "--log", str(log)], stdout=subprocess.DEVNULL, check=True)
+    for line in open(log):
+        word = line.split()
+        if word[0] == "vblank":
+            vblank = int(word[2])
+        elif word[0] == "on":
+            out.append((vblank, int(word[3]), int(word[4])))
+    return out

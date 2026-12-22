@@ -11,19 +11,26 @@ import subprocess
 import sys
 
 
-def main():
+def functions(exe):
+    """name: distance from Actor_Update, as --watch and the console say it"""
     nm = shutil.which('llvm-nm') or shutil.which('nm')
     symbols = []
-    for line in subprocess.run([nm, sys.argv[1]], capture_output=True, text=True, check=True).stdout.splitlines():
+    for line in subprocess.run([nm, str(exe)], capture_output=True, text=True, check=True).stdout.splitlines():
         part = line.split()
         if len(part) == 3 and part[1] in 'tT':
             symbols.append((int(part[0], 16), part[2]))
-    symbols.sort()
+    if not symbols:
+        sys.exit(f'{exe}: no symbols')
     base = next(address for address, name in symbols if name == 'Actor_Update')
+    return {name: address - base for address, name in symbols}
+
+
+def main():
+    symbols = sorted((at, name) for name, at in functions(sys.argv[1]).items())
     addresses = [address for address, _ in symbols]
 
     def name(match):
-        at = bisect.bisect_right(addresses, base + int(match[1])) - 1
+        at = bisect.bisect_right(addresses, int(match[1])) - 1
         return 'does ' + (symbols[at][1] if int(match[1]) else 'nothing')
 
     for line in open(sys.argv[2], encoding="utf-8", errors="replace"):

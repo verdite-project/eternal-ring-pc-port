@@ -51,7 +51,7 @@ int main(void) {
     CHECK(dev_option_do("+1:home") && last()->verb == DEV_HOME);
     CHECK(dev_option_do("+1:look:90") && last()->verb == DEV_LOOK && last()->number == 90);
     CHECK(dev_option_do("+1:press:up+circle:30") && strcmp(last()->text, "up+circle:30") == 0);
-    CHECK(dev_option_do("9:wear:2:12") && last()->number == 2 && last()->count == 12 && !dev_option_do("9:wear:6:12") &&
+    CHECK(dev_option_do("9:wear:2:12") && last()->number == 2 && last()->count == 12 && !dev_option_do("9:wear:11:12") &&
           !dev_option_do("9:wear:2"));
     CHECK(dev_option_do("+1:report") && dev_option_do("5:save:3") && !dev_option_do("5:save"));
     CHECK(!dev_option_do("+1:touch:door:7") && !dev_option_do("+1:cast") && !dev_option_do("cast:1") &&
