@@ -14,13 +14,14 @@ static int failures;
     } while (0)
 
 static uint32_t picture;
+static double shader; /* milliseconds */
 
 /* n pictures of so many milliseconds; how often it was too slow */
 static int see_at(Ease *e, int n, double ms, double rate) {
     int late = 0;
 
     while (n-- > 0) {
-        late += ease_see(e, ++picture, ms / 1000, rate);
+        late += ease_see(e, ++picture, (ms + shader) / 1000, shader / 1000, rate);
     }
     return late;
 }
@@ -45,7 +46,7 @@ int main(void) {
     CHECK(see(&e, 1000, 12) == 0);
     CHECK(see(&e, 40, 35) == 0 && see(&e, 140, 12) == 0); /* one heavy spell */
     CHECK(see(&e, 180, 28) == 2 * EASE_SLOW);
-    CHECK(!ease_see(&e, picture, 1, 60)); /* (nothing new) */
+    CHECK(!ease_see(&e, picture, 1, 0, 60)); /* (nothing new) */
     CHECK(see(&e, 1000, 0) == 0);     /* a GPU that cannot say */
     e = (Ease){0};
     CHECK(see_at(&e, 180, 20, 30) == 0 && see_at(&e, 180, 33, 30) == 2);   /* at 30 a second each has more time */
@@ -91,6 +92,21 @@ int main(void) {
     CHECK(see(&e, 90 * 80, 1) == 0); /* (nothing above) */
     e = (Ease){0};
     CHECK(ease_down(&e, &k4, 1, 1) && see_at(&e, 90 * 19, 5, 30) == 0 && see_at(&e, 90, 5, 30) == EASE_ROOM);
+
+    /* a screen shader counts, and is told apart: fewer lines do not make it quicker */
+    e = (Ease){0};
+    shader = 4;
+    CHECK(see(&e, 90, 11) == 0 && !e.for_shader && see(&e, 90, 13) == EASE_SLOW && e.for_shader);
+    CHECK(ease_down(&e, &k4, 1, 1) && see(&e, 90 * 80, 7) == 0 && e.for_shader); /* 4 more and 2.25 times 7 is too much */
+    CHECK(see(&e, 90 * 40, 3) == EASE_ROOM);                                     /* 4 and 6.75 is not */
+    ease_other_shader(&e);
+    CHECK(e.level == 0 && !e.for_shader);
+    CHECK(see(&e, 90, 20) == EASE_SLOW && !e.for_shader && ease_down(&e, &k4, 1, 1)); /* late without it too */
+    ease_other_shader(&e);
+    CHECK(e.level == 1);
+    shader = 17; /* late by itself, at whatever level */
+    CHECK(see(&e, 90, 1) == EASE_SLOW && e.for_shader);
+    shader = 0;
 
     /* what the player chose stays */
     e.level = 0;

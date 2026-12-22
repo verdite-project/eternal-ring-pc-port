@@ -171,6 +171,17 @@ const char *samples_note() {
     return text;
 }
 
+const char *shader_note() {
+    static char text[160];
+    const double ms = port_native_shader_slow();
+    if (ms <= 0) {
+        return "";
+    }
+    std::snprintf(text, sizeof(text), "Too much for this graphics card: it takes %.1f ms of each picture's time. Without it, "
+                  "the card keeps up.", ms);
+    return text;
+}
+
 constexpr Choice resolutions[] = {{"The window's", PORT_RESOLUTION_WINDOW},
                                   {"1x (448 lines)", 1},
                                   {"2x (896 lines)", 2},
@@ -367,8 +378,9 @@ constexpr SettingRow percent_row(const char *label, const char *help, NumberRang
     return {label, help, RowKind::number, {}, range, get<Setting>, set<Setting>, nullptr, describe_percent, shown};
 }
 template <PortSetting Setting>
-constexpr SettingRow choice_row(const char *label, const char *help, std::span<const Choice> choices, bool (*shown)()) {
-    return {label, help, RowKind::choice, choices, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown};
+constexpr SettingRow choice_row(const char *label, const char *help, std::span<const Choice> choices, bool (*shown)(),
+                                const char *(*note)() = nullptr) {
+    return {label, help, RowKind::choice, choices, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown, nullptr, note};
 }
 template <PortSetting Setting> constexpr SettingRow toggle_row(const char *label, const char *help, bool (*shown)()) {
     return {label, help, RowKind::toggle, off_on, {}, get<Setting>, set<Setting>, nullptr, nullptr, shown};
@@ -488,7 +500,8 @@ SettingRow graphics_rows[] = {
      nullptr,
      describe_sharpening,
      native_takes<SETTING_SHARPENING>,
-     no_screen_shader},
+     no_screen_shader,
+     shader_note},
     {"Frame Rate",
      "Pictures a second. The game's own steps stay 60 and its speed the same: the pictures between them show things part "
      "of the way.\nBelow 60 is for a graphics card that does not keep up, or to spare a battery. 40 is even on a 120 Hz "
@@ -561,7 +574,7 @@ SettingRow graphics_rows[] = {
         "The picture as an old television shows it.\nScanlines: dark gaps between the lines.\nCRT: scanlines and a phosphor "
         "grille.\nCurved CRT: the same on a curved screen.\nHyllian CRT: the most detailed, with its own settings "
         "below.\nRetro: fewer pixels and colours, with every part its own setting below.",
-        screen_shaders, native_takes<SETTING_SCREEN_SHADER>),
+        screen_shaders, native_takes<SETTING_SCREEN_SHADER>, shader_note),
     choice_row<SETTING_CRT_MASK>(
         "Phosphor Mask",
         "The pattern of red, green and blue dots on the screen. The 4K masks are larger, for 4K screens.", crt_masks,
