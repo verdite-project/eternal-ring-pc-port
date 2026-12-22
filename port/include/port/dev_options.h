@@ -50,6 +50,7 @@ typedef struct {
     DevStage start;
     int invincible;  /* --invincible: neither dies nor runs out of magic */
     int give_all;    /* --give all */
+    int no_movies;   /* --no-movies */
     int float_check; /* --float-check: port/dev/float_check.c */
     int list_stages; /* --list-stages */
     DevAction actions[DEV_MAX_ACTIONS];
