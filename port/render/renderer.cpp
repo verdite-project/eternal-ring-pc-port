@@ -1,6 +1,7 @@
 // render.h: builds frames and draws them. How and why: docs/render/DESIGN.md.
 #include "render.h"
 
+#include "frame_clock.h"
 #include "gpu.h"
 #include "scene.h"
 #include "texmem.h"
@@ -12,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -35,6 +37,7 @@ struct Mesh {
     std::vector<RenderMeshPart> parts; // (their textures: MeshEntry's, copied into each instance)
     uint32_t vertex_count = 0, index_count = 0;
     float most_alpha = 0;
+    Hash128 shape{}; // of its triangles: two with the same shape differ in their vertices alone
 };
 
 namespace {
@@ -42,6 +45,7 @@ namespace {
 constexpr uint32_t TEXTURES = 4096, CAPTURES = 4;
 constexpr uint32_t FIRST_CAPTURE = TEXTURES - CAPTURES - 1, LAST_CAPTURE = TEXTURES - 1;
 constexpr uint64_t FORGET_AFTER = 600; // frames a texture stays without being drawn
+constexpr uint64_t STILL_SHOWN = 10;   // frames after which one is no more in a picture (FrameClock keeps 8)
 
 // As shaders/scene.glsl has them.
 struct GpuCamera {
@@ -65,10 +69,11 @@ struct GpuScene {
     float sample_shift[4], pixels[4];
 };
 struct GpuPush {
-    uint64_t scene, vertices;
+    uint64_t scene, vertices, before;
     uint32_t instance, texture, sampler, flags;
+    float scroll[2], part;
 };
-static_assert(sizeof(GpuInstance) == 192 && sizeof(GpuPoint) == 48 && sizeof(GpuScene) == 80 && sizeof(GpuPush) == 32);
+static_assert(sizeof(GpuInstance) == 192 && sizeof(GpuPoint) == 48 && sizeof(GpuScene) == 80 && sizeof(GpuPush) == 56);
 
 enum {
     FLAG_ONLY_HOLES = 1,
@@ -76,7 +81,8 @@ enum {
     FLAG_NEAREST = 4,
     FLAG_CLAMP = 8,
     FLAG_DECAL = 16,
-    FLAG_SMOOTH = 32
+    FLAG_SMOOTH = 32,
+    FLAG_MORPH = 64
 };
 enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT };
 
@@ -88,6 +94,8 @@ struct Texture {
     float most_alpha = 0; // of what is not a hole
     uint32_t pins = 0;    // meshes that name it
     uint64_t used = 0;
+    uint64_t scrolled = 0; // the frame its place in texture memory was moved in, and how far (render_texmem_scrolled)
+    float scroll[2] = {};
 };
 
 struct MeshEntry {
@@ -202,7 +210,7 @@ public:
             textures_[t].used = serial_;
     }
     bool drawable(RenderTexture t) const {
-        return t >= FIRST_CAPTURE ? t < TEXTURES : t < textures_.size() && textures_[t].image.image;
+        return t >= FIRST_CAPTURE ? t < TEXTURES : t < known_.size() && (known_[t] & THERE);
     }
     float most_alpha(RenderTexture t, float vertex, bool cut) const;
     void forget_unused();
@@ -224,6 +232,7 @@ public:
         next_ = std::make_shared<Frame>();
         next_->serial = ++serial_;
         next_->info = info;
+        scrolled_.clear();
         set_fog(info.fog_colour[0], info.fog_colour[1], info.fog_colour[2]);
     }
     void set_fog(uint8_t r, uint8_t g, uint8_t b) {
@@ -243,24 +252,47 @@ public:
         stats.validation_messages = gpu.validation_messages;
         stats.gpu_memory = gpu.allocated;
     }
-    void picture_size(int &w, int &h);
-    float shape() const { return settings.strict ? 1.0f : std::max(1.0f, settings.aspect / (4.0f / 3.0f)); }
-    float fov() const { return settings.strict ? 1.0f : settings.fov_scale; }
+    void picture_size(const RenderSettings &with, int &w, int &h);
+    static float shape_of(const RenderSettings &s) { return s.strict ? 1.0f : std::max(1.0f, s.aspect / (4.0f / 3.0f)); }
+    static float fov_of(const RenderSettings &s) { return s.strict ? 1.0f : s.fov_scale; }
+    float shape() const { return shape_of(asked_); }
+    float fov() const { return fov_of(asked_); }
     void set_settings(const RenderSettings &s);
+    const RenderSettings &asked() const { return asked_; }
     uint32_t tags(RenderTag *out, uint32_t room) const;
     // pixels null: to the window. `as_window`: what a window of that size shows, the menu in it
-    bool picture(float t, uint32_t *pixels, int width, int height, bool as_window = false);
-    void record(VkCommandBuffer cmd, const Frame &now, const Frame *before, float t);
+    RenderShown picture(const Shot &shot, uint32_t *pixels, int width, int height, bool as_window = false);
+    // The newest frame, or on the way to it
+    bool newest(float t, uint32_t *pixels, int width, int height, bool as_window = false);
+    RenderShown show(const RenderShow &what);
+    void record(VkCommandBuffer cmd, const Shot &shot);
+    void scrolled(int block, float right, float down) {
+        for (Scrolled &s : scrolled_)
+            if (s.block == uint32_t(block)) {
+                s.by[0] += right;
+                s.by[1] += down;
+                return;
+            }
+        scrolled_.push_back({uint32_t(block), {right, down}});
+    }
 
     Gpu gpu;
     Window window;
     UiDrawer menu;
     bool has_window = false;
-    RenderSettings settings{};
     TextureMemory memory;
-    std::shared_ptr<Frame> next_, now_, before_, kept_;
-    RenderStats stats{};
+    std::shared_ptr<Frame> next_;
     std::vector<const char *> over_tags;
+    RenderConfig config{};
+    // Two threads: the game's builds frames and calls the rest; the pictures' calls show. `drawing` is held while a
+    // picture is made and handed over, however long that takes; `state` only for a moment, never while waiting, and it is
+    // the only one the game's thread takes while it plays. `drawing` first where both are.
+    std::mutex drawing, state, menu_lock;
+    // state:
+    std::shared_ptr<const Frame> now_, before_, kept_;
+    RenderStats stats{};
+    RenderShowing showing{};
+    FrameClock clock;
 
 private:
     bool make_layouts();
@@ -270,6 +302,7 @@ private:
     void drop_targets();
     void name_image(uint32_t index, VkImageView view);
     std::shared_ptr<HeldBuffer> make_held(const void *data, size_t size, VkBufferUsageFlags usage);
+    void take_settings();
     void flush(VkCommandBuffer cmd);
     void begin_pass(VkCommandBuffer cmd, bool clear, const uint8_t colour[3]);
     void capture(VkCommandBuffer cmd, uint32_t index);
@@ -277,7 +310,19 @@ private:
              bool with_menu);
     void blit(VkCommandBuffer cmd, VkImage from, uint32_t fw, uint32_t fh, VkImage to, int x, int y, int w, int h);
 
+    struct Scrolled {
+        uint32_t block;
+        float by[2];
+    };
+    // What pictures need to know of a texture
+    enum : uint8_t { THERE = 1, HOLES = 2 };
+
     void (*log_)(const char *) = nullptr;
+    RenderSettings asked_{};   // the game's thread's; changed with `state`
+    RenderSettings settings{}; // the pictures' (`drawing`)
+    bool settings_changed_ = false;
+    std::vector<Scrolled> scrolled_;
+    std::vector<uint8_t> known_; // (`drawing`) of each texture, as this picture began
     uint64_t serial_ = 0;
     uint8_t fog_colour_[3] = {};
     std::vector<Texture> textures_; // by handle; 0 is none
@@ -297,13 +342,15 @@ private:
     std::map<uint32_t, VkPipeline> pipelines_;
 
     Image colour_, depth_, picture_, captures_[CAPTURES + 1]; // the last: the newest capture of any frame
-    bool new_captures_ = false, kept_drawn_ = false;
+    bool new_captures_ = false;
+    uint64_t captured_ = 0; // the frame whose capture the last image has, drawn as it is; 0: none's
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
 };
 
 Renderer *self;
 
 bool Renderer::init(const RenderConfig &c) {
+    config = c;
     log_ = c.log;
     textures_.resize(1);
     meshes_.resize(1);
@@ -313,23 +360,28 @@ bool Renderer::init(const RenderConfig &c) {
     g.log = [this](const std::string &s) { log(s); };
     if (c.sdl_window && !Window::prepare(c.sdl_window, g))
         return false;
+    if (!c.sdl_window && c.window_nowhere)
+        Window::prepare_nowhere(g);
     if (!gpu.init(g) || !make_layouts())
         return false;
     menu.attach(&gpu);
-    if (c.sdl_window) {
+    if (c.sdl_window || c.window_nowhere) {
         window.attach(&gpu, c.sdl_window);
         has_window = true;
     }
     RenderSettings s{};
     s.vsync = true;
     set_settings(s);
+    take_settings();
     return true;
 }
 
 Renderer::~Renderer() {
     if (gpu.device) {
         gpu.wait_idle();
-        next_ = now_ = before_ = kept_ = nullptr;
+        next_ = nullptr;
+        now_ = before_ = kept_ = nullptr;
+        clock.clear();
         meshes_.clear();
         buffer_uploads_.clear();
         for (Texture &t : textures_)
@@ -596,10 +648,10 @@ RenderTexture Renderer::add_texture(Texture &&t) {
 
 RenderTexture Renderer::texture_picture(const uint32_t *texels, uint32_t w, uint32_t h) {
     RenderTexture r = 0;
-    // An image neither the newest frame nor the one before it shows (three do for a picture every frame)
+    // An image that no frame still to be shown has
     for (uint32_t i : movie_textures_) {
         const Texture &t = textures_[i];
-        if (t.used + 2 <= serial_ && t.image.width == w && t.image.height == h)
+        if (t.used + STILL_SHOWN <= serial_ && t.image.width == w && t.image.height == h)
             r = i;
     }
     if (!r) {
@@ -641,15 +693,20 @@ RenderTexture Renderer::texture_tex0(uint64_t bits) {
     }
     Hash128 identity = memory.identity(t);
     auto found = by_identity_.find(identity);
-    if (found != by_identity_.end()) {
-        textures_[found->second].used = serial_;
-        return found->second;
-    }
-    RenderTexture r = texture(memory.decode(t), t.width, t.height, false);
-    if (r) {
+    RenderTexture r = found != by_identity_.end() ? found->second : 0;
+    if (!r) {
+        r = texture(memory.decode(t), t.width, t.height, false);
+        if (!r)
+            return 0;
         by_identity_[identity] = r;
         textures_[r].identities.push_back(identity);
     }
+    textures_[r].used = serial_;
+    for (const Scrolled &s : scrolled_)
+        if (s.block == t.block) {
+            textures_[r].scrolled = serial_;
+            memcpy(textures_[r].scroll, s.by, sizeof s.by);
+        }
     return r;
 }
 
@@ -678,7 +735,10 @@ void Renderer::forget_unused() {
         gpu.release(t.image);
         t = {};
         // The handle comes back only when no submission can still be reading it.
-        gpu.later([this, i] { free_textures_.push_back(i); });
+        gpu.later([this, i] {
+            std::lock_guard<std::mutex> hold(state);
+            free_textures_.push_back(i);
+        });
     }
 }
 
@@ -727,6 +787,7 @@ RenderMesh Renderer::make_mesh(const RenderVertex *v, uint32_t nv, const uint32_
     m->vertex_count = nv;
     m->index_count = ni;
     m->most_alpha = most_alpha_of(v, nv);
+    m->shape = hash_bytes(i, ni * sizeof *i, hash_bytes(&nv, sizeof nv));
     MeshEntry e;
     e.mesh = std::move(m);
     for (uint32_t k = 0; k < np; k++) {
@@ -852,6 +913,14 @@ void Renderer::draw(const RenderInstance &in) {
     }
     for (RenderTexture t : s.textures)
         touch(t);
+    if (!scrolled_.empty() && !in.texture)
+        for (size_t p = 0; p < s.textures.size(); p++) {
+            RenderTexture t = s.textures[p];
+            if (t && t < textures_.size() && textures_[t].scrolled == serial_) {
+                s.scrolls.resize(s.textures.size() * 2);
+                memcpy(&s.scrolls[p * 2], textures_[t].scroll, sizeof textures_[t].scroll);
+            }
+        }
     next_->items.push_back({SceneItem::INSTANCE, uint32_t(next_->instances.size())});
     next_->instances.push_back(std::move(s));
 }
@@ -878,13 +947,16 @@ void Renderer::flat(const RenderStyle2d &style, const RenderPoint2d *p, uint32_t
 }
 
 void Renderer::end() {
+    // (only this thread changes now_: it may be read without the lock)
+    next_->links = link_frames(now_.get(), *next_);
+    double done = config.now ? config.now() : 0;
+    std::lock_guard<std::mutex> hold(state);
     before_ = now_;
     now_ = std::move(next_);
     next_ = nullptr;
-    if (now_->captures) {
+    if (now_->captures)
         kept_ = now_;
-        kept_drawn_ = false;
-    }
+    clock.add({now_, kept_, now_->info.at, done});
     if (serial_ % 64 == 0)
         forget_unused();
 }
@@ -925,6 +997,21 @@ void Renderer::set_settings(const RenderSettings &in) {
         s.fov_scale = 1;
     s.anisotropy = std::clamp(s.anisotropy, 1, 16);
     s.samples = s.samples >= 8 ? 8 : s.samples >= 4 ? 4 : s.samples >= 2 ? 2 : 1;
+    std::lock_guard<std::mutex> hold(state);
+    asked_ = s;
+    settings_changed_ = true;
+}
+
+// Before a picture: what was asked for since the last.
+void Renderer::take_settings() {
+    RenderSettings s;
+    {
+        std::lock_guard<std::mutex> hold(state);
+        if (!settings_changed_)
+            return;
+        settings_changed_ = false;
+        s = asked_;
+    }
     bool samplers = !samplers_[0] || s.anisotropy != settings.anisotropy;
     settings = s;
     if (samplers)
@@ -933,25 +1020,25 @@ void Renderer::set_settings(const RenderSettings &in) {
         window.set_vsync(s.vsync);
 }
 
-void Renderer::picture_size(int &w, int &h) {
-    if (settings.strict) {
+void Renderer::picture_size(const RenderSettings &with, int &w, int &h) {
+    if (with.strict) {
         w = RENDER_SCREEN_W;
         h = RENDER_SCREEN_H;
         return;
     }
-    w = settings.width;
-    h = settings.height;
+    w = with.width;
+    h = with.height;
     if (w > 0 && h > 0)
         return;
     int ww = 0, wh = 0;
     if (has_window)
         window.size(ww, wh);
     if (ww > 0 && wh > 0) { // as large as fits, in its shape
-        float shape = std::max(settings.aspect, 4.0f / 3);
+        float shape = std::max(with.aspect, 4.0f / 3);
         w = std::max(1, std::min(ww, int(std::lround(float(wh) * shape))));
         h = std::max(1, std::min(wh, int(std::lround(float(ww) / shape))));
     } else {
-        w = int(std::lround(640 * shape()));
+        w = int(std::lround(640 * shape_of(with)));
         h = 448;
     }
 }
@@ -966,7 +1053,7 @@ void Renderer::drop_targets() {
 
 bool Renderer::make_targets() {
     int w, h;
-    picture_size(w, h);
+    picture_size(settings, w, h);
     int most = int(gpu.properties.limits.maxImageDimension2D);
     w = std::min(w, most);
     h = std::min(h, most);
@@ -995,7 +1082,7 @@ bool Renderer::make_targets() {
             name_image(FIRST_CAPTURE + i, captures_[i].view);
     }
     new_captures_ = true;
-    kept_drawn_ = false;
+    captured_ = 0;
     if (!good)
         drop_targets();
     return good;
@@ -1006,13 +1093,24 @@ void Renderer::flush(VkCommandBuffer cmd) {
     constexpr VkPipelineStageFlags2 COPY = VK_PIPELINE_STAGE_2_COPY_BIT, CLEAR = VK_PIPELINE_STAGE_2_CLEAR_BIT,
                                     READ = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     constexpr VkAccessFlags2 WRITE = VK_ACCESS_2_TRANSFER_WRITE_BIT, SAMPLE = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
-    for (auto &u : buffer_uploads_) {
+    std::vector<BufferUpload> buffers;
+    std::vector<TextureUpload> textures;
+    {
+        // (what is freed from here on waits for this submission, so what is named here stays)
+        std::lock_guard<std::mutex> hold(state);
+        buffers.swap(buffer_uploads_);
+        textures.swap(texture_uploads_);
+        known_.resize(textures_.size());
+        for (size_t i = 0; i < textures_.size(); i++)
+            known_[i] = uint8_t((textures_[i].image.image ? THERE : 0) | (textures_[i].holes ? HOLES : 0));
+    }
+    for (auto &u : buffers) {
         Span s = gpu.span(u.bytes.size());
         memcpy(s.data, u.bytes.data(), u.bytes.size());
         VkBufferCopy c{s.offset, 0, u.bytes.size()};
         vkCmdCopyBuffer(cmd, s.buffer, u.to->buffer.buffer, 1, &c);
     }
-    if (!buffer_uploads_.empty()) {
+    if (!buffers.empty()) {
         VkMemoryBarrier2 b{};
         b.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
         b.srcStageMask = COPY;
@@ -1024,9 +1122,8 @@ void Renderer::flush(VkCommandBuffer cmd) {
         d.memoryBarrierCount = 1;
         d.pMemoryBarriers = &b;
         vkCmdPipelineBarrier2(cmd, &d);
-        buffer_uploads_.clear();
     }
-    for (auto &u : texture_uploads_) {
+    for (auto &u : textures) {
         // (READ: an image used again waits for the draws of the frame it was in)
         gpu.barrier(u.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, READ, 0, COPY, WRITE);
         Span s = gpu.span(u.texels.size() * 4);
@@ -1047,7 +1144,6 @@ void Renderer::flush(VkCommandBuffer cmd) {
         gpu.barrier(u.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, COPY,
                     WRITE, READ, SAMPLE);
     }
-    texture_uploads_.clear();
     if (new_captures_) {
         for (Image &i : captures_) {
             gpu.barrier(i.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
@@ -1092,7 +1188,6 @@ void Renderer::begin_pass(VkCommandBuffer cmd, bool clear, const uint8_t colour[
     info.pColorAttachments = &c;
     info.pDepthAttachment = &z;
     vkCmdBeginRendering(cmd, &info);
-    stats.passes++;
 }
 
 void Renderer::blit(VkCommandBuffer cmd, VkImage from, uint32_t fw, uint32_t fh, VkImage to, int x, int y, int w,
@@ -1138,16 +1233,20 @@ void Renderer::capture(VkCommandBuffer cmd, uint32_t index) {
 }
 
 // Leaves the picture ready to be copied from.
-void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before, float t) {
-    Moved moved = move_between(before, now, t);
+void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
+    const Frame &now = *shot.now;
+    const float t = shot.t;
+    const Frame *before = t < 1 ? shot.before.get() : nullptr;
+    Moved moved = move_between(before, now, now.links, t, shot.turn);
+    RenderStats stats{};
     stats.instances = uint32_t(now.instances.size());
     stats.quads = uint32_t(now.flats.size());
-    stats.draw_calls = stats.passes = stats.triangles = 0;
+    stats.passes = 1 + now.captures;
     stats.paired = moved.paired;
     stats.cut = moved.cut;
     stats.unpaired = moved.unpaired;
 
-    const float wide = shape(), view = fov();
+    const float wide = shape_of(settings), view = fov_of(settings);
     GpuScene scene{};
     scene.pixels[0] = RENDER_SCREEN_W / 2;
     scene.pixels[1] = RENDER_SCREEN_H / 2;
@@ -1275,7 +1374,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         push.sampler = (nearest ? 0 : in_3d ? 4 : 2) + (clamp ? 1 : 0);
         push.flags = (nearest ? FLAG_NEAREST : 0) | (clamp ? FLAG_CLAMP : 0);
         // (where holes are drawn, it is with their own colour)
-        if (cut && !settings.strict && !nearest && tex < textures_.size() && textures_[tex].holes)
+        if (cut && !settings.strict && !nearest && tex < known_.size() && (known_[tex] & HOLES))
             push.flags |= FLAG_BLED_LAYER;
     };
     auto send = [&](const GpuPush &push) {
@@ -1314,6 +1413,17 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
                            : state.depth == RENDER_DEPTH_GEQUAL ? VK_COMPARE_OP_GREATER_OR_EQUAL
                                                                 : VK_COMPARE_OP_ALWAYS;
         push.vertices = s.mesh->vertices->buffer.address;
+        const Link link = before ? now.links.instances[item.index] : Link{};
+        const bool moves = link.before >= 0 && !link.cut;
+        if (moves) {
+            const Mesh &was = *before->instances[size_t(link.before)].mesh;
+            if (&was != s.mesh.get() && was.shape == s.mesh->shape) {
+                push.before = was.vertices->buffer.address;
+                push.part = t;
+                push.flags = FLAG_MORPH;
+            }
+        }
+        const uint32_t morph = push.flags;
         push.instance = item.index;
         vkCmdBindIndexBuffer(cmd, s.mesh->indices->buffer.buffer, 0, VK_INDEX_TYPE_UINT32);
         for (int again = 0; again < (state.holes == RENDER_HOLES_KEEP_DEPTH ? 2 : 1); again++) {
@@ -1322,7 +1432,9 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
                 const RenderMeshPart &part = s.mesh->parts[p];
                 name_texture(push, s.textures[p], part.nearest, s.in.clamp_texture, true,
                              state.holes == RENDER_HOLES_CUT);
-                push.flags |= (again ? FLAG_ONLY_HOLES : 0) | (part.decal ? FLAG_DECAL : 0);
+                push.flags |= morph | (again ? FLAG_ONLY_HOLES : 0) | (part.decal ? FLAG_DECAL : 0);
+                for (int k = 0; k < 2; k++) // (what was new this step was already there before it moved)
+                    push.scroll[k] = before && !s.scrolls.empty() ? s.scrolls[p * 2 + size_t(k)] * (1 - t) : 0;
                 send(push);
                 vkCmdDrawIndexed(cmd, part.index_count, 1, part.first_index, 0, 0);
                 stats.draw_calls++;
@@ -1333,8 +1445,21 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
     vkCmdEndRendering(cmd);
     gpu.barrier(picture_.image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, DRAWN,
                 DRAWN_WRITE, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);
-    if (&now == kept_.get())
-        kept_drawn_ = true;
+    if (now.captures)
+        captured_ = t >= 1 && !shot.turn.any() ? now.serial : 0;
+    stats.validation_messages = gpu.validation_messages;
+    stats.gpu_memory = gpu.allocated;
+    std::lock_guard<std::mutex> hold(state);
+    for (size_t i = 0; i < now.cameras.size(); i++)
+        if (now.cameras[i].id == RENDER_WORLD_CAMERA) {
+            const auto &v = moved.cameras[i].view;
+            for (int k = 0; k < 3; k++) {
+                showing.eye[k] = -(v[k][0] * v[3][0] + v[k][1] * v[3][1] + v[k][2] * v[3][2]);
+                showing.ahead[k] = v[k][2];
+            }
+            break;
+        }
+    this->stats = stats;
 }
 
 // The picture on another image, as large as fits in it, black around it, and the menu over both.
@@ -1370,38 +1495,48 @@ void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t wi
                 shown ? 0 : VK_ACCESS_2_TRANSFER_READ_BIT);
 }
 
-bool Renderer::picture(float t, uint32_t *pixels, int width, int height, bool as_window) {
-    if (!now_ || gpu.lost || !make_targets())
-        return false;
-    // A capture an earlier frame made is drawn if it never was, or was at another size.
-    if (kept_ && !kept_drawn_ && kept_ != now_) {
+RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int height, bool as_window) {
+    if (gpu.lost)
+        return RENDER_LOST;
+    take_settings();
+    if (!shot.now || !make_targets())
+        return gpu.lost ? RENDER_LOST : RENDER_NOTHING_SHOWN;
+    // A capture an earlier frame made is drawn if it never was, or was at another size or on the way to its frame.
+    if (shot.kept && shot.kept != shot.now && captured_ != shot.kept->serial) {
         VkCommandBuffer cmd = gpu.begin();
         flush(cmd);
-        record(cmd, *kept_, nullptr, 1);
+        Shot kept;
+        kept.now = shot.kept;
+        record(cmd, kept);
         gpu.submit();
     }
     VkSemaphore ready = VK_NULL_HANDLE, drawn = VK_NULL_HANDLE;
     VkImage to = VK_NULL_HANDLE;
     VkCommandBuffer cmd = gpu.begin();
-    if (!pixels && has_window) {
+    const bool to_window = !pixels && has_window;
+    if (to_window)
         to = window.acquire(ready, drawn);
-        if (!to) { // (minimised: nothing to draw to; what was uploaded waits)
-            gpu.submit();
-            return false;
-        }
-    }
     flush(cmd);
-    record(cmd, *now_, before_.get(), std::clamp(t, 0.0f, 1.0f));
+    if (to_window && !to) { // (minimised, or the screen does not take pictures now)
+        gpu.submit();
+        return gpu.lost ? RENDER_LOST : RENDER_NOTHING_SHOWN;
+    }
+    const double began = config.now ? config.now() : 0;
+    record(cmd, shot);
 
     if (to) {
+        std::lock_guard<std::mutex> hold(menu_lock);
         fit(cmd, to, window.format, window.width, window.height, VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, window.attachable);
-        gpu.submit(ready, drawn);
-        window.present();
-        return !gpu.lost;
     }
     if (!pixels) {
-        gpu.submit();
-        return !gpu.lost;
+        gpu.submit(ready, drawn);
+        {
+            std::lock_guard<std::mutex> hold(state);
+            showing.cpu_seconds = config.now ? config.now() - began : 0;
+        }
+        if (to)
+            window.present();
+        return gpu.lost ? RENDER_LOST : RENDER_SHOWN;
     }
 
     Image scaled;
@@ -1411,6 +1546,7 @@ bool Renderer::picture(float t, uint32_t *pixels, int width, int height, bool as
                                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                                     VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT);
         from = scaled.image;
+        std::lock_guard<std::mutex> hold(menu_lock);
         if (from)
             fit(cmd, from, scaled.format, scaled.width, scaled.height, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
     } else if (picture_.width != uint32_t(width) || picture_.height != uint32_t(height)) {
@@ -1452,13 +1588,58 @@ bool Renderer::picture(float t, uint32_t *pixels, int width, int height, bool as
     }
     gpu.release(back);
     gpu.release(scaled);
-    return good;
+    return good ? RENDER_SHOWN : gpu.lost ? RENDER_LOST : RENDER_NOTHING_SHOWN;
+}
+
+bool Renderer::newest(float t, uint32_t *pixels, int width, int height, bool as_window) {
+    std::lock_guard<std::mutex> hold(drawing);
+    Shot shot;
+    {
+        std::lock_guard<std::mutex> now(state);
+        shot.now = now_;
+        shot.before = before_;
+        shot.kept = kept_;
+    }
+    shot.t = std::clamp(t, 0.0f, 1.0f);
+    return picture(shot, pixels, width, height, as_window) == RENDER_SHOWN;
+}
+
+RenderShown Renderer::show(const RenderShow &what) {
+    std::lock_guard<std::mutex> hold(drawing);
+    Shot shot;
+    {
+        std::lock_guard<std::mutex> now(state);
+        if (what.when > 0 && config.now) {
+            shot = clock.pick(what.when, config.now());
+        } else {
+            shot.now = now_;
+            shot.kept = kept_;
+            shot.at = now_ ? now_->info.at : 0;
+        }
+        if (!shot.now)
+            return gpu.lost ? RENDER_LOST : RENDER_NOTHING_SHOWN;
+        // (what the game has taken of the hand's motion is in the frames; the rest is still to come)
+        const Frame &b = *shot.now, &a = shot.before ? *shot.before : b;
+        if (what.has_hand && b.hand_follows && a.hand_follows) {
+            double part = double(shot.t);
+            shot.turn.right = float(what.hand[0] - (a.hand[0] + (b.hand[0] - a.hand[0]) * part));
+            shot.turn.up = float(what.hand[1] - (a.hand[1] + (b.hand[1] - a.hand[1]) * part));
+        }
+        showing.frame = shot.now->serial;
+        showing.t = shot.t;
+        showing.at = shot.at;
+        showing.behind = what.when - shot.at;
+        showing.turn[0] = shot.turn.right;
+        showing.turn[1] = shot.turn.up;
+    }
+    return picture(shot, nullptr, 0, 0);
 }
 
 } // namespace
 } // namespace render
 
 using render::self;
+using Hold = std::lock_guard<std::mutex>;
 
 // ---- render.h ----
 
@@ -1479,12 +1660,14 @@ void render_shutdown(void) {
 }
 
 void render_set_settings(const RenderSettings *s) { self->set_settings(*s); }
+void render_window_size(int width, int height) { self->window.see_size(width, height); }
 float render_view_widening(void) { return self->shape() * self->fov(); }
 float render_view_heightening(void) { return self->fov(); }
 
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height) {
     if (width <= 0 || height <= 0)
         return 0;
+    Hold hold(self->state);
     return self->texture(std::vector<uint32_t>(texels, texels + size_t(width) * size_t(height)), uint32_t(width),
                          uint32_t(height), true);
 }
@@ -1492,6 +1675,7 @@ RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height)
 RenderTexture render_texture_picture(const uint32_t *texels, int width, int height) {
     if (width <= 0 || height <= 0)
         return 0;
+    Hold hold(self->state);
     return self->texture_picture(texels, uint32_t(width), uint32_t(height));
 }
 
@@ -1526,7 +1710,12 @@ void render_texmem_copy(int src_block, int src_width, int src_x, int src_y, int 
                       dst_x, dst_y, format, width, height);
 }
 
-RenderTexture render_texture_tex0(uint64_t tex0) { return self->texture_tex0(tex0); }
+RenderTexture render_texture_tex0(uint64_t tex0) {
+    Hold hold(self->state);
+    return self->texture_tex0(tex0);
+}
+
+void render_texmem_scrolled(int block, float right, float down) { self->scrolled(block, right, down); }
 
 RenderTexture render_capture(void) {
     if (!self->building("render_capture"))
@@ -1540,20 +1729,37 @@ RenderTexture render_last_capture(void) { return render::LAST_CAPTURE; }
 
 RenderMesh render_mesh_create(const RenderVertex *vertices, uint32_t vertex_count, const uint32_t *indices,
                               uint32_t index_count, const RenderMeshPart *parts, uint32_t part_count) {
+    Hold hold(self->state);
     return self->make_mesh(vertices, vertex_count, indices, index_count, parts, part_count);
 }
 void render_mesh_update(RenderMesh mesh, const RenderVertex *vertices, uint32_t vertex_count) {
+    Hold hold(self->state);
     self->update_mesh(mesh, vertices, vertex_count);
 }
 void render_mesh_set_texture(RenderMesh mesh, uint32_t part, RenderTexture texture) {
+    Hold hold(self->state);
     self->set_mesh_texture(mesh, part, texture);
 }
-void render_mesh_destroy(RenderMesh mesh) { self->destroy_mesh(mesh); }
+void render_mesh_destroy(RenderMesh mesh) {
+    Hold hold(self->state);
+    self->destroy_mesh(mesh);
+}
 
 void render_frame_begin(const RenderFrameInfo *info) { self->begin_frame(*info); }
 void render_frame_end(void) {
     if (self->building("render_frame_end"))
         self->end();
+}
+void render_frame_hand(const double hand[2], bool follows) {
+    if (!self->building("render_frame_hand"))
+        return;
+    self->next_->hand[0] = hand[0];
+    self->next_->hand[1] = hand[1];
+    self->next_->hand_follows = follows;
+}
+void render_frame_cut(void) {
+    if (self->building("render_frame_cut"))
+        self->next_->cut = true;
 }
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue) { self->set_fog(red, green, blue); }
 
@@ -1601,22 +1807,43 @@ void render_triangles(const RenderStyle2d *style, const RenderPoint2d *points, u
     self->flat(*style, list.data(), uint32_t(list.size()));
 }
 
-bool render_present(float t) { return self->picture(t, nullptr, 0, 0); }
-bool render_read_picture(float t, uint32_t *pixels, int width, int height) {
-    return width > 0 && height > 0 && self->picture(t, pixels, width, height);
+bool render_present(float t) { return self->newest(t, nullptr, 0, 0); }
+bool render_window_queues(void) { return self->window.queues; }
+RenderShown render_show(const RenderShow *show) { return self->show(*show); }
+void render_showing(RenderShowing *showing) {
+    Hold hold(self->state);
+    *showing = self->showing;
 }
-void render_picture_size(int *width, int *height) { self->picture_size(*width, *height); }
+
+bool render_restart(void) {
+    RenderConfig config = self->config;
+    RenderSettings settings = self->asked();
+    render::TextureMemory memory = std::move(self->memory);
+    render_shutdown();
+    if (!render_init(&config))
+        return false;
+    self->memory = std::move(memory);
+    self->set_settings(settings);
+    return true;
+}
+bool render_read_picture(float t, uint32_t *pixels, int width, int height) {
+    return width > 0 && height > 0 && self->newest(t, pixels, width, height);
+}
+void render_picture_size(int *width, int *height) { self->picture_size(self->asked(), *width, *height); }
 
 void render_ui(const void *ui_frame) {
-    if (self)
-        self->menu.set(static_cast<const ui::Frame *>(ui_frame));
+    if (!self)
+        return;
+    Hold hold(self->menu_lock);
+    self->menu.set(static_cast<const ui::Frame *>(ui_frame));
 }
 
 bool render_read_window(float t, uint32_t *pixels, int width, int height) {
-    return width > 0 && height > 0 && self->picture(t, pixels, width, height, true);
+    return width > 0 && height > 0 && self->newest(t, pixels, width, height, true);
 }
 
 void render_stats(RenderStats *stats) {
+    Hold hold(self->state);
     self->count();
     *stats = self->stats;
 }

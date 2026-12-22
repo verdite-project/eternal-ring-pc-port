@@ -21,9 +21,17 @@ void main() {
     vec3 uv = vec3(vertices.at[v + 6], vertices.at[v + 7], vertices.at[v + 8]);
     vec4 colour = vec4(vertices.at[v + 9], vertices.at[v + 10], vertices.at[v + 11], vertices.at[v + 12]);
     uint which = floatBitsToUint(vertices.at[v + 13]);
+    if ((flags & FLAG_MORPH) != 0u) {
+        position = mix(vec3(before.at[v], before.at[v + 1], before.at[v + 2]), position, part);
+        normal = mix(vec3(before.at[v + 3], before.at[v + 4], before.at[v + 5]), normal, part);
+        vec3 way = uv - vec3(before.at[v + 6], before.at[v + 7], before.at[v + 8]);
+        way.xy -= round(way.xy / max(uv.z, 1e-6)) * uv.z; // (a texture that ran on and was put back by its whole size)
+        uv -= way * (1.0 - part);
+        colour = mix(vec4(before.at[v + 9], before.at[v + 10], before.at[v + 11], before.at[v + 12]), colour, part);
+    }
     mat4 bone = scene.bones.at[inst.first_bone + (which & 0xFFFFu)];
 
-    v_uv = uv;
+    v_uv = uv + vec3(scroll_s, scroll_t, 0.0) * uv.z;
     v_dropped = 0.0;
     if (bone[3][3] == 0.0) { // a hidden bone: every triangle of it outside the picture
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
