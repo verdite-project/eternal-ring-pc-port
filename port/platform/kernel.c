@@ -25,8 +25,10 @@
 #include <string.h>
 
 #include "port/host.h"
+#include "port/host_keys.h"
 #include "port/pacing.h"
 #include "port/platform.h"
+#include "port/quicksave.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/savestate.h"
@@ -350,6 +352,8 @@ static void vblank_start(void) {
     wake_vsync_waiters();
     mode = port_host_float_begin();
     port_settings_apply();
+    port_host_keys_vblank();
+    port_quick_vblank();
     port_gs_vblank();
     if (!port_options.fast) {
         pace();

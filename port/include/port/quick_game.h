@@ -1,0 +1,15 @@
+/* Quick saves, the game's side (port/game/quick_game.c): the patched main.c, title_sequence.c and ring_menu_loop.c call
+   these once a frame. Each does nothing unless the player asked for a quick save or load. */
+#ifndef PORT_QUICK_GAME_H
+#define PORT_QUICK_GAME_H
+
+/* In play, once the pad was read. A load leaves the game as the game's own load screen does (cam_anchor_flag_b is 4). */
+void port_quick_play_frame(void);
+/* On the title: 1 when a load is asked for: leave the title, then call port_quick_load_from_title. */
+int port_quick_title_frame(void);
+/* 1 when the save was loaded, and its stage is to be loaded; 0: back to the title. */
+int port_quick_load_from_title(void);
+/* In the game's own menu, where neither can be done */
+void port_quick_menu_frame(void);
+
+#endif
