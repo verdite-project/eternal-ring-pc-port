@@ -63,8 +63,9 @@ a row there and its name in `port/include/port/settings.h`; then
 - code that must be told of a change gets a row in `appliers` (`port/platform/settings_apply.c`),
 - the menu gets a row for it.
 
-A part with an object of its own form in the file (`"controls"`) uses `port_settings_object` and
-`port_settings_set_object`.
+A part with an object of its own form in the file uses `port_settings_object` and
+`port_settings_set_object`. `"controls"` is one: `port/platform/settings_apply.c` reads it at the start and writes it
+when the table (`port/include/port/controls.h`) changes; it is not in the file while the table is the default.
 
 On Windows the program's manifest (`packaging/windows/eternal-ring.manifest`) makes every path UTF-8, so a disc or a
 data folder under any name opens.

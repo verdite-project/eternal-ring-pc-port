@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "cJSON.h"
+#include "port/controls.h"
 #include "port/input.h"
 #include "port/platform.h"
 #include "port/settings.h"
@@ -38,6 +40,35 @@ static const struct {
 };
 #define APPLIER_COUNT (sizeof(appliers) / sizeof(appliers[0]))
 
+/* ---- The controls' table: settings.json's object "controls" (port/include/port/controls.h) ------------------------- */
+static PortControls kept_controls; /* as the file has them */
+static int controls_are_kept;      /* 0 in a build without SDL, whose table is empty */
+
+static void read_controls(void) {
+    const cJSON *object = port_settings_object("controls");
+    PortControls controls = port_controls_defaults();
+
+    controls_are_kept = controls.bindings[ACTION_CROSS][0] != BINDING_NONE;
+    if (object != NULL) {
+        port_controls_from_json(object, &controls);
+    }
+    port_controls_set(&controls);
+    kept_controls = *port_controls();
+}
+
+static void keep_controls(void) {
+    PortControls defaults;
+
+    if (!controls_are_kept || port_controls_same(port_controls(), &kept_controls)) {
+        return;
+    }
+    kept_controls = *port_controls();
+    defaults = port_controls_defaults();
+    port_settings_set_object("controls", port_controls_same(&kept_controls, &defaults)
+                                             ? NULL
+                                             : port_controls_to_json(&kept_controls));
+}
+
 void port_settings_apply(void) {
     static int applied[APPLIER_COUNT], started;
 
@@ -50,6 +81,7 @@ void port_settings_apply(void) {
         }
     }
     started = 1;
+    keep_controls();
     port_settings_poll(port_wall_seconds());
 }
 
@@ -102,6 +134,7 @@ const char *port_settings_start(const char *const *assignments, int count) {
             }
         }
     }
+    read_controls();
     for (int i = 0; i < count; i++) {
         if (!port_setting_parse_for_this_run(assignments[i])) {
             return assignments[i];

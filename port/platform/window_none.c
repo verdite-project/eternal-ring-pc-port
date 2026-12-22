@@ -22,3 +22,7 @@ PortPadState port_input_host_state(void) {
 
     return none;
 }
+
+void port_window_set_menu(const PortWindowMenu *menu) {
+    (void)menu;
+}
