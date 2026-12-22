@@ -108,7 +108,7 @@ static int holds(const char *text, char *said, size_t size) {
 static struct {
     int actor, spells_only, swings, casts, healed;
     s16 last_health, last_hp, lowest_hp;
-    long long began, last_hurt, last_log;
+    long long began, last_hurt, last_log, back_until, last_back;
 } bout = {.actor = -1};
 
 /* uses the first item the player has of one of these kinds, as the item menu asks for it; 0 when there is none */
@@ -152,10 +152,10 @@ static void bout_line(const char *what) {
     ActorCtrl *ctrl = &active_actor_slots[bout.actor];
     ModelInstance *model = &stage_actor_model_slots[bout.actor];
 
-    port_log("story: %s: actor %d (enemy %d) health %d at %.0f,%.0f,%.0f clip %d; player %d of %d, magic %d, level %d at "
+    port_log("story: %s: actor %d (enemy %d) health %d at %.0f,%.0f,%.0f state %d, radius %.0f; player %d of %d, magic %d, level %d at "
              "%.0f,%.0f,%.0f; %d swings, %d casts, %d healed; %lld vblanks",
              what, bout.actor, ctrl->entity_id, ctrl->health, model->pos[0], model->pos[1], model->pos[2],
-             (int)ctrl->motion.fields.step_mode, game_work_state.cur_hp, game_work_state.max_hp, game_work_state.cur_mp,
+             ctrl->step_state, model->radius, game_work_state.cur_hp, game_work_state.max_hp, game_work_state.cur_mp,
              game_work_state.level, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], bout.swings, bout.casts,
              bout.healed, (long long)port_vblank_count() - bout.began);
 }
@@ -188,7 +188,7 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
         bout.actor = -1;
         return 1;
     }
-    if (now - bout.last_log >= 600) {
+    if (now - bout.last_log >= 200) {
         bout.last_log = now;
         bout_line("the fight goes on");
     }
@@ -198,8 +198,23 @@ static int fight_to_end(int actor, int spells_only, long long now, long long pat
     }
     dev_story_heal();
     memcpy(aim, model->pos, sizeof(aim));
-    aim[1] -= model->height * 0.5f;
+    aim[1] = game_camera.pos[1] < model->pos[1] - model->height ? model->pos[1] - model->height * 0.9f
+             : game_camera.pos[1] > model->pos[1]               ? model->pos[1] - model->height * 0.1f
+                                                                : game_camera.pos[1]; /* (level, when it is tall) */
     far = hypotf(aim[0] - game_camera.pos[0], aim[2] - game_camera.pos[2]) - model->radius;
+    if (now > bout.last_back + 60 && dev_gathered_wall_between(game_camera.pos, model->pos) == 0 &&
+        fabsf(aim[1] - game_camera.pos[1]) > (far + model->radius) * 1.2f) {
+        bout.back_until = now + 20; /* it flies over the player's head: where the view reaches it */
+        bout.last_back = now;
+    }
+    if (far < 20.0f && bout.back_until < now && bout.last_back + 240 < now) {
+        bout.back_until = now + 40; /* under or in a big one: a few steps back */
+        bout.last_back = now;
+    }
+    if (now < bout.back_until) {
+        dev_route_back();
+        return 0;
+    }
     blocked = dev_gathered_wall_between(game_camera.pos, model->pos);
     if (blocked || far > (spells_only ? 1500.0f : 130.0f)) {
         dev_route_go(aim[0], aim[2], model->radius + 100.0f);

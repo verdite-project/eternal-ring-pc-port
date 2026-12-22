@@ -28,6 +28,7 @@ void dev_route_frame(void);
 /* What port/dev/story.c needs of it: turn to a place (and go there), 1 when it is before the player; walk to x, z by the
    way the search finds; press a button, 0 when the last press was just now. */
 int dev_route_steer(const float *target, int go, int look);
+void dev_route_back(void);
 int dev_route_go(float x, float z, float near);
 int dev_route_tap(const char *button);
 /* A line of the file whose word route.c does not know: 1 done, 0 not yet, -1 not a word of the story's either */
