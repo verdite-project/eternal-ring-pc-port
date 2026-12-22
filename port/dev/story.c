@@ -253,7 +253,7 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
         }
         return 0;
     }
-    if (strcmp(word, "item") == 0) { /* item ID: choose one the player has and use it with the button, on what is before them */
+    if (strcmp(word, "item") == 0) { /* item ID: use one the player has, on nothing (`use KIND N item ID` is on something) */
         number = atoi(rest);
         if (!value_of("free", &yes)) {
             return 0;
@@ -261,8 +261,8 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
         if (number <= 0 || number >= 128 || item_icon_flags[number] <= 0) {
             PORT_FATAL("--route: %s: the player has none", text);
         }
-        game_work_state.active_item = (s16)number;
-        dev_route_tap("select");
+        item_use_request.item_id = number;
+        item_use_request.pending = 1;
         return 1;
     }
     if (strcmp(word, "ring") == 0) { /* ring SLOT ID: wear one the player has; magic and charge stay the player's own */
