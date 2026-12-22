@@ -1,0 +1,82 @@
+// What the CPU hands the shaders for a picture (scene_gpu.h has the same structures).
+#extension GL_EXT_buffer_reference : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+
+// The GS's colour and fog go linearly over the screen, so on a slanted triangle they slide as the camera moves. Only
+// strict keeps that.
+#if STRICT
+#define ON_SCREEN noperspective
+#else
+#define ON_SCREEN smooth
+#endif
+
+struct Camera {
+    mat4 view;
+    vec4 focal; // x, y across half the picture; the centre's offset, in half pictures
+    vec4 depth; // z_scale, z_offset, 0, 0
+};
+
+struct Lights {
+    mat4 direction;
+    mat4 colour;
+};
+
+struct Instance {
+    mat4 projection;
+    vec4 tint;
+    vec4 point; // place, radius
+    vec4 point_colour;
+    vec4 fog; // F = x + y / W; what is added to z_scale and z_offset
+    vec4 fog_colour;
+    vec4 eye;
+    uint camera, first_bone, lights, shade;
+    uint blend, holes, fogged;
+    float fix;
+};
+
+struct Point2d {
+    vec2 place; // -1 to 1
+    vec3 stq;   // (std430 puts it at 16)
+    uint colour;
+    vec4 unused;
+};
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Cameras { Camera at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Bones { mat4 at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer LightSets { Lights at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Instances { Instance at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Points { Point2d at[]; };
+layout(buffer_reference, std430, buffer_reference_align = 4) readonly buffer Vertices { float at[]; };
+
+layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer Scene {
+    Cameras cameras;
+    Bones bones;
+    LightSets lights;
+    Instances instances;
+    Points points;
+    uint64_t unused;
+    vec4 sample_shift; // strict: what the GS's pixel middles are off by, in halves of the picture
+    vec4 pixels;       // strict: GS pixels in half the picture, across and down
+};
+
+layout(push_constant) uniform Push {
+    Scene scene;
+    Vertices vertices;
+    uint instance;
+    uint texture_index; // 0xFFFFFFFF: none
+    uint sampler_index;
+    uint flags;
+};
+
+const uint FLAG_ONLY_HOLES = 1u;   // the second draw of RENDER_HOLES_KEEP_DEPTH
+const uint FLAG_BLED_LAYER = 2u;   // layer 1: the holes' colour filled from around them
+const uint FLAG_NEAREST = 4u;
+const uint FLAG_CLAMP = 8u;
+
+const uint SHADE_LIT = 0u, SHADE_VERTEX = 1u, SHADE_FLAT = 2u, SHADE_ENVIRONMENT = 3u, SHADE_PROJECTED = 4u;
+
+// 1: the PS2's own sampling, for comparing pictures (docs/render/DESIGN.md)
+// (the build makes each shader both ways)
+#ifndef STRICT
+#define STRICT 0
+#endif
