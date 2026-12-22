@@ -116,7 +116,11 @@ void port_todo(const char *what, const char *file, int line) {
     fprintf(stderr, "[todo] %s (%s:%d)\n", what, file, line);
 }
 
+void (*port_fatal_says)(const char *text);
+
 void port_fatal(const char *file, int line, const char *fmt, ...) {
+    static char text[1024];
+    void (*says)(const char *) = port_fatal_says;
     va_list args;
 
     fprintf(stderr, "[fatal] %s:%d: ", file, line);
@@ -125,5 +129,12 @@ void port_fatal(const char *file, int line, const char *fmt, ...) {
     va_end(args);
     fputc('\n', stderr);
     fflush(stderr);
+    if (says != NULL) {
+        port_fatal_says = NULL; /* (once, if saying it goes wrong as well) */
+        va_start(args, fmt);
+        vsnprintf(text, sizeof(text), fmt, args);
+        va_end(args);
+        says(text);
+    }
     abort();
 }

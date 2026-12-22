@@ -462,8 +462,18 @@ static void choose_disc(void) {
     }
 }
 
+/* No window can be opened. A player's game ends: it would run on unseen and unheard. A test's goes on. */
+static void run_without_window(void) {
+    if (port_run_is_played()) {
+        PORT_FATAL("no window can be opened on this system");
+    }
+    port_log("no window: running headless");
+    port_options.headless = 1;
+}
+
 int main(int argc, char **argv) {
     const char *bad_set;
+    int windowed;
 
     port_name_thread("eternal-ring"); /* (the game's thread: the frame profiler's lane) */
 #ifdef _WIN32
@@ -492,6 +502,9 @@ int main(int argc, char **argv) {
     if (!port_shots_options(shots, shot_sizes)) {
         bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);
     }
+    if (port_run_is_played()) {
+        port_fatal_says = port_window_say_fatal;
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
@@ -506,11 +519,12 @@ int main(int argc, char **argv) {
     port_gs_init();
     port_ui_init(port_run_is_played());
     port_host_keys_start();
-    if (!port_options.headless && !port_window_open(port_native_on)) {
-        port_log("no window: running headless");
-        port_options.headless = 1;
+    windowed = !port_options.headless;
+    if (windowed && !port_window_open(port_native_on) && !(port_native_on && port_settings_chose_renderer())) {
+        run_without_window();
     }
-    if (port_native_on && !port_native_open(port_window_handle())) {
+    /* (a PC without Vulkan has no window for it either; the software renderer's is another) */
+    if (port_native_on && ((!port_options.headless && !port_window_is_open()) || !port_native_open(port_window_handle()))) {
         if (!port_settings_chose_renderer() || !port_gs_has_renderer("soft")) {
             PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
         }
@@ -520,8 +534,8 @@ int main(int argc, char **argv) {
         port_options.renderer = "soft";
         port_settings_renderer_is("soft");
         port_gs_init();
-        if (!port_options.headless && !port_window_open(0)) {
-            PORT_FATAL("no window");
+        if (windowed && !port_window_open(0)) {
+            run_without_window();
         }
     }
     /* a headless run is silent */

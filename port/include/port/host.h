@@ -133,6 +133,8 @@ void port_dmac_wake(void);
 /* Stops the game with a message: for states the PC port cannot go on from. */
 void port_fatal(const char *file, int line, const char *fmt, ...) __attribute__((noreturn, format(printf, 3, 4)));
 #define PORT_FATAL(...) port_fatal(__FILE__, __LINE__, __VA_ARGS__)
+/* What shows a player that message, where a person plays: the console it is printed to closes with the game */
+extern void (*port_fatal_says)(const char *text);
 
 /* Sets up game RAM and gives the program's sections their EE addresses: before any game code runs. */
 void port_memory_init(void);

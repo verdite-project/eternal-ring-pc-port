@@ -132,6 +132,9 @@ static void go_blind(void) {
     port_native_on = 0; /* (nothing of the game's drawing is said any more) */
     blind_since = (long long)port_vblank_count();
     port_quick_request_save(0);
+    if (port_ui_is_open()) {
+        port_ui_toggle(); /* (nobody sees it any more, and it may hold the game, which has to go on for the save) */
+    }
 }
 
 void port_native_blind_vblank(void) {

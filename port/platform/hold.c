@@ -2,6 +2,7 @@
 #include "port/hold.h"
 
 #include "port/host_keys.h"
+#include "port/native.h"
 #include "port/pacing.h"
 #include "port/pictures.h"
 #include "port/platform.h"
@@ -38,7 +39,8 @@ int port_hold_while_open(void) {
         } else if (!port_host_keys_left()) {
             port_log("menu: nobody is there to close it: closed, and the game goes on");
             port_ui_toggle();
-        } else if (port_pictures_running()) { /* (--pictures: as long as a hold in a window) */
+        } else if (port_pictures_running()) { /* (--pictures: as long as a hold in a window, and like it) */
+            port_native_present();
             port_sleep(1.0 / PORT_STEPS_PER_SECOND);
         }
     }
