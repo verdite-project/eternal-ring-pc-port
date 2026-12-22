@@ -58,7 +58,8 @@ buffer. One step of Z is about `w^2 / 16.8 M` units: 0.06 at 1,000, 6 at 10,000,
 nearly everywhere, so at equal Z **the first drawn wins** (the reverse of King's Field IV); shadows use GEQUAL.
 
 **No clipping anywhere.** Both the EE and the VU1 paths drop any triangle with a corner outside the GS's 4096-pixel
-range, behind the eye or nearer than 1 unit. On the PS2, big triangles near the camera therefore vanish.
+range, behind the eye or nearer than 1 unit (the drawers of strips on the EE: 16 units). On the PS2, big triangles near
+the camera therefore vanish.
 
 ## 3. The four VU1 programs
 
@@ -215,7 +216,10 @@ port should make them stop with a message, so that a wrong conclusion here is no
 - `gfx/model_cull.c`: a box of distance (`cull_distance_steps * 300`), then the model's origin against screen limits that
   tighten with distance, tuned for 4:3 at 64 degrees.
 - `Model_DrawLitTexturedStrips` and its kin skip a part whose vertices are all outside the 640x224 view plus a margin.
-- `ModelInstance.flags` 0x20: hidden by area. A wider view needs all three looked at.
+- `ModelInstance.flags` 0x20: hidden by area.
+
+For a wider view only the first matters (DESIGN.md, Size and shape): the native renderer takes a model before the parts are
+skipped, areas do not depend on the view, and particles are not culled.
 
 ## 11. To confirm in a running game
 

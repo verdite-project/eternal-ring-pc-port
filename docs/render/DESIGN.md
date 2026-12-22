@@ -60,9 +60,11 @@ multiplied and, in alpha, how much of the frame to remove:
 | mix f | `(Cs*(1-f), 1-f)` | same |
 | subtract | `(Cs*As, 0)` | reverse subtract, ONE, ONE |
 
-`As` above 1.0 is exact for add and subtract. For "over" it would need a negative factor; it is held to 1, and the
-renderer **names each draw tag that asked for it** (once in the log, all in `render_over_above_one`). The first runs through
-the stages settle whether anything more is built.
+`As` above 1.0 is exact for add and subtract. "Over" then takes `As - 1` of the frame away from the source, and the source
+may be past 1 itself, where a blend's numbers end. A draw whose texture and vertices can reach that is drawn three times:
+its pixels up to 1.0; those above, `min(Cs*As, 1) - (As - 1) Cd` by the GPU's subtract; then what was past 1, added. The
+menu's arrow and sun dial need it (alpha 255), and a little of the status display (132 of 128). Rejected: two sources
+for the blend (not on every GPU, and the sum still ends at 1), a capture for the shader to read (a copy for each draw).
 
 ## Textures
 
@@ -105,8 +107,21 @@ rule is the other way round.
 
 ## Clipping, fog, interpolation
 
-The PS2 drops triangles that reach behind the eye or past its drawing range; the GPU clips them. Fog is worked out per
-pixel by the same formula. Vertex colours are
+The PS2 drops triangles that reach behind the eye or past its drawing range; the GPU clips them, which is right for walls,
+floors and what the player holds. **People and monsters keep the PS2's rules**: clipped, one at arm's length would cover
+the picture with the inside of its skin, and the player could not see what is behind.
+
+- `Model_DrawLitTexturedStrips` leaves out a whole part none of whose corners is on the screen or just beside it
+  (350 pixels to a side, 150 lines up or down). `leave_out_parts` does the same, once for a step of the game, so all
+  pictures up to the next step agree. One that lies wholly off to one side is kept: it covers nothing, and a wide picture
+  may show it.
+- `whole_triangles` drops a triangle with a corner too near or out of range, in every picture by itself: as somebody
+  walks up, each triangle goes once. The drawers of strips give up at 16 units, not at 1 (`early_near`): they hold a Z in
+  sixteenths against 0xFFFFFF.
+
+Found in stages 60 to 62, where a turn at a boss gave pictures up to 95% off; with the rules stage 61's 32 are at 0.0%.
+
+Fog is worked out per pixel by the same formula. Vertex colours are
 interpolated in the triangle's plane; the PS2's go linearly over the screen, which makes shading slide on large slanted
 triangles as the camera moves. `strict` restores dropping, per-vertex fog and the PS2's colours.
 
@@ -131,8 +146,33 @@ not needed: the next frame draws all of it.
 - **2D**: every texture is read by a filter that goes through its texels (Catmull-Rom), sharp at any size, where the PS2 read
   most of it unfiltered. It never looks past the part of the sheet a quad shows, so tiles have no seams, and the game's
   "0.13 to 127.87" is put on the texels' edges where each was one of the PS2's pixels. Strict pictures keep all of the PS2's.
+- **Bent textures** (`bent_textures`): off, every texture is laid with depth. Some kinks stay, as in the planks along the
+  boat's hull in the opening: they are in the models' own texture coordinates, which turn by more than 4 degrees at those
+  edges even with the two triangles laid flat.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
-  around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
+  around the middle: more to see at the sides. 4:3 is the default, as the game was made; the picture is never narrower than
+  4:3 nor wider than 32:9. The field of view widens both ways; the weapon in the player's hand keeps its size.
+- **Culling** (`port/game/wide_view.c`, CENSUS section 10): the game's own test runs unchanged, with all it writes. Only where
+  it says "out" is the model tried again with the limits widened by `render_view_widening()` and `_heightening()`, and then
+  drawn with everything the drawing writes put back after it. So the game's memory is the same whatever the settings.
+  Shadows such models throw or take are kept in a list of their own. With `--compare` nothing is widened.
+- **Draw distance** (`draw_distance`): the game leaves out pieces of a stage beyond a distance of the stage's own (3,000 to
+  12,000 units), measured from the eye in all directions, while its fog goes by depth. In most stages the fog is whole before
+  that; in 2, 11, 12, 13, 15, 16, 18, 50, 51 and 82 it is not, and at the sides of a wide picture, where things are far but
+  not deep, black holes show in many more. So 2x is the default: seen while turning on the spot in 19 stages it closes the
+  holes and shows no edge of the world. 4x differed from 2x by 7 pixels in one picture of all those, so there is no more
+  than 2x. The fog and the light are not touched. The game's own test, whose flag the collision code reads, runs as before.
+  - People further than 4,096 units are drawn by the game as stiff pieces with gaps at the joints. At 2x they are whole up to
+    twice that (`WideView_DrawNear`).
+  - The game drops people's shadows beyond 3,600 units; that is left as it is.
+- **Scenes with a led camera** show the game's black bars above and below (`Screen_DrawLetterbox`). Their sets are built for
+  4:3; 16:9 still looks whole, wider shows where sea and cliffs end and the backs of the painted scenery. So such a scene is
+  no wider than 16:9, with black at the sides that comes in and goes as the game's bars do, and has the game's own field of
+  view. The rule goes by the bars: a led camera without them is as wide as play.
+- **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
+  conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
+  title and the movies are 4:3 pictures with black sides.
+- **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
   themselves. Fades and tints therefore fill any shape.
 
@@ -238,7 +278,6 @@ step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limit
 
 ## Risks
 
-- An "over" draw with alpha above 1.0 (named in the log).
 - Hashing a model at each draw costs the game's thread time in the heaviest views; if it shows, models no patch edits
   can be hashed once a stage.
 - Culling widened too little shows as pop-in at the sides; each stage is toured at 21:9.

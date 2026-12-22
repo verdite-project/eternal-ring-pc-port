@@ -91,10 +91,14 @@ enum {
     FLAG_DECAL = 16,
     FLAG_SMOOTH = 32,
     FLAG_HOLES_SHOW = 64,
-    FLAG_SAMPLES = 256, // times how many
-    FLAG_MORPH = 4096
+    FLAG_ALPHA_PASS = 128, // times which: AlphaPass
+    FLAG_SAMPLES = 512,    // times how many
+    FLAG_MORPH = 8192,
 };
-enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT };
+enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT, GPU_TAKE_FRAME };
+// "Over" with an alpha A that passes 1.0 takes A - 1 of the frame away from the source, whose colour may pass 1 as well,
+// where a blend's numbers end. In three: the pixels up to 1.0; the others with their colour held to 1; what was past 1.
+enum AlphaPass { ALPHA_ALL, ALPHA_UP_TO_ONE, ALPHA_ABOVE_ONE, ALPHA_THE_REST, ALPHA_PASSES };
 
 struct Texture {
     Image image;
@@ -245,6 +249,10 @@ public:
         scrolled_.clear();
         set_fog(info.fog_colour[0], info.fog_colour[1], info.fog_colour[2]);
     }
+    void use_game_fov() {
+        if (next_)
+            next_->info.game_fov = true;
+    }
     void set_fog(uint8_t r, uint8_t g, uint8_t b) {
         fog_colour_[0] = r;
         fog_colour_[1] = g;
@@ -252,7 +260,6 @@ public:
     }
     void draw(const RenderInstance &in);
     void flat(const RenderStyle2d &style, const RenderPoint2d *p, uint32_t n);
-    void check_alpha(const char *tag, RenderBlend blend, float most);
     void end();
 
     bool last_capture(uint32_t *pixels, uint32_t width, uint32_t height);
@@ -295,7 +302,6 @@ public:
     TextureMemory memory;
     std::shared_ptr<Frame> next_;
     Layers layers_; // the game's thread's
-    std::vector<const char *> over_tags;
     RenderConfig config{};
     // Two threads: the game's builds frames and calls the rest; the pictures' calls show. `drawing` is held while a
     // picture is made and handed over, however long that takes; `state` only for a moment, never while waiting, and it is
@@ -571,8 +577,12 @@ VkPipeline Renderer::pipeline(bool flat, GpuBlend blend) {
     VkPipelineColorBlendAttachmentState at{};
     at.blendEnable = blend != GPU_OPAQUE;
     at.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
-    at.dstColorBlendFactor = blend == GPU_SUBTRACT ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
-    at.colorBlendOp = blend == GPU_SUBTRACT ? VK_BLEND_OP_REVERSE_SUBTRACT : VK_BLEND_OP_ADD;
+    at.dstColorBlendFactor = blend == GPU_SUBTRACT     ? VK_BLEND_FACTOR_ONE
+                             : blend == GPU_TAKE_FRAME ? VK_BLEND_FACTOR_SRC_ALPHA
+                                                       : VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+    at.colorBlendOp = blend == GPU_SUBTRACT     ? VK_BLEND_OP_REVERSE_SUBTRACT
+                      : blend == GPU_TAKE_FRAME ? VK_BLEND_OP_SUBTRACT
+                                                : VK_BLEND_OP_ADD;
     at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     // (the frame's alpha is never read)
     at.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT;
@@ -899,19 +909,6 @@ float Renderer::most_alpha(RenderTexture t, float vertex, bool cut) const {
     return textures_[t].holes && (!cut || hole < 254.5f) ? std::max(most, hole) : most;
 }
 
-void Renderer::check_alpha(const char *tag, RenderBlend blend, float most) {
-    if (blend != RENDER_OVER || most <= 128.5f)
-        return;
-    if (!tag)
-        tag = "(no tag)";
-    for (const char *t : over_tags)
-        if (!strcmp(t, tag))
-            return;
-    over_tags.push_back(tag);
-    log(std::string("render: ") + tag + " blends over with an alpha that may pass 1.0 (" + std::to_string(int(most)) +
-        " of 128): held to 1.0");
-}
-
 void Renderer::draw(const RenderInstance &in) {
     if (in.mesh >= meshes_.size() || !meshes_[in.mesh].mesh)
         return;
@@ -956,7 +953,7 @@ void Renderer::draw(const RenderInstance &in) {
                        : in.shade == RENDER_SHADE_VERTEX      ? e.mesh->most_alpha * in.tint[3]
                                                               : in.tint[3];
         for (RenderTexture t : s.textures)
-            check_alpha(in.tag, in.state.blend, most_alpha(t, vertex, in.state.holes == RENDER_HOLES_CUT));
+            s.above_one |= most_alpha(t, vertex, in.state.holes == RENDER_HOLES_CUT) > 128.5f;
     }
     for (RenderTexture t : s.textures)
         touch(t);
@@ -987,7 +984,7 @@ void Renderer::flat(const RenderStyle2d &style, const RenderPoint2d *p, uint32_t
     // Fades and tints cover any shape; a full-screen picture of the game's keeps its own.
     if (left <= 0 && right >= RENDER_SCREEN_W && (!style.texture || style.texture >= FIRST_CAPTURE))
         f.stretch = true;
-    check_alpha(style.tag, style.blend, most_alpha(style.texture, most, style.cut_holes));
+    f.above_one = style.blend == RENDER_OVER && most_alpha(style.texture, most, style.cut_holes) > 128.5f;
     touch(style.texture);
     next_->items.push_back({SceneItem::FLAT, uint32_t(next_->flats.size())});
     next_->flats.push_back(f);
@@ -1343,10 +1340,10 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
     stats.cut = moved.cut;
     stats.unpaired = moved.unpaired;
 
-    const float wide = shape_of(settings), view = fov_of(settings);
+    const float wide = shape_of(settings), view = now.info.game_fov ? 1.0f : fov_of(settings);
     GpuScene scene{};
-    scene.pixels[0] = RENDER_SCREEN_W / 2;
-    scene.pixels[1] = RENDER_SCREEN_H / 2;
+    scene.pixels[0] = RENDER_SCREEN_W / 2 * wide * view;
+    scene.pixels[1] = RENDER_SCREEN_H / 2 * view;
     if (settings.strict) { // the GS samples a pixel at its corner; the field's half line moves the picture up
         scene.sample_shift[0] = 0.5f / scene.pixels[0];
         scene.sample_shift[1] = (now.info.half_line ? 0.0f : 0.5f) / scene.pixels[1];
@@ -1385,7 +1382,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         memcpy(g.tint, in.tint, sizeof g.tint);
         memcpy(g.point, in.point_light, sizeof g.point);
         memcpy(g.point_colour, in.point_colour, sizeof in.point_colour);
-        g.point_colour[3] = in.flat_texture && (settings.strict || settings.bent_textures);
+        g.point_colour[3] = (in.flat_texture && (settings.strict || settings.bent_textures) ? 1 : 0) +
+                            (in.whole_triangles ? 2 : 0) + (in.early_near ? 4 : 0);
         memcpy(g.fog, in.fog, sizeof in.fog);
         g.fog[2] = in.z_bias;
         g.fog[3] = in.z_offset_bias;
@@ -1413,6 +1411,7 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         g.fix = f.style.fix;
         g.eye[3] = settings.tags ? packed_colour(f.style.tag) : 0;
         float across = f.stretch ? 1 : wide;
+        float nearer = f.style.anchor == RENDER_ANCHOR_WORLD && !f.stretch ? 1 / view : 1;
         float edge = f.stretch                               ? 0
                      : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
                      : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
@@ -1423,8 +1422,10 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
             const ScenePoint &p = now.points[k];
             GpuPoint q{};
-            q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) / across + edge + scene.sample_shift[0];
-            q.place[1] = p.y / (RENDER_SCREEN_H / 2) - 1 + scene.sample_shift[1];
+            q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) * nearer / across + edge + scene.sample_shift[0];
+            if (f.style.anchor == RENDER_ANCHOR_SIDES) // which edge, and how far in from it; q: the shape left between, over 4:3
+                q.place[0] = p.x * (1 - p.s * std::max(0.0f, 1 - p.q / wide));
+            q.place[1] = (p.y / (RENDER_SCREEN_H / 2) - 1) * nearer + scene.sample_shift[1];
             q.stq[0] = part.start[0] + part.times[0] * p.s;
             q.stq[1] = part.start[1] + part.times[1] * p.t;
             q.stq[2] = p.q;
@@ -1465,10 +1466,13 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
     };
     move_back(0);
     VkPipeline bound = VK_NULL_HANDLE;
-    auto use = [&](bool is_flat, RenderBlend blend, VkCompareOp test, bool z_test, bool z_write) {
+    auto use = [&](bool is_flat, RenderBlend blend, int alpha_pass, VkCompareOp test, bool z_test, bool z_write) {
         if (settings.tags && blend != RENDER_OPAQUE)
             blend = RENDER_OVER;
-        GpuBlend b = blend == RENDER_OPAQUE ? GPU_OPAQUE : blend == RENDER_SUBTRACT ? GPU_SUBTRACT : GPU_ADD;
+        GpuBlend b = blend == RENDER_OPAQUE           ? GPU_OPAQUE
+                     : blend == RENDER_SUBTRACT       ? GPU_SUBTRACT
+                     : alpha_pass == ALPHA_ABOVE_ONE ? GPU_TAKE_FRAME
+                                                      : GPU_ADD;
         VkPipeline p = pipeline(is_flat, b);
         if (p != bound)
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
@@ -1504,16 +1508,21 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         push.scene = whole.address;
         if (item.kind == SceneItem::FLAT) {
             const SceneFlat &f = now.flats[item.index];
-            use(true, f.style.blend, VK_COMPARE_OP_ALWAYS, false, false);
             push.instance = uint32_t(now.instances.size()) + item.index;
             name_texture(push, f.style.texture, f.style.nearest,
                          f.style.clamp_texture || f.style.texture >= FIRST_CAPTURE, false, f.style.cut_holes);
             if (f.style.smooth && drawable(f.style.texture))
                 push.flags |= FLAG_SMOOTH | (f.style.cut_holes ? 0 : FLAG_HOLES_SHOW);
-            send(push);
-            vkCmdDraw(cmd, f.count, 1, f.first_point, 0);
-            stats.draw_calls++;
-            stats.triangles += f.count / 3;
+            const uint32_t flags = push.flags;
+            const bool passes = f.above_one && !settings.tags;
+            for (int pass = passes ? ALPHA_UP_TO_ONE : ALPHA_ALL; pass < (passes ? ALPHA_PASSES : 1); pass++) {
+                use(true, f.style.blend, pass, VK_COMPARE_OP_ALWAYS, false, false);
+                push.flags = flags | FLAG_ALPHA_PASS * uint32_t(pass);
+                send(push);
+                vkCmdDraw(cmd, f.count, 1, f.first_point, 0);
+                stats.draw_calls++;
+                stats.triangles += f.count / 3;
+            }
             continue;
         }
         const SceneInstance &s = now.instances[item.index];
@@ -1535,20 +1544,29 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         const uint32_t morph = push.flags;
         push.instance = item.index;
         vkCmdBindIndexBuffer(cmd, s.mesh->indices->buffer.buffer, 0, VK_INDEX_TYPE_UINT32);
-        for (int again = 0; again < (state.holes == RENDER_HOLES_KEEP_DEPTH ? 2 : 1); again++) {
-            use(false, state.blend, test, true, state.depth_write && !again);
-            for (const Mesh::Run &run : s.mesh->runs) {
-                const RenderMeshPart &part = s.mesh->parts[run.part];
-                move_back(settings.strict || state.depth != RENDER_DEPTH_GREATER ? 0 : s.layer + run.layer);
-                name_texture(push, s.textures[run.part], part.nearest, s.in.clamp_texture, true,
-                             state.holes == RENDER_HOLES_CUT);
-                push.flags |= morph | (again ? FLAG_ONLY_HOLES : 0) | (part.decal ? FLAG_DECAL : 0);
-                for (int k = 0; k < 2; k++) // (what was new this step was already there before it moved)
-                    push.scroll[k] = before && !s.scrolls.empty() ? s.scrolls[run.part * 2 + size_t(k)] * (1 - t) : 0;
-                send(push);
-                vkCmdDrawIndexed(cmd, run.count, 1, run.first, 0, 0);
-                stats.draw_calls++;
-                stats.triangles += run.count / 3;
+        const bool passes = s.above_one && !settings.tags;
+        const int most_again = state.holes == RENDER_HOLES_KEEP_DEPTH ? 2 : 1;
+        for (int again = 0; again < most_again; again++) {
+            for (int pass = passes ? ALPHA_UP_TO_ONE : ALPHA_ALL; pass < (passes ? ALPHA_PASSES : 1); pass++) {
+                // (the rest is added to pixels that the pass before has given their depth)
+                bool rest = pass == ALPHA_THE_REST;
+                use(false, state.blend, pass, rest && test == VK_COMPARE_OP_GREATER ? VK_COMPARE_OP_GREATER_OR_EQUAL : test,
+                    true, state.depth_write && !again && !rest);
+                for (const Mesh::Run &run : s.mesh->runs) {
+                    const RenderMeshPart &part = s.mesh->parts[run.part];
+                    move_back(settings.strict || state.depth != RENDER_DEPTH_GREATER ? 0 : s.layer + run.layer);
+                    name_texture(push, s.textures[run.part], part.nearest, s.in.clamp_texture, true,
+                                 state.holes == RENDER_HOLES_CUT);
+                    push.flags |= morph | (again ? FLAG_ONLY_HOLES : 0) | (part.decal ? FLAG_DECAL : 0) |
+                                  FLAG_ALPHA_PASS * uint32_t(pass);
+                    for (int k = 0; k < 2; k++) // (what was new this step was already there before it moved)
+                        push.scroll[k] =
+                            before && !s.scrolls.empty() ? s.scrolls[run.part * 2 + size_t(k)] * (1 - t) : 0;
+                    send(push);
+                    vkCmdDrawIndexed(cmd, run.count, 1, run.first, 0, 0);
+                    stats.draw_calls++;
+                    stats.triangles += run.count / 3;
+                }
             }
         }
     }
@@ -1934,6 +1952,19 @@ void render_frame_cut(void) {
         self->next_->cut = true;
 }
 void render_set_fog_colour(uint8_t red, uint8_t green, uint8_t blue) { self->set_fog(red, green, blue); }
+void render_use_game_fov(void) { self->use_game_fov(); }
+void render_side_bars(float aspect, float in) {
+    const float left = aspect / (4.0f / 3.0f);
+    RenderStyle2d style{};
+    style.blend = RENDER_OPAQUE;
+    style.anchor = RENDER_ANCHOR_SIDES;
+    style.tag = "side bars";
+    for (float side : {-1.0f, 1.0f}) {
+        const RenderPoint2d p[2] = {{side, 0, 0, 0, left, {0, 0, 0, 128}},
+                                    {side, RENDER_SCREEN_H, in, 0, left, {0, 0, 0, 128}}};
+        render_sprite(&style, p);
+    }
+}
 
 RenderCameraId render_add_camera(const RenderCamera *camera, uint64_t id) {
     if (!self->building("render_add_camera"))
@@ -2021,9 +2052,3 @@ void render_stats(RenderStats *stats) {
 }
 
 uint32_t render_tags(RenderTag *tags, uint32_t room) { return self->tags(tags, room); }
-
-uint32_t render_over_above_one(const char **tags, uint32_t room) {
-    for (uint32_t i = 0; i < room && i < self->over_tags.size(); i++)
-        tags[i] = self->over_tags[i];
-    return uint32_t(self->over_tags.size());
-}

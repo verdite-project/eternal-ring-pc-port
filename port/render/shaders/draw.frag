@@ -134,10 +134,10 @@ void main() {
         c = floor(c + 1.0 / 512.0);
 #endif
     }
-#if STRICT
-    if (v_dropped > 0.0) {
+    if (v_dropped + fwidth(v_dropped) > 0.0) { // (the slope: at an edge the middle may lie outside)
         discard;
     }
+#if STRICT
     gl_FragDepth = floor(gl_FragCoord.z * 16777216.0) / 16777216.0;
 #endif
     bool only_holes = (flags & FLAG_ONLY_HOLES) != 0u;
@@ -190,9 +190,18 @@ void main() {
         o_colour = vec4(vec3(tag & 255u, (tag >> 8) & 255u, tag >> 16) / 255.0 * (0.4 + 0.6 * light) * seen, seen);
         return;
     }
+    uint alpha_pass = flags / FLAG_ALPHA_PASS & 3u;
     switch (inst.blend) {
     case BLEND_OVER:
         o_colour = vec4(c.rgb * a, min(a, 1.0));
+        if (alpha_pass != ALPHA_ALL && (a > 1.0) != (alpha_pass != ALPHA_UP_TO_ONE)) {
+            discard;
+        }
+        if (alpha_pass == ALPHA_ABOVE_ONE) {
+            o_colour.a = a - 1.0;
+        } else if (alpha_pass == ALPHA_THE_REST) {
+            o_colour = vec4(max(o_colour.rgb - 1.0, 0.0), 0.0);
+        }
         break;
     case BLEND_ADD:
     case BLEND_SUBTRACT:

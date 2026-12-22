@@ -567,7 +567,50 @@ void test_clock() {
 
 // ---- meshes ----
 
+// A floor from 300 units off to `near_end`: cut at the eye, or left out for a corner behind it or too near.
+void test_floor() {
+    RenderCamera cam = game_camera();
+    struct {
+        float half, near_end;
+        bool whole, early, seen, seen_strict;
+    } cases[] = {{200, -100, false, false, true, false}, {200, -100, true, false, false, false},
+                 {15, 10, false, true, true, false},     {15, 10, true, false, true, true},
+                 {15, 10, true, true, false, false},     {15, 20, true, true, true, true},
+                 {200, 20, true, true, false, false}}; // (the last: its near corners are over 2048 pixels to the side)
+    for (bool strict : {false, true})
+        for (auto &c : cases) {
+            RenderVertex v[4]{};
+            for (int i = 0; i < 4; i++) {
+                v[i].position[0] = i & 1 ? c.half : -c.half;
+                v[i].position[1] = 40.3f; // (the far edge covers samples of pixels whose middle is outside)
+                v[i].position[2] = i & 2 ? c.near_end : 300;
+                memcpy(v[i].colour, RED, sizeof v[i].colour);
+            }
+            const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
+            RenderMeshPart part{0, 6, 0, true};
+            settings(strict, [&](RenderSettings &x) { x.samples = strict ? 1 : 4; });
+            begin();
+            RenderInstance in = instance_of(render_mesh_create(v, 4, index, 6, &part, 1), render_add_camera(&cam, 1));
+            in.whole_triangles = c.whole;
+            in.early_near = c.early;
+            render_draw(&in);
+            render_frame_end();
+            Picture p = read("meshes_floor");
+            int red = p.r(320, strict ? 168 : 336);
+            if (!(strict ? c.seen_strict : c.seen)) { // not even along an edge
+                red = 0;
+                for (int y = 0; y < (strict ? 224 : 448); y++)
+                    for (int x = 0; x < 640; x++)
+                        red = std::max(red, p.r(x, y));
+                CHECK(red == 0, "something is left of a floor that is not drawn: %d", red);
+            }
+            CHECK((red > 100) == (strict ? c.seen_strict : c.seen), "floor to %g, whole %d, early %d, strict %d: %d",
+                  c.near_end, c.whole, c.early, strict, red);
+        }
+}
+
 void test_meshes() {
+    test_floor();
     settings(true);
     RenderCamera cam = game_camera();
 
@@ -836,37 +879,46 @@ void test_blends() {
         CHECK_RGB(p, 5, 100, cd[0], cd[1], cd[2], 0);
     }
 
-    // Alpha above 1.0: exact in add and subtract, named in over.
-    const char *tags[4];
-    CHECK(render_over_above_one(tags, 4) == 0, "an ordinary draw was named");
-    uint32_t bright = rgba(128, 128, 128, 200);
-    RenderTexture tex = render_texture_rgba(&bright, 1, 1);
-    begin(20, 20, 20);
-    RenderStyle2d s = style_of(RENDER_ADD, tex);
-    sprite(s, 0, 0, 100, 100, 50, 50, 50, 128);
-    s.blend = RENDER_OVER;
-    s.tag = "too much";
-    sprite(s, 200, 0, 300, 100, 50, 50, 50, 128);
-    sprite(s, 200, 0, 300, 100, 50, 50, 50, 64);
-    render_frame_end();
-    Picture p = read("blends_above_one");
-    CHECK_RGB(p, 50, 50, 20 + 50 * 200 / 128.0, 20 + 50 * 200 / 128.0, 20 + 50 * 200 / 128.0, 1.01);
-    CHECK(render_over_above_one(tags, 4) == 1 && !strcmp(tags[0], "too much"), "over above 1.0 was not named");
+    // Alpha above 1.0: the GS's Cs A + Cd (1 - A), also where Cs A is past 1; and at 1.0 and below in the same draw.
+    uint32_t bright[2] = {rgba(128, 128, 128, 200), rgba(128, 128, 128, 64)};
+    RenderTexture tex = render_texture_rgba(bright, 2, 1);
+    const float of[3] = {50, 200, 100}, under[3] = {20, 240, 100}, full_colour[4] = {of[0], of[1], of[2], 128};
+    for (bool strict : {false, true}) {
+        settings(strict);
+        RenderCamera cam = game_camera();
+        begin(uint8_t(under[0]), uint8_t(under[1]), uint8_t(under[2]));
+        RenderStyle2d s = style_of(RENDER_ADD, tex);
+        s.nearest = true;
+        sprite(s, 0, 0, 100, 50, of[0], of[1], of[2], 128);
+        s.blend = RENDER_OVER;
+        sprite(s, 200, 0, 300, 50, of[0], of[1], of[2], 128);
+        RenderInstance in = instance_of(screen_quad(200, 100, 300, 150, 1000, full_colour, tex), render_add_camera(&cam, 1));
+        in.state.blend = RENDER_OVER;
+        render_draw(&in);
+        // (what the first part draws hides a second quad behind it, from all three draws)
+        in = instance_of(screen_quad(200, 100, 300, 150, 1100, full_colour, tex), in.camera);
+        in.state.blend = RENDER_OVER;
+        render_draw(&in);
+        render_frame_end();
+        Picture p = read("blends_above_one");
+        int lines = strict ? 1 : 2;
+        double add[3], over[3], half[3];
+        for (int k = 0; k < 3; k++) {
+            add[k] = std::min(under[k] + of[k] * 200 / 128.0, 255.0);
+            over[k] = std::min(of[k] * 200 / 128.0 - under[k] * 72 / 128.0, 255.0);
+            half[k] = (of[k] + under[k]) / 2;
+        }
+        CHECK_RGB(p, 25, 25 * lines, add[0], add[1], add[2], 1.01);
+        for (int y : {25, 125}) {
+            CHECK_RGB(p, 220, y * lines, over[0], over[1], over[2], 1.51);
+            CHECK_RGB(p, 280, y * lines, half[0], half[1], half[2], 1.51);
+        }
+    }
 
     // Holes: cut, drawn, and colour without depth.
+    settings(true);
     uint32_t two[2] = {rgba(128, 128, 128, 128), rgba(128, 128, 128, 255)};
     RenderTexture holed = render_texture_rgba(two, 2, 1);
-    begin();
-    s.texture = holed;
-    s.cut_holes = true;
-    s.tag = "holes cut";
-    sprite(s, 0, 0, 9, 9, 128, 128, 128, 128);
-    CHECK(render_over_above_one(tags, 4) == 1, "a hole that is cut counted as alpha above 1.0");
-    s.cut_holes = false;
-    s.tag = "holes drawn";
-    sprite(s, 0, 0, 9, 9, 128, 128, 128, 128);
-    CHECK(render_over_above_one(tags, 4) == 2, "a hole that is drawn over was not named");
-    render_frame_end();
     const float full[4] = {200, 0, 0, 128};
     RenderMesh front = screen_quad(0, 0, 640, 224, 1000, full, holed), back = screen_quad(0, 0, 640, 224, 2000, GREEN);
     for (RenderHoles h : {RENDER_HOLES_CUT, RENDER_HOLES_DRAWN, RENDER_HOLES_KEEP_DEPTH}) {
@@ -882,7 +934,7 @@ void test_blends() {
         in.state.fix = 1;
         render_draw(&in);
         render_frame_end();
-        p = read("blends_holes");
+        Picture p = read("blends_holes");
         CHECK_RGB(p, 100, 100, 200, 0, 50, 0);
         if (h == RENDER_HOLES_CUT)
             CHECK_RGB(p, 500, 100, 0, 200, 50, 0);
@@ -1078,6 +1130,56 @@ void test_flat() {
     CHECK_RGB(p, 1278, 10, 16, 16, 255, 1);
     CHECK_RGB(p, 158, 700, 16, 16, 16, 1);
     CHECK_RGB(p, 162, 700, 255, 255, 16, 1);
+
+    // Another field of view: a sprite at a place of the world stays on what is there; the rest of the 2D does not move;
+    // and a frame that asks for the game's own view is drawn with it.
+    RenderMesh there = screen_quad(480, 40, 520, 60, 1000, RED);
+    for (int own = 0; own < 2; own++) {
+        settings(false, [](RenderSettings &x) {
+            x.aspect = 16 / 9.0f, x.width = 1280, x.height = 720, x.fov_scale = 1.5f;
+        });
+        begin();
+        in = instance_of(there, render_add_camera(&cam, 1));
+        render_draw(&in);
+        s = style_of(RENDER_ADD);
+        s.anchor = RENDER_ANCHOR_WORLD;
+        sprite(s, 480, 40, 520, 60, 0, 100, 0, 128);
+        s.anchor = RENDER_ANCHOR_MIDDLE;
+        sprite(s, 480, 40, 520, 60, 0, 0, 100, 128);
+        if (own)
+            render_use_game_fov();
+        render_frame_end();
+        p = read(own ? "flat_own_view" : "flat_in_world");
+        uint32_t both = 0, apart = 0, blue = 0;
+        for (int y = 0; y < 720; y++)
+            for (int x = 0; x < 1280; x++) {
+                both += p.r(x, y) > 100 && p.g(x, y) > 50;
+                apart += (p.r(x, y) > 100) != (p.g(x, y) > 50);
+                blue += p.b(x, y) > 50;
+            }
+        // 40x20 of 640x224 is 60 by 64.3 of these pixels
+        const float size = own ? 60 * 64.3f : 40 * 42.9f;
+        CHECK(std::fabs(both - size) < size / 20, "both on %u pixels, not %f", both, size);
+        CHECK(apart < 200, "apart on %u pixels", apart);
+        CHECK(std::fabs(blue - 60 * 64.3f) < 200, "the 2D is on %u pixels", blue);
+        CHECK(p.b(910, 160) > 50, "the 2D moved");
+        CHECK((p.r(910, 160) > 100) == (own != 0), "the world's thing is in the wrong place");
+    }
+
+    // Bars at the sides of what is wider than 16:9: one frame, drawn in three shapes, and half way in.
+    for (float in_by : {1.0f, 0.5f}) {
+        begin(200, 0, 0);
+        render_side_bars(16 / 9.0f, in_by);
+        render_frame_end();
+        for (int width : {960, 1280, 2560}) {
+            settings(false, [&](RenderSettings &x) { x.aspect = width / 720.0f, x.width = width, x.height = 720; });
+            p = read("flat_side_bars");
+            const int bar = int((width > 1280 ? (width - 1280) / 2 : 0) * in_by);
+            CHECK(p.r(bar + 2, 360) == 200 && p.r(width - bar - 3, 360) == 200, "bars too wide at %d", width);
+            CHECK(!bar || (p.r(bar - 3, 0) == 0 && p.r(0, 719) == 0 && p.r(width - bar + 2, 360) == 0),
+                  "bars too narrow at %d", width);
+        }
+    }
 
     // The frame read back into itself, twice: each capture is the frame at its own place in the order.
     for (int samples : {1, 4}) {
@@ -1436,26 +1538,36 @@ void test_window() {
     ui::Frame menu = menu_frame(800, 450);
     menu.draws.pop_back();
     render_ui(&menu);
-    bool resized = false;
+    // (the thread that has the window says how large it is, as port/game_render/native.c does each vblank)
+    auto resize = [](int w, int h) {
+#ifdef RENDER_SDL
+        int windows = 0;
+        SDL_Window **window = SDL_GetWindows(&windows);
+        if (windows) {
+            SDL_SetWindowSize(window[0], w, h);
+            SDL_PumpEvents();
+            SDL_GetWindowSizeInPixels(window[0], &w, &h);
+        }
+        SDL_free(window);
+#endif
+        render_window_size(w, h);
+    };
     for (int i = 0; i < 12; i++) {
         settings(false, [&](RenderSettings &s) { s.vsync = i % 2 != 0; });
         begin(uint8_t(i * 20), 0, 0);
         sprite(style_of(RENDER_OPAQUE), 100, 50, 200, 100, 255, 255, 255, 128);
         render_frame_end();
         CHECK(render_present(1), "picture %d was not presented", i);
-#ifdef RENDER_SDL
-        int windows = 0;
-        SDL_Window **window = SDL_GetWindows(&windows);
-        if (i == 6 && windows) {
-            SDL_SetWindowSize(window[0], 400, 500);
-            SDL_PumpEvents();
-            resized = true;
+        if (i == 6)
+            resize(400, 500);
+        if (i == 8) {
+            render_window_size(0, 0);
+            CHECK(!render_present(1), "a minimised window was drawn on");
+            resize(400, 500);
         }
-        SDL_free(window);
-#endif
     }
     Picture p = read("window");
-    CHECK((p.w <= 400 || !resized) && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
+    CHECK(p.w <= 400 && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
 }
 
 } // namespace
