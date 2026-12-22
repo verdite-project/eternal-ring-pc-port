@@ -6,6 +6,7 @@
 
 #include <RmlUi/Core.h>
 
+#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -46,6 +47,7 @@ class Ui {
 
   private:
     bool notice_shows();
+    void place_notice(float dp);
     bool fps_shows(bool hint, int width, int height);
 
     ui::SystemTies system_;
@@ -58,6 +60,7 @@ class Ui {
     Rml::ElementDocument *notice_ = nullptr;
     std::string notice_text_;
     bool notice_shown_ = false;
+    int notice_top_ = -1; // in pixels, while the menu is open; -1: the style sheet's place
     Rml::ElementDocument *fps_ = nullptr;
     std::string fps_text_;
     bool fps_shown_ = false;
@@ -117,9 +120,32 @@ bool Ui::notice_shows() {
     }
     if (notice_shown_) {
         notice_->PullToFront(); // (over the menu)
-        notice_->SetClass("over-menu", menu_.shown());
     }
     return notice_shown_;
+}
+
+// Over the open menu: in the free space above it where the notice fits, else in it, just above the line of keys. By the
+// layout as it is, so the menu's is done before this.
+void Ui::place_notice(float dp) {
+    Rml::Element *box = notice_->GetElementById("box");
+    int menu_top = 0, keys_top = 0, top = -1;
+    if (box == nullptr) {
+        return;
+    }
+    if (menu_.place(menu_top, keys_top)) {
+        const int high = int(std::ceil(box->GetOffsetHeight())), gap = int(std::ceil(6 * dp));
+        top = menu_top >= high + 2 * gap ? (menu_top - high) / 2 : keys_top - high - gap;
+    }
+    if (top == notice_top_) {
+        return;
+    }
+    notice_top_ = top;
+    if (top >= 0) {
+        box->SetProperty("top", std::to_string(top) + "px");
+    } else {
+        box->RemoveProperty("top");
+    }
+    context_->Update();
 }
 
 bool Ui::fps_shows(bool hint, int width, int height) {
@@ -170,6 +196,9 @@ const ui::Frame *Ui::frame(int width, int height) {
     context_->SetDensityIndependentPixelRatio(dp);
     menu_.update(dp);
     context_->Update();
+    if (notice) {
+        place_notice(dp);
+    }
     context_->Render();
     recorder_.end_frame();
     return &recorder_.frame();
