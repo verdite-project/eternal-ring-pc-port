@@ -9,6 +9,8 @@
   the same as the first one, but for what the game counts in frames
 - a save is refused, with the reason, on the title, in a menu, in an event and while dying; a load from an empty slot
   and from a damaged file is refused
+- a save is refused in a boss's fight and taken after it (stage 22, whose boss wakes at once)
+- a save in a house of the town, which is another layer of the stage, is loaded there: the player can go out by its door
 """
 import argparse
 import os
@@ -56,15 +58,23 @@ def main():
             if detail:
                 print("        " + detail.strip().replace("\n", "\n        "))
 
-    def says(what, log, line):
-        check(what, f"notice: {line}" in log, log[-700:])
+    def says(what, log, line, prefix="notice: "):
+        check(what, prefix + line in log, log[-700:])
+
+    def route(name, *lines):
+        path = os.path.join(args.out, name + ".txt")
+        os.makedirs(args.out, exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        return path
 
     def image(folder, slot):
         with open(os.path.join(folder, "quicksaves", f"quick{slot}.erquick"), "rb") as f:
             data = f.read()
         return data[-IMAGE:]
 
-    for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged", "elsewhere"):
+    for name in ("plain", "saved", "again", "title", "refused", "dying", "event", "empty", "damaged", "elsewhere", "fight",
+                 "house"):
         # only what this test makes
         for part in ("data",):
             shutil.rmtree(os.path.join(args.out, name, part), ignore_errors=True)
@@ -79,6 +89,11 @@ def main():
                               "340:game_save,345:game_load")
         dying = pool.submit(run, "dying", 700, "--start-stage", "0", "--do", "300:hurt:9999", "--keys", "330:game_save")
         event = pool.submit(run, "event", 700, "--start-stage", "71", "--keys", "500:game_save")
+        # the fight begins at vblank 462, and what follows the boss's death is over at 1130
+        fight = pool.submit(run, "fight", 1500, "--start-stage", "22", "--do", "700:kill:1", "--press", "1000:cross", "--press",
+                            "1050:cross", "--keys", "600:game_save,1400:game_save")
+        house = pool.submit(run, "house", 1500, "--start-stage", "70", "--route",
+                            route("house", "do near:prop:66", "wait 30", "use prop 66", "until free = 1", "save 1", "end"))
         empty = pool.submit(run, "empty", 1100, "--keys", "700:game_save,1000:game_load")
         plain, saved, elsewhere = plain.result()[0], saved.result(), elsewhere.result()[0]
         says("saved in play", saved[1], "Quick saved to slot 1")
@@ -107,6 +122,9 @@ def main():
             byte = f.read(1)[0]
             f.seek(0x3000)
             f.write(bytes([byte ^ 1]))
+        in_house = os.path.join(house.result()[0], "data")
+        out = pool.submit(run, "out", 1500, "--quick-load", "600:1", "--route",
+                          route("out", "use prop 71", "until free = 1", "walk 3633 1900 60", "end"), data=in_house)
         damaged = pool.submit(run, "damaged", 700, "--start-stage", "20", "--set", "quick_saves.slot=1", "--keys",
                               "300:game_load", data=bad)
         for name, job in (("in play", again), ("from the title", title)):
@@ -125,6 +143,10 @@ def main():
     says("no load in a menu", refused.result()[1], "Can't quick load now: a menu is open")
     says("no save while dying", dying.result()[1], "Can't quick save now: you are dying")
     says("no save in an event", event.result()[1], "Can't quick save now: an event is under way")
+    says("no save in a fight", fight.result()[1], "Can't quick save now: this fight must end first")
+    says("a save after the fight", fight.result()[1], "Quick saved to slot 0")
+    says("loaded in a house", out.result()[1], "Quick loaded slot 1\n")
+    says("and out by its door", out.result()[1], "route: done", prefix="")
     says("no save on the title", empty.result()[1], "Can't quick save now: only in play")
     says("an empty slot", empty.result()[1], "Nothing to quick load: slot 0 is empty")
     print(f"{len(failures)} failed" if failures else "all passed")
