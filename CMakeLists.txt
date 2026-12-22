@@ -391,7 +391,7 @@ er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
-    port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test)
+    port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)
 er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
