@@ -65,6 +65,14 @@ arrays of `ModelInstance`, 6 is `player_render_work`, 13 is `active_actor_slots`
 padding or in a pointer, or one that runs from one field into another that is not beside it on the PC, gives NULL and a
 line in the log.
 
+## VU1's programs
+
+`vu1_microprogram_0` to `3` are DMA chains in `.vudata`, plain data like the rest, and reach VU1 the way the game sends
+them: `Vu1_UploadMicroprograms`, the DMA controller, VIF1's MPG. Nothing else loads them. The program file also has four
+`.DVP.overlay` sections of the same sizes; they are not the programs (three are zeros and the fourth holds other bytes).
+Two of the chains have no end tag and run on into the next program, so `.vudata` has to stay in one piece.
+The test `vu1_disc` uploads them from a disc and compares what each makes of a made-up strip with the same sums in C.
+
 ## What the game's C needs patched for this
 
 | where | what |
