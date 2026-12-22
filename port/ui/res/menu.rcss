@@ -1,0 +1,440 @@
+/* The player menu's look (menu.rml): old gold on the green-black of deep water. Laid out for 1260 x 780 dp
+   (port/ui/ui.cpp fits the dp to the window). The parts of a page (rows, values, slots, lists) are named by
+   port/ui/rows_rml.cpp, which is Holyland's.
+
+   Colours:  window #0e1717 to #070c0d   line #24322f   frame #7a683f   gold #dcbc7c   pale gold #f3e3bd
+             text #e8e2d2   dim #98978a   off #5d625c   note #d6c493   field #14201f */
+
+/* (RmlUi has no default style sheet: every element is inline until it says otherwise) */
+div, h2, p {
+	display: block;
+}
+
+body {
+	display: block;
+	font-family: Barlow;
+	font-weight: normal;
+	font-size: 18dp;
+	color: #e8e2d2;
+	width: 100%;
+	height: 100%;
+}
+
+#shade {
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 100%;
+	height: 100%;
+	decorator: vertical-gradient(#04080890 #040808c8);
+}
+
+#window {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	width: 1180dp;
+	height: 730dp;
+	margin-left: -590dp;
+	margin-top: -365dp;
+}
+
+#frame {
+	display: flex;
+	flex-direction: column;
+	width: 100%;
+	height: 100%;
+	box-sizing: border-box;
+	border: 1dp #7a683f;
+	decorator: vertical-gradient(#0e1717f2 #070c0df6);
+}
+
+/* ---- The title and the sections' rings ------------------------------------------------------------------------------ */
+#header {
+	display: flex;
+	flex-direction: row;
+	height: 118dp;
+	box-sizing: border-box;
+	padding: 0 26dp 0 22dp;
+	border-bottom: 1dp #7a683f;
+	decorator: vertical-gradient(#1b2a2890 #0e171700);
+}
+
+#emblem {
+	width: 84dp;
+	height: 84dp;
+	margin-top: 16dp;
+}
+
+#emblem img {
+	width: 84dp;
+	height: 84dp;
+}
+
+#title {
+	width: 280dp;
+	margin: 30dp 0 0 10dp;
+}
+
+#name {
+	font-size: 31dp;
+	letter-spacing: 5dp;
+	color: #f3e3bd;
+	white-space: nowrap;
+}
+
+#subtitle {
+	font-size: 16dp;
+	letter-spacing: 3dp;
+	color: #98978a;
+	margin-top: 2dp;
+}
+
+#tabs {
+	display: flex;
+	flex-direction: row;
+	flex: 1;
+	justify-content: flex-end;
+}
+
+tab {
+	display: block;
+	width: 124dp;
+	text-align: center;
+	padding-top: 14dp;
+	color: #98978a;
+}
+
+tab img {
+	display: block;
+	width: 58dp;
+	height: 58dp;
+	margin: 0 auto;
+}
+
+tab name {
+	display: block;
+	font-size: 17dp;
+	letter-spacing: 1dp;
+	margin-top: 4dp;
+	white-space: nowrap;
+}
+
+tab:hover {
+	color: #e8e2d2;
+}
+
+tab.selected {
+	color: #f3e3bd;
+	decorator: vertical-gradient(#dcbc7c00 #dcbc7c2c);
+}
+
+/* ---- The section's rows --------------------------------------------------------------------------------------------- */
+#main {
+	display: flex;
+	flex-direction: row;
+	flex: 1;
+	min-height: 0;
+}
+
+#rows {
+	flex: 1;
+	min-width: 0;
+	overflow-y: auto;
+	margin: 20dp 10dp 14dp 24dp;
+	padding-right: 12dp;
+}
+
+row {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	height: 38dp;
+	padding: 0 12dp 0 14dp;
+}
+
+row label {
+	flex: 1;
+	white-space: nowrap;
+}
+
+row.focused {
+	color: #f3e3bd;
+	decorator: horizontal-gradient(#dcbc7c38 #dcbc7c00);
+}
+
+row.disabled {
+	color: #5d625c;
+}
+
+row.heading {
+	height: 30dp;
+	margin: 14dp 0 4dp 0;
+	padding-left: 2dp;
+	font-size: 16dp;
+	letter-spacing: 2dp;
+	color: #dcbc7c;
+	border-bottom: 1dp #24322f;
+}
+
+row.heading.first {
+	margin-top: 0;
+}
+
+value {
+	display: block;
+	text-align: right;
+	color: #f0eadb;
+	white-space: nowrap;
+}
+
+row.disabled value {
+	color: #5d625c;
+}
+
+value.off {
+	color: #98978a;
+}
+
+row.action value {
+	color: #98978a;
+}
+
+/* the arrows either side of the focused row's value */
+arrow {
+	display: inline-block;
+	width: 22dp;
+	text-align: center;
+	color: #dcbc7c;
+}
+
+arrow.end {
+	color: #00000000;
+}
+
+arrow:hover {
+	color: #ffffff;
+}
+
+/* a binding's four slots: two keys, two controller buttons */
+row.binding {
+	height: 40dp;
+}
+
+row.binding label {
+	flex: 0 0 210dp;
+	white-space: nowrap;
+	overflow: hidden;
+}
+
+value.slots {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: row;
+	justify-content: flex-end;
+}
+
+/* (as wide as the widest key's picture: Space, 3 U, 84dp at slot keycap's 28dp a U; key_pictures.h) */
+slot {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	width: 96dp;
+	height: 32dp;
+	box-sizing: border-box;
+	margin-left: 6dp;
+	font-size: 15dp;
+	color: #c9c6b8;
+	background-color: #14201f;
+	border: 1dp #24322f;
+	overflow: hidden;
+}
+
+words {
+	display: block;
+	white-space: nowrap;
+}
+
+slot.chosen {
+	border-color: #dcbc7c;
+	color: #ffffff;
+}
+
+slot.listening {
+	background-color: #5a4a26;
+	color: #ffffff;
+}
+
+slot:hover {
+	border-color: #a48d58;
+}
+
+/* a number's place in its range */
+bar {
+	display: inline-block;
+	width: 150dp;
+	height: 4dp;
+	margin-right: 12dp;
+	vertical-align: middle;
+	background-color: #24322f;
+}
+
+fill {
+	display: block;
+	height: 4dp;
+	background-color: #dcbc7c;
+}
+
+row.disabled fill {
+	background-color: #5d625c;
+}
+
+/* an open choice's list, under its row */
+list {
+	display: block;
+	margin: 0 12dp 6dp 40dp;
+	border: 1dp #7a683f;
+	padding: 2dp;
+	background-color: #091010f8;
+}
+
+choice {
+	display: block;
+	padding: 4dp 12dp;
+}
+
+choice.chosen {
+	color: #dcbc7c;
+}
+
+choice.highlighted {
+	decorator: horizontal-gradient(#dcbc7c38 #dcbc7c00);
+}
+
+choice.dimmed {
+	color: #5d625c;
+}
+
+/* ---- Help ----------------------------------------------------------------------------------------------------------- */
+#help {
+	width: 320dp;
+	margin: 20dp 0 14dp 0;
+	padding: 0 26dp 0 24dp;
+	border-left: 1dp #24322f;
+	overflow-y: auto;
+}
+
+#help h2 {
+	font-size: 22dp;
+	color: #dcbc7c;
+	margin-bottom: 10dp;
+}
+
+#help p {
+	font-size: 17dp;
+	line-height: 1.4;
+	color: #bdbaac;
+	margin-bottom: 9dp;
+}
+
+#help p.note {
+	color: #d6c493;
+}
+
+/* ---- What the keys do ----------------------------------------------------------------------------------------------- */
+#foot {
+	position: relative;
+	height: 46dp;
+	border-top: 1dp #24322f;
+}
+
+#prompts {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	justify-content: center;
+	height: 46dp;
+	font-size: 16dp;
+	color: #98978a;
+}
+
+prompt {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	margin: 0 11dp;
+}
+
+prompt words {
+	margin-left: 4dp;
+}
+
+#version {
+	position: absolute;
+	right: 16dp;
+	top: 13dp;
+	font-size: 14dp;
+	color: #5d625c;
+}
+
+/* ---- A key or mouse button, as its picture (key_glyphs.hpp): the image is as tall as set here ----------------------- */
+keycap {
+	display: block;
+	line-height: 0;
+}
+
+keycap img {
+	display: inline-block;
+	vertical-align: top;
+	height: 30dp;
+	margin: 0 1dp;
+}
+
+slot keycap img {
+	height: 27dp;
+}
+
+/* ---- A controller's button, as its picture (pad_glyphs.hpp): Kenney's fonts, one for each family -------------------- */
+pad {
+	display: block;
+	font-size: 38dp; /* (Kenney's pictures fill about half the letter's height) */
+	line-height: 14dp;
+	position: relative;
+	top: -2dp;
+	color: #e6dcc0;
+}
+
+pad.xbox {
+	font-family: pad-xbox;
+}
+
+pad.playstation {
+	font-family: pad-playstation;
+}
+
+pad.nintendo {
+	font-family: pad-nintendo;
+}
+
+slot pad {
+	font-size: 32dp;
+}
+
+/* ---- Scrollbars: without a width RmlUi's takes the list's whole width ----------------------------------------------- */
+scrollbarvertical {
+	width: 5dp;
+	margin-left: 4dp;
+}
+
+scrollbarvertical slidertrack {
+	background-color: #00000000;
+}
+
+scrollbarvertical sliderbar {
+	background-color: #4a4a38;
+}
+
+scrollbarvertical sliderbar:hover {
+	background-color: #7a683f;
+}

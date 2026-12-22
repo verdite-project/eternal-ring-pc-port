@@ -20,6 +20,9 @@ static int silent_vblanks;
 static double last_pull;
 static int64_t offset; /* the sound's frame at the game's frame 0 */
 static SoundClockStats counts;
+#define FADE 480 /* frames: 10 ms */
+static int held;
+static int fade = FADE; /* FADE: as loud as it is; 0: silent */
 
 static double now_seconds(void) {
 #ifdef _WIN32
@@ -88,6 +91,30 @@ void sound_clock_leave(void) {
     sound_unlock(&lock);
 }
 
+void sound_clock_hold(int on) {
+    sound_lock(&lock);
+    held = on;
+    sound_unlock(&lock);
+}
+
+/* The next frames of the sound, or of the fade to silence, or silence. How many were made. */
+static int render(int16_t *out, int frames) {
+    if (held && fade == 0) {
+        memset(out, 0, (size_t)frames * 2 * sizeof(*out));
+        return frames;
+    }
+    if (held && frames > fade) {
+        frames = fade; /* (the sound after it is kept for later) */
+    }
+    sound_render(out, frames);
+    for (int i = 0; i < frames && (held || fade < FADE); i++) {
+        fade += held ? -1 : 1;
+        out[2 * i] = (int16_t)(out[2 * i] * fade / FADE);
+        out[2 * i + 1] = (int16_t)(out[2 * i + 1] * fade / FADE);
+    }
+    return frames;
+}
+
 void sound_clock_pull(int16_t *out, int frames) {
     double start = now_seconds();
     double busy;
@@ -101,7 +128,7 @@ void sound_clock_pull(int16_t *out, int frames) {
         silent_vblanks = 0;
         last_pull = start;
         device_clock = has_device;
-        sound_render(out, n);
+        n = render(out, n);
         sound_unlock(&lock);
         out += n * 2;
         frames -= n;

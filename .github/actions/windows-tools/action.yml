@@ -1,0 +1,44 @@
+# The Windows jobs' tools: llvm-mingw and Ninja on the PATH, SDL3_DIR for SDL3's MinGW build, GLSLANG for glslang.
+# The downloads' SHA-256 are those of Holyland's packaging/toolchain.lock.
+name: windows-tools
+description: llvm-mingw, Ninja, SDL3 and glslang
+runs:
+  using: composite
+  steps:
+    # 7-Zip, not unzip: some Windows runner images ship Git Bash without unzip.
+    - name: Download llvm-mingw, SDL3 and Ninja
+      shell: bash
+      env:
+        LLVM_MINGW: "20260616"
+        SDL3_VERSION: "3.4.20"
+        NINJA_VERSION: "1.12.1"
+      run: |
+        mkdir -p "$RUNNER_TEMP/tools"
+        cd "$RUNNER_TEMP/tools"
+        lm="llvm-mingw-$LLVM_MINGW-ucrt-x86_64"
+        curl -fsSL -o lm.zip "https://github.com/mstorsjo/llvm-mingw/releases/download/$LLVM_MINGW/$lm.zip"
+        curl -fsSL -o sdl.zip "https://github.com/libsdl-org/SDL/releases/download/release-$SDL3_VERSION/SDL3-devel-$SDL3_VERSION-mingw.zip"
+        curl -fsSL -o ninja.zip "https://github.com/ninja-build/ninja/releases/download/v$NINJA_VERSION/ninja-win.zip"
+        sha256sum -c - <<'SUMS'
+        b9b68a4d276e16fa25802aaba458e4638f64b3884c290aaccdc2d87083b6ca35  lm.zip
+        5d321d3d2d499cfabad3023921e4b56bbec03558060f4e195ce626d200126442  sdl.zip
+        f550fec705b6d6ff58f2db3c374c2277a37691678d6aba463adcbb129108467a  ninja.zip
+        SUMS
+        7z x -y -bso0 -bsp0 lm.zip
+        7z x -y -bso0 -bsp0 sdl.zip
+        7z x -y -bso0 -bsp0 -oninja ninja.zip
+        tools="$(cygpath -m "$RUNNER_TEMP/tools")"
+        echo "$tools/$lm/bin" >> "$GITHUB_PATH"
+        echo "$tools/ninja" >> "$GITHUB_PATH"
+        echo "SDL3_DIR=$tools/SDL3-$SDL3_VERSION/x86_64-w64-mingw32/lib/cmake/SDL3" >> "$GITHUB_ENV"
+    - name: Tool versions
+      shell: bash
+      run: |
+        which clang cmake ninja
+        clang --version
+        cmake --version
+    - name: Install glslang (the build makes the native renderer's shaders)
+      shell: bash
+      run: |
+        /c/msys64/usr/bin/pacman -Sy --noconfirm mingw-w64-x86_64-glslang
+        echo "GLSLANG=C:/msys64/mingw64/bin/glslangValidator.exe" >> "$GITHUB_ENV"

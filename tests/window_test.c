@@ -42,7 +42,7 @@ static int failures;
         }                                                              \
     } while (0)
 
-static int open_now, take_events, events, last_action = -1;
+static int open_now, take_events, events, draws, last_action = -1;
 
 static int is_open(void) {
     return open_now;
@@ -62,6 +62,13 @@ static void action_for_menu(int action) {
     last_action = action;
 }
 
+static void draw_menu(void *sdl_renderer) {
+    int width = 0, height = 0;
+
+    CHECK(SDL_GetCurrentRenderOutputSize(sdl_renderer, &width, &height) && width > 0 && height > 0);
+    draws++;
+}
+
 static void press(SDL_Scancode code) {
     SDL_Event event;
 
@@ -73,7 +80,7 @@ static void press(SDL_Scancode code) {
 }
 
 int main(void) {
-    static const PortWindowMenu menu = {is_open, event_for_menu, action_for_menu};
+    static const PortWindowMenu menu = {is_open, event_for_menu, action_for_menu, draw_menu};
     static uint32_t pixels[640 * 480];
     PortGsFrame frame;
     PortPadState pad;
@@ -120,11 +127,24 @@ int main(void) {
     port_window_present(&frame);
     CHECK(events == 2 && port_controls()->bindings[ACTION_ATTACK][0] == (BINDING_KEY | SDL_SCANCODE_F2));
 
-    /* fullscreen is the window's own */
     take_events = 0;
     press(SDL_SCANCODE_F11);
     port_window_present(&frame);
-    CHECK(last_action == -1);
+    CHECK(last_action == ACTION_FULLSCREEN);
+    CHECK(!port_window_fullscreen());
+    port_window_set_fullscreen(1);
+    CHECK(SDL_SyncWindow(port_window_handle()));
+    port_window_present(&frame);
+    CHECK(port_window_fullscreen());
+    port_window_set_fullscreen(0);
+    CHECK(SDL_SyncWindow(port_window_handle()));
+    CHECK(port_window_refresh_rate() >= 1.0);
+
+    /* the menu is drawn over each picture, over the last one again when there is no new one */
+    draws = 0;
+    memset(&frame, 0, sizeof(frame));
+    port_window_present(&frame);
+    CHECK(draws == 1);
 
     open_now = 1;
     pad = port_input_host_state();

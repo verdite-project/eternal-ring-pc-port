@@ -79,10 +79,20 @@ void port_window_close(void) {
     SDL_Quit();
 }
 
-static void toggle_fullscreen(void) {
-    if (!SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0)) {
+int port_window_fullscreen(void) {
+    return window != NULL && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void port_window_set_fullscreen(int on) {
+    if (window != NULL && port_window_fullscreen() != (on != 0) && !SDL_SetWindowFullscreen(window, on != 0)) {
         port_log("window: %s", SDL_GetError());
     }
+}
+
+double port_window_refresh_rate(void) {
+    const SDL_DisplayMode *mode = window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+
+    return mode != NULL && mode->refresh_rate >= 1.0f ? (double)mode->refresh_rate : 60.0;
 }
 
 /* An event goes to the slot that waits for a key, else to the menu, else it may press one of the port's own actions */
@@ -93,9 +103,7 @@ static void handle_input(const SDL_Event *event) {
         return;
     }
     action = port_controls_host_action(event);
-    if (action == ACTION_FULLSCREEN) {
-        toggle_fullscreen();
-    } else if (action >= 0 && menu != NULL) {
+    if (action >= 0 && menu != NULL) {
         menu->action(action);
     }
 }
@@ -183,7 +191,13 @@ void port_window_present(const PortGsFrame *frame) {
     }
     rect = picture_rect();
     if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer) ||
-        (texture != NULL && !SDL_RenderTexture(renderer, texture, NULL, &rect)) || !SDL_RenderPresent(renderer)) {
+        (texture != NULL && !SDL_RenderTexture(renderer, texture, NULL, &rect))) {
+        port_log("window: %s", SDL_GetError());
+    }
+    if (menu != NULL && menu->draw != NULL) {
+        menu->draw(renderer);
+    }
+    if (!SDL_RenderPresent(renderer)) {
         port_log("window: %s", SDL_GetError());
     }
 }

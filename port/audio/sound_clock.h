@@ -28,6 +28,8 @@ void sound_clock_vblank(uint64_t game_frame);
    game's clock) and keeps the device's thread out */
 void sound_clock_enter(uint64_t game_frame);
 void sound_clock_leave(void);
+/* Held, the device gets silence and the sound's time stands still; it fades out and in again */
+void sound_clock_hold(int on);
 /* The device's thread: the next frames */
 void sound_clock_pull(int16_t *out, int frames);
 

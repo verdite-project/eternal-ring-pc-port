@@ -20,6 +20,8 @@ public:
     VkImage acquire(VkSemaphore &ready, VkSemaphore &drawn);
     void present();
     uint32_t width = 0, height = 0;
+    VkFormat format = VK_FORMAT_UNDEFINED;
+    bool attachable = false; // its images can be drawn on (the menu), not only copied to
 
 private:
     bool make();

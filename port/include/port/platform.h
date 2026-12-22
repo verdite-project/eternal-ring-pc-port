@@ -169,6 +169,7 @@ int port_gs_has_renderer(const char *name);
 /* The window and the renderers closed, before the program exits. Again later does nothing. */
 void port_gs_shutdown(void);
 void port_gs_vblank(void);            /* port/platform/gs.c: the field turns over, the picture is shown */
+void port_gs_show_again(void);        /* the last picture shown in the window again, and its events handled */
 void port_pad_poll(long long vblank); /* port/sdk/libpad.c: read the controller */
 
 /* ---- The disc (port/platform/disc.c) ------------------------------------------------------- */
