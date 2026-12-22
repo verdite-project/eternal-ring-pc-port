@@ -28,6 +28,7 @@
 int port_input_script_add(const char *spec); /* port/include/port/input.h, whose PAD_* are the game's names as well */
 
 static long long play_began = -1;
+static int skip_movies_after; /* what --skip-movies said, while the prologue is left out */
 
 int port_dev_skip_title(void) {
     static int skipped;
@@ -36,6 +37,9 @@ int port_dev_skip_title(void) {
         return 0;
     }
     skipped = 1;
+    /* (the new game's prologue is a movie of nearly two minutes; later movies play) */
+    skip_movies_after = port_options.skip_movies;
+    port_options.skip_movies = 1;
     return 1;
 }
 
@@ -323,6 +327,9 @@ void port_dev_frame(void) {
     }
     if (play_began < 0) {
         play_began = now;
+        if (dev_options.start.stage >= 0) {
+            port_options.skip_movies = skip_movies_after;
+        }
         schedule_presses(0);
         schedule_presses(1);
     }
