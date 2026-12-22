@@ -1405,6 +1405,8 @@ void test_movie() {
     render_stats(&after);
     CHECK(after.gpu_memory <= before.gpu_memory + 4 * 1024 * 1024, "%llu bytes on the GPU, then %llu",
           (unsigned long long)before.gpu_memory, (unsigned long long)after.gpu_memory);
+    CHECK(after.gpu_pictures == before.gpu_pictures || (after.gpu_seconds > 0 && after.gpu_seconds < 10),
+          "%g seconds on the GPU", after.gpu_seconds);
     // Another size, and frames without one until the images are given back
     picture.resize(64 * 64);
     for (int i = 0; i < 700; i++) {
@@ -1655,6 +1657,14 @@ void test_threads() {
     Picture p = read("restarted");
     frames--;
     CHECK(p.r(100, 100) == (frames & 255) && p.b(100, 100) == 9, "after a restart: %08x", p.at(100, 100));
+
+    // The start's own trial, as strict, plain, wide and with many samples as play may ask for; nothing of it is seen after
+    for (int samples : {1, 4, 8}) {
+        settings(samples == 1, [&](RenderSettings &s) { s.samples = samples, s.aspect = samples == 8 ? 32.0f / 9 : 4.0f / 3; });
+        CHECK(render_draws(), "its trial fails with %d samples", samples);
+    }
+    uint32_t one;
+    CHECK(!render_read_picture(1, &one, 1, 1), "the trial's picture stays");
 }
 
 int main(int argc, char **argv) {

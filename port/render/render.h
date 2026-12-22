@@ -322,6 +322,12 @@ bool render_window_queues(void);
 /* Starts again on the same window after RENDER_LOST, with nothing else in render_* running. Texture memory is as it was;
  * meshes, textures and frames are gone. False: this machine's graphics do not come back. */
 bool render_restart(void);
+/* Whether this machine draws at all, and does not only say that it can: a picture as play draws them (the settings' size
+ * and samples, the 2D and the 3D), looked at and forgotten; and every pipeline is made. Before the first frame of the
+ * game's, or after render_restart. False: render_restart or render_shutdown. */
+bool render_draws(void);
+/* The GPU in use and its driver's version. */
+void render_gpu(char *out, size_t size);
 /* Developers: what the last render_show drew. */
 typedef struct {
     uint64_t frame; /* counted from 1 */
@@ -331,6 +337,7 @@ typedef struct {
     float eye[3], ahead[3]; /* the world's camera: its place and the way it looked */
     float turn[2];          /* of that, the hand's turn added to the frames' own */
     double cpu_seconds;    /* to draw it, without the waits */
+    double gpu_seconds;    /* the GPU's own, for the last picture that it has finished; 0: not known */
 } RenderShowing;
 void render_showing(RenderShowing *showing);
 
@@ -342,9 +349,15 @@ typedef struct {
     uint32_t paired, cut, unpaired;  /* instances of the last picture between */
     uint32_t validation_messages;
     uint64_t gpu_memory;
+    double gpu_seconds;     /* RenderShowing's */
+    uint32_t gpu_pictures;  /* how many have been timed so far */
 } RenderStats;
 
 void render_stats(RenderStats *stats);
+/* The GPU in use, and the names of all that could be: returns how many there are, fills in at most `room`. */
+const char *render_gpu_name(void);
+bool render_gpu_is_the_processors(void); /* not a card of its own */
+uint32_t render_gpus(const char **names, uint32_t room);
 
 typedef struct {
     const char *tag;

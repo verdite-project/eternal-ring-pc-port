@@ -48,6 +48,9 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and
   what is in their unused lanes counts too.
+- `--watch` logs what enemies do: each new function an enemy's controller runs, each kind of spell it casts, and the health
+  it and the player lose. `tools/watch_names.py EXE LOG` puts the functions' names in. For fights with bosses: an attack
+  that never ends, or one that never comes, shows there and not in who wins.
 - `--draw-for-dumps` lets the software renderer draw only what the pictures of `--dump-frames` need. Not for pictures
   of menus: the game copies the frame it drew when a menu opens, and that one was skipped, so what is behind the
   menu is wrong.
@@ -73,6 +76,11 @@ renderer cuts triangles that the PS2 leaves out ([render/DESIGN.md](render/DESIG
 `tools/story_test.py --exe EXE --disc DISC --out DIR [--steps A-B]` plays the files of tools/routes/story in order, each
 from the quick save the one before made, and says which did not come to its end. [STORY_PATH.md](STORY_PATH.md) says what
 they go through. After a change that quick saves do not survive, run it from step 1.
+
+With `--routes finale` it plays the end: the four keys in stage 13, the forge in 90, stages 19 to 21, the winged boss of 22,
+the last bosses of 23, the ending in 21, both movies, the title. It begins in stage 13 with the level, things and flags that
+the way before would have given (tools/routes/finale/01_four_keys.txt says which), so it needs no other step. The fights
+are with `safe on`: they check what the bosses do and what their scripts give, not how hard they are.
 
 ## The menus
 
@@ -178,6 +186,10 @@ tested in all it does.
 - Surfaces without a texture of their own (the floor's patches in stage 88, a big square in stage 99) look different in
   the two renderers. The PS2 probably draws them with what is left in its video memory: inferred. In the stages of the
   game none was seen.
+- The last boss swept once and then did nothing for the rest of the fight. Its sweep ends when the sine of a quarter turn is
+  1; the game's threads round toward zero as the EE does, and the host's `sinf` then gave 0.99999994. The library's sines
+  are now rounded to the nearest (port/sdk/libc_ps2.c). That the PS2 gives 1 follows from the library's code and the EE's
+  subtraction, which drops an operand that small; it was not measured on one.
 - What the PS2 answered from memory it should not have read is given a value: the marker of a part that has none (the
   sentries of stage 20 shot from wherever the stack said; now from the part), the floor of a stage without one, a voice
   or sequence of the sound driver that did not load.

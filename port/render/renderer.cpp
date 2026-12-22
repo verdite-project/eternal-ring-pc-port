@@ -232,6 +232,8 @@ public:
     }
     float most_alpha(RenderTexture t, float vertex, bool cut) const;
     void forget_unused();
+    bool all_pipelines();
+    void forget_frames();
 
     // meshes
     RenderMesh make_mesh(const RenderVertex *v, uint32_t nv, const uint32_t *i, uint32_t ni, const RenderMeshPart *p,
@@ -274,6 +276,8 @@ public:
         stats.meshes = uint32_t(meshes_.size() - 1 - free_meshes_.size());
         stats.validation_messages = gpu.validation_messages;
         stats.gpu_memory = gpu.allocated;
+        stats.gpu_seconds = gpu.picture_seconds;
+        stats.gpu_pictures = gpu.pictures_timed;
     }
     void picture_size(const RenderSettings &with, int &w, int &h);
     static float shape_of(const RenderSettings &s) { return s.strict ? 1.0f : std::max(1.0f, s.aspect / (4.0f / 3.0f)); }
@@ -625,6 +629,10 @@ VkPipeline Renderer::pipeline(bool flat, GpuBlend blend) {
     gpu.ok(vkCreateGraphicsPipelines(gpu.device, VK_NULL_HANDLE, 1, &info, nullptr, &p), "vkCreateGraphicsPipelines");
     for (auto &s : stages)
         vkDestroyShaderModule(gpu.device, s.module, nullptr);
+    if (!p) { // (nothing may be drawn without it: the GPU itself would fault. All is made anew, or given up)
+        gpu.lost = true;
+        return VK_NULL_HANDLE;
+    }
     return pipelines_[key] = p;
 }
 
@@ -1478,12 +1486,15 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
                      : alpha_pass == ALPHA_ABOVE_ONE ? GPU_TAKE_FRAME
                                                       : GPU_ADD;
         VkPipeline p = pipeline(is_flat, b);
+        if (!p)
+            return false;
         if (p != bound)
             vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, p);
         bound = p;
         vkCmdSetDepthTestEnable(cmd, z_test);
         vkCmdSetDepthWriteEnable(cmd, z_write);
         vkCmdSetDepthCompareOp(cmd, test);
+        return true;
     };
     auto name_texture = [&](GpuPush &push, RenderTexture tex, bool nearest, bool clamp, bool in_3d, bool cut) {
         push.texture = tex && drawable(tex) ? tex : ~0u;
@@ -1520,7 +1531,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
             const uint32_t flags = push.flags;
             const bool passes = f.above_one && !settings.tags;
             for (int pass = passes ? ALPHA_UP_TO_ONE : ALPHA_ALL; pass < (passes ? ALPHA_PASSES : 1); pass++) {
-                use(true, f.style.blend, pass, VK_COMPARE_OP_ALWAYS, false, false);
+                if (!use(true, f.style.blend, pass, VK_COMPARE_OP_ALWAYS, false, false))
+                    continue;
                 push.flags = flags | FLAG_ALPHA_PASS * uint32_t(pass);
                 send(push);
                 vkCmdDraw(cmd, f.count, 1, f.first_point, 0);
@@ -1554,8 +1566,10 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
             for (int pass = passes ? ALPHA_UP_TO_ONE : ALPHA_ALL; pass < (passes ? ALPHA_PASSES : 1); pass++) {
                 // (the rest is added to pixels that the pass before has given their depth)
                 bool rest = pass == ALPHA_THE_REST;
-                use(false, state.blend, pass, rest && test == VK_COMPARE_OP_GREATER ? VK_COMPARE_OP_GREATER_OR_EQUAL : test,
-                    true, state.depth_write && !again && !rest);
+                if (!use(false, state.blend, pass,
+                         rest && test == VK_COMPARE_OP_GREATER ? VK_COMPARE_OP_GREATER_OR_EQUAL : test, true,
+                         state.depth_write && !again && !rest))
+                    continue;
                 for (const Mesh::Run &run : s.mesh->runs) {
                     const RenderMeshPart &part = s.mesh->parts[run.part];
                     move_back(settings.strict || state.depth != RENDER_DEPTH_GREATER ? 0 : s.layer + run.layer);
@@ -1673,6 +1687,7 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
     }
     const double began = config.now ? config.now() : 0;
     record(cmd, shot);
+    gpu.picture_drawn();
 
     if (to) {
         std::lock_guard<std::mutex> hold(menu_lock);
@@ -1701,7 +1716,8 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
             fit(cmd, from, scaled.format, scaled.width, scaled.height, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, true);
     } else if (picture_.width != uint32_t(width) || picture_.height != uint32_t(height)) {
         scaled = gpu.make_image(VK_FORMAT_R8G8B8A8_UNORM, uint32_t(width), uint32_t(height),
-                                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                                VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                    VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT); // (every image gets a view, which needs it)
         from = scaled.image;
         gpu.barrier(from, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE, 0,
                     TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
@@ -1790,6 +1806,22 @@ RenderShown Renderer::show(const RenderShow &what) {
         showing.turn[1] = shot.turn.up;
     }
     return picture(shot, nullptr, 0, 0);
+}
+
+// All that play draws with, at the samples of the picture made last.
+bool Renderer::all_pipelines() {
+    std::lock_guard<std::mutex> hold(drawing);
+    for (bool flat : {false, true})
+        for (GpuBlend blend : {GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT, GPU_TAKE_FRAME})
+            if (!pipeline(flat, blend))
+                return false;
+    return true;
+}
+
+void Renderer::forget_frames() {
+    std::lock_guard<std::mutex> hold(state);
+    now_ = before_ = kept_ = nullptr;
+    clock.clear();
 }
 
 // The newest capture there is, the frame being built included.
@@ -2025,6 +2057,64 @@ RenderShown render_show(const RenderShow *show) { return self->show(*show); }
 void render_showing(RenderShowing *showing) {
     Hold hold(self->state);
     *showing = self->showing;
+    showing->gpu_seconds = self->gpu.picture_seconds;
+}
+
+void render_gpu(char *out, size_t size) {
+    const VkPhysicalDeviceProperties &p = self->gpu.properties;
+    std::snprintf(out, size, "%s, driver %x", p.deviceName, unsigned(p.driverVersion));
+}
+
+// The left half by the 2D's way, the right by the 3D's
+bool render_draws(void) {
+    constexpr int W = 64, H = 48;
+    static const float identity[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+    static const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
+    std::vector<uint32_t> seen(W * H);
+    RenderFrameInfo info{};
+    RenderStyle2d style{};
+    const RenderPoint2d corners[2] = {{0, 0, 0, 0, 1, {0, 200, 0, 128}}, {320, RENDER_SCREEN_H, 1, 1, 1, {0, 200, 0, 128}}};
+    RenderCamera camera{};
+    memcpy(camera.view, identity, sizeof identity);
+    camera.focal[0] = 512;
+    camera.focal[1] = 256;
+    camera.centre[0] = RENDER_SCREEN_W / 2;
+    camera.centre[1] = RENDER_SCREEN_H / 2;
+    camera.z_scale = 1 << 20;
+    RenderVertex corner[4]{};
+    for (int i = 0; i < 4; i++) {
+        corner[i].position[0] = i & 1 ? 600.0f : 0.0f;
+        corner[i].position[1] = i & 2 ? 400.0f : -400.0f;
+        corner[i].position[2] = 1000;
+        corner[i].normal[2] = -1;
+        corner[i].colour[0] = 200;
+        corner[i].colour[3] = 128;
+    }
+    RenderMeshPart part{};
+    part.index_count = 6;
+    RenderMesh mesh = render_mesh_create(corner, 4, index, 6, &part, 1);
+    RenderInstance in{};
+    in.mesh = mesh;
+    in.bones = &identity;
+    in.bone_count = 1;
+    in.shade = RENDER_SHADE_VERTEX;
+    in.state.depth_write = true;
+    in.tint[0] = in.tint[1] = in.tint[2] = in.tint[3] = 1;
+    in.fog[0] = 255;
+
+    render_frame_begin(&info);
+    render_sprite(&style, corners);
+    in.camera = render_add_camera(&camera, 1);
+    render_draw(&in);
+    render_frame_end();
+    bool good = render_read_picture(1, seen.data(), W, H) && self->all_pipelines();
+    render_mesh_destroy(mesh);
+    self->forget_frames();
+    const uint32_t left = seen[H / 2 * W + W / 2 - 4], right = seen[H / 2 * W + W / 2 + 4];
+    good = good && (left >> 8 & 255) > 100 && (left & 255) < 50 && (right & 255) > 100 && (right >> 8 & 255) < 50;
+    if (!good)
+        self->log("render: it starts, but does not draw");
+    return good;
 }
 
 bool render_restart(void) {
@@ -2058,6 +2148,19 @@ void render_stats(RenderStats *stats) {
     Hold hold(self->state);
     self->count();
     *stats = self->stats;
+}
+
+const char *render_gpu_name(void) { return self->gpu.properties.deviceName; }
+
+bool render_gpu_is_the_processors(void) {
+    return self->gpu.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+}
+
+uint32_t render_gpus(const char **names, uint32_t room) {
+    const auto &all = self->gpu.usable;
+    for (uint32_t i = 0; i < room && i < all.size(); i++)
+        names[i] = all[i].c_str();
+    return uint32_t(all.size());
 }
 
 uint32_t render_tags(RenderTag *tags, uint32_t room) { return self->tags(tags, room); }

@@ -250,6 +250,19 @@ static void report(void) {
              D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places(),
              game_work_state.ring_slot + 1, player_render_work.swings_left, feet, floor.height,
              floor.found ? "" : " (none)", floor.prop ? "prop" : "model", floor.model, floor.kind);
+    Player_FindInteractionTarget(); /* (the frame does it later, and forgot the last frame's) */
+    if (player_render_work.interaction_target != NULL) {
+        ModelInstance *model = player_render_work.interaction_target;
+
+        for (DevKind kind = DEV_PROP; kind <= DEV_ITEM; kind++) {
+            ModelInstance *first = model_of(kind, 0);
+            static const char *const names[] = {"prop", "actor", "item"};
+
+            if (first != NULL && model >= first && model_of(kind, (s32)(model - first)) != NULL) {
+                port_log("dev: in view and in reach: %s %d", names[kind], (int)(model - first));
+            }
+        }
+    }
 }
 
 static void do_action(const DevAction *action) {
@@ -400,6 +413,9 @@ void port_dev_frame(void) {
 
     if (dev_options.float_check) {
         port_dev_float_check();
+    }
+    if (dev_options.watch) {
+        port_dev_watch();
     }
     if (!dev_options.active) {
         return;

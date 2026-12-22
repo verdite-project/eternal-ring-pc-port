@@ -74,7 +74,8 @@ static void usage(FILE *out) {
         "  --headless         no window, and no sound device\n"
         "  --no-audio         no sound device\n"
         "  --renderer NAME    native (Vulkan, drawn from the game's own data), soft (the reference), gs (paraLLEl-GS)\n"
-        "                     or none; soft by default for now\n"
+        "                     or none; the default is the setting's, native, or soft where Vulkan 1.3 does not start\n"
+        "  --gpu NAME         the graphics card that native draws with, by a part of its name\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
         "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
@@ -121,6 +122,7 @@ static void usage(FILE *out) {
         "  --route FILE       (developers) press the pad's buttons so as to follow the way in FILE (docs/STAGES.md)\n"
         "  --console          (developers) commands from standard input, in step with the game (docs/STAGES.md)\n"
         "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
+        "  --watch            (developers) log what enemies do: their steps, spells and health\n"
         "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
         "                     below 200, weapons to 299, rings to 499, then gems)\n"
         "  --do WHEN:WHAT     (developers) at vblank WHEN, or +N: N after play began (docs/STAGES.md; repeatable)\n"
@@ -204,12 +206,14 @@ static void parse_options(int argc, char **argv) {
         {"--invincible", &dev_options.invincible},
         {"--float-check", &dev_options.float_check},
         {"--console", &dev_options.console},
+        {"--watch", &dev_options.watch},
     };
     static const struct {
         const char *name;
         const char **text;
     } texts[] = {
         {"--disc", &port_options.disc},           {"--renderer", &port_options.renderer},
+        {"--gpu", &port_options.gpu},
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
@@ -534,7 +538,7 @@ int main(int argc, char **argv) {
             PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
         }
         /* (the setting stays: a driver's update may be all it needs) */
-        port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
+        port_notice("%s", port_native_refused());
         port_window_close();
         port_options.renderer = "soft";
         port_settings_renderer_is("soft");
