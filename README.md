@@ -4,8 +4,8 @@ A native 64-bit PC port (Windows and Linux) of *Eternal Ring* (FromSoftware, 200
 [eternal-ring-decomp](https://github.com/verdite-project/eternal-ring-decomp) decompilation of the PlayStation 2 game.
 The name is a working name.
 
-**Status:** early. The game's code runs from the title to the opening scene of a new game; nothing past that is tested,
-and there are no movies and no player's renderer yet. See [docs/PLAN.md](docs/PLAN.md).
+**Status:** early. The movies play, and the game's code runs from the title to the opening scene of a new game; nothing past
+that is tested, and there is no player's renderer yet. See [docs/PLAN.md](docs/PLAN.md).
 
 No game data is in this repository. Running the port needs your own disc image of the US release (`SLUS-20015`).
 

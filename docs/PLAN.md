@@ -51,8 +51,8 @@ Kept current by each pull request.
 
 | part | state |
 | --- | --- |
-| Foundation | done: all of the game's code but the movie player compiles for 64 bits and links ([MEMORY_LAYOUT.md](MEMORY_LAYOUT.md): how records with pointers are laid out) |
+| Foundation | done: all of the game's code but the movie player (replaced by `port/movie`) compiles for 64 bits and links ([MEMORY_LAYOUT.md](MEMORY_LAYOUT.md): how records with pointers are laid out) |
 | Boot | the logo, the title, the card's load screen and the opening scene of a new game run on Windows; later play, saving and the other stages are not tested yet |
-| Movies | none: every movie ends at once (`port/sdk/movie.c`) |
+| Movies | done: all six play with picture and sound, in the software reference and the native renderer ([MOVIES.md](MOVIES.md)); the sound not judged by ear yet |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
 | Software reference renderer | complete; checked against paraLLEl-GS on another game's recordings, not yet on Eternal Ring's; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |
