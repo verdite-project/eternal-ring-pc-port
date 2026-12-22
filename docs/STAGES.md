@@ -98,9 +98,16 @@ none.
 It uses `--console`: the game stands still at every vblank it is told to stop at and does what it reads from its
 standard input, one command a line; its answers begin with `> `. `run N`, `hold B[+B]`, `key NAME`, `act ACTION`,
 `device 1|0 BINDING` (a key or a controller's button as `settings.json` names it, on the dummy driver only),
-`do VERB...`, `state` (the game's numbers), `set NAME[.I] N`, `flag N` (a world flag), `texts` (what the last frame
+`do VERB...`, `state` (the game's numbers), `set NAME[.I] N`, `actors` and `spells` (what is in the stage), `actor I WHAT N`
+(health, a hit by the weapon or a spell, an ailment, another step of what it does), `crowd 1|0` (no slot is left for a
+spell or particle), `flag N` (a world flag), `texts` (what the last frame
 wrote, and where), `names` (the disc's tables of things), `card FAULT` (as `--card-fault`, or `ok`), `picture`, `quit`.
 `tools/console.py` is the Python side of it.
+
+`tools/forced_test.py --exe EXE --disc DISC --out DIR [--only NAME]` brings about what a walk seldom does, a run for each
+of its 64 cases: enemies hit in each way they have an answer to, attacks that only chance or distance leads to, spells
+that need a certain target, scenes' commands, rings cast when every slot is taken. It says whether each began, did
+something and ended. `--sounds` wants a sound asked for as well, where the game's code has one.
 
 ## What was run
 
@@ -158,6 +165,10 @@ wrote, and where), `names` (the disc's tables of things), `card FAULT` (as `--ca
   UndefinedBehaviorSanitizer and `--float-check`, clean. 21 of them also with each kind of `--input`. 556 of the pages drawn
   by both renderers: at most 0.40% of a picture differs. Pages of every kind were looked at, those most used also in wide
   windows. There is no PS2 to compare with.
+- `forced_test.py`, all 64 cases: on Windows, with `--sounds`, and on Linux with AddressSanitizer,
+  UndefinedBehaviorSanitizer and `--float-check`, clean after the repair of full slots below. With both renderers side by
+  side the strict pictures of its spells are the same; as they are played, the rays of ring 67 are thinner in the native
+  renderer, because effects have perspective there (`graphics.bent_textures`).
 
 Not run: `rings` in the test stages. What the bosses do in their own fights, the ending and the menus' pages are not
 what the tour is for: see The story and The menus above and [STORY_PATH.md](STORY_PATH.md).
@@ -166,48 +177,35 @@ what the tour is for: see The story and The menus above and [STORY_PATH.md](STOR
 
 Counted 2026-12-22 with clang's coverage, no renderer: every case of `menu_test.py` and `save_test.py`, the plans `walk`,
 `actors`, `duel` and `things` for all stages, `items`, all rings in stage 0, the steps 1 to 14 of the story, the end of the
-game and one boss alone. (Step 14 and that boss, stage 11's, did not come to their end: the route finds no way on.) Of the
-game's 2,765 functions 566 were never entered:
+game and one boss alone, and then `forced_test.py`. Of the game's 2,765 functions 466 were never entered:
 
 - 237 that nothing in the C or in the game's tables refers to: left over in the retail game, as far as this shows.
 - 100 that are empty or belong to the debug menus.
-- **229 that the game can reach, about 4,700 lines. These are untested here.** What they are is read from their names and
-  callers:
+- 129 (2,671 lines) that something refers to. `forced_test.py` was made for 229 of these and enters 100. Who asks for the
+  others was read from the sources, the records of spells and rings, and what stands in every stage and script of the US
+  disc. None of them can be brought about by a player here:
 
 | What | Among them | Why not |
 |---|---|---|
-| The card | `McSave_ShowInsertCard`, `McSave_ShowNoCard` | they are for a PlayStation card or a PocketStation in the slot, which the port never says there is |
-| | `McSave_ShowFormatFailed` | no fault for it can be asked for; a card of the port's is always formatted |
-| Enemies and their attacks | wind zones, `Flyer_DiveDrop`, some reactions of stalkers and guardians to a blow, the turns of `model_combat_*` | no stage has the wind zones; no fight brought the others about |
-| Spells | `FanBolt*`, `WaveSpell_*`, `ClusterSpell_*`, `BurstSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update` | none of the 127 rings casts them, and no enemy was found that does: see below |
-| Particles and effects | `Particle_UpdateRingBurst`, `Particle_UpdateFlyFade`, `Particle_UpdateGlide`, `Particle_UpdateArc` and others | probably of those same spells |
-| Scenes | the camera aimed at someone (`ScriptCameraAim_*`), things that spin (`ScriptOp_Spin*`), `ScriptOp_StopAllVms` | no script that ran asks for them |
-| The native renderer's hooks | `NativeModel_*` | they need a renderer |
+| Kinds of spell that no ring, enemy, script or other spell asks for: 3 to 6, 13, 20, 21, 31, 32, 35, 40 to 42, 44, 97, 126, 127, 141 | `FanSpell*`, `FanBolt*`, `ClusterSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update`, `RadialBurstSpell_Update`, `DustRing_Update` | the disc has no use for them |
+| Kinds of particle in the same case, or that only those spells make | `Particle_UpdateRingBurst`, `Particle_UpdateFlyFade`, `Particle_UpdateGlide`, `Particle_UpdateArc`, `Particle_UpdateChain`, `enemy_w34_i_*`, `item_w44_g_*` | the same |
+| Commands that no script has | `ScriptOp_SpinPropZ`, `ScriptOp_SpinEntityX`, `Y` and `Z`, `ScriptOp_StopAllVms`, `ScriptOp_ShowItemModel`, `save_w32_i_*` | the same. `script_op_wait_input_mask` is in stage 96 alone, a test stage that nothing leads to |
+| Enemy 49, which blows the player about | `WindZone_*` | it stands in no stage |
+| What another choice always comes before | `map_w31_b_move_forward_step`, `model_act_a_step_turn_anim`, `mapobj_act_a_spawn_burst`, `menu_spell_return_zero`, `stage_model_wave_scroll_phase` | the condition is there, but nothing on the disc fulfils it |
+| The ring that costs 24,000 magic | `AuraSpell_Hold` | nobody has more than 999 |
+| The card | `McSave_ShowInsertCard`, `McSave_ShowNoCard`, `McSave_ShowFormatFailed` | for a PlayStation card or a PocketStation in the slot, which the port never says there is, and for a card that is not formatted, which the port's always is |
+| The pad without sticks | `Pad_RequestAnalog` | the port's pad always has them |
+| What needs a renderer, or a movie | `NativeModel_*`, `ModelXform_BuildZyxViewMatrix`, `Movie_IsSkipped` | runs with pictures and movies enter them; this count had none |
+| Nothing calls it | `GsVram_CopyRect`, `map_w31_b_approach_step`, `entity_w46_h_step_*` | |
 
-Of the menus, the shops, the ring forge, the levels, the ailments and the player's death nothing else is left in this list. A
-function that was entered is not thereby tested in all it does.
-
-Since then the end of the game was played with `--routes finale` and some fights beside it, and looked at in both renderers.
-The numbers above are from before that. Of what the list had as probably the bosses':
-
-- **Seen:** the orb of 23 with its children, its shots, sweep and charge; the winged boss's volley and its beam (`HeldOrbSpell`);
-  the drake of 12 with its breath; the diving boss of 18; the first boss's wave (`ForwardShockwave`); the burning
-  blade that ring 320 gives (`BeamEffect`); the death camera.
-- **No caller found:** about 70 functions. The enemies' and the rings' spells are 176 records on the disc, and a kind of
-  spell is cast by a record, by its number in the code, or by a stage's script. Kinds 3, 20, 21, 31, 32, 35, 40 to 42, 44,
-  97, 126, 127 and 141 have none of these (`TripleRingSpell`, `ClusterSpell`, `WaveSpell`, `RadialBurstSpell`,
-  `WindBladeSpell` and others). This was found by reading, not by running.
-- **A record has them, no caller of the record was found:** `FanSpell` with `FanBolt` (1), `StarShotSpell` (166, 173).
-- **Scripts ask for them, not yet seen:** kinds 94 and 95 in stage 12, particle 37 in stage 0.
-- **No stage has the enemy:** 16, 25 and 49 (the wind zones).
-- The winged boss's flinch: a blow at level 99 with weapon 208 is not hard enough for it.
-
-A number compared with an exact value after a sine, a root or a sum was looked for in all of the game: where it ends or starts
-something. Two such places hung on the library's rounding, the orb's sweep and `Sentinel_TurnAndHop`; both go on since the
-sines are rounded to the nearest number. The others count whole steps or have a margin.
+A function that was entered is not thereby tested in all it does.
 
 ## Found on the way
 
+- Spells and particles have 512 slots each. When all are taken the game goes on with NULL, and most callers write into
+  the spell or particle they think they have: at the bottom of the PS2's memory, a crash here. A ring cast then was
+  enough. The same came of a guard of stage 17 hit under its raised snowball while its magic is sealed. Now they get a
+  spare one that nobody looks at (`Spell_OrSpare`, `Particle_Spawn`).
 - A script that a stage does not have was looked for beyond the end of the stage's file (`Script_StartVm`), for as long as
   it took to find its number in whatever lay there. Now the search ends where the scripts do. Only the test stages 24,
   60-69, 88 and 95-97 ask for such scripts.
