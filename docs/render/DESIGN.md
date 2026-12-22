@@ -236,7 +236,8 @@ still the game's: its own view at its own step. Sticks and keys are not led: to 
 past the end and back.
 
 **A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). As lost
-counts, too, one that ran out of memory for a frame, and a window that got no pictures (no swapchain) for 5 seconds. A
+counts, too, one that cannot make a pipeline (drawing without it faults the GPU itself) or ran out of memory for a frame,
+and a window that got no pictures (no swapchain) for 5 seconds. A
 card lost three times, each within 10 seconds of its start, or one that does not start again, is given up: another card
 of the machine goes on in the same run where there is one; else the game writes a quick save unseen, says so and ends.
 
@@ -279,10 +280,10 @@ One spell of the 127 (ring 28: dozens of rings of light over the whole screen) t
 1920x1080 with 4x.
 
 So the defaults hold there but on a large screen, and there **the picture is drawn smaller by itself** (`ease.c` in
-port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of its time where fewer than 60 a second are asked for), 1440 lines, then
-1080, then 2x, then 720 lines, then no anti-aliasing. After a minute in
-which the level above would have taken less than 80% of the time (by its pixels and samples), up by one, and that twice in
-a run at the most, so that it never swings. Never what the player has chosen in the
+port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms (or 93% of
+its time where fewer than 60 a second are asked for), 1440 lines, then 1080, then 2x, then 720 lines, then no
+anti-aliasing. After a minute in which the level above would have taken less than 80% of the time (by its pixels and
+samples), up by one, and that twice in a run at the most, so that it never swings. Never what the player has chosen in the
 menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
 
 Memory: 192 MB at the defaults in a 1920x1080 window, 552 MB at 3840x2160 with 4x (320 MB without), the window's own
