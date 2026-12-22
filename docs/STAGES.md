@@ -181,9 +181,9 @@ game and one boss alone, and then `forced_test.py`. Of the game's 2,765 function
 
 - 237 that nothing in the C or in the game's tables refers to: left over in the retail game, as far as this shows.
 - 100 that are empty or belong to the debug menus.
-- 130 (about 2,670 lines) that something refers to. There were 229; `forced_test.py` was made for them and enters 99. Who asks for the
-  others was read from the sources, the records of spells and rings, and what stands in every stage and script of the US
-  disc. None of them can be brought about by a player here:
+- 130 (about 2,670 lines) that something refers to. There were 229; `forced_test.py` was made for them and enters 99.
+  Who asks for the others was read from the sources, the records of spells and rings, and what stands in every stage and
+  script of the US disc. By that a player cannot bring them about here, but for those that need a renderer or a movie:
 
 | What | Among them | Why not |
 |---|---|---|
