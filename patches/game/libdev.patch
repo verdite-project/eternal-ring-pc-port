@@ -1,0 +1,13 @@
+diff --git a/src/game/libdev/player_stats.c b/src/game/libdev/player_stats.c
+index 8a7683587e0641525974769b56537988b33e0cd3..b6f9449a48fc89226bb95a44bfb0f1979da36d9a 100644
+--- a/src/game/libdev/player_stats.c
++++ b/src/game/libdev/player_stats.c
+@@ -77,7 +77,7 @@ void Player_UpdateElemPower(void) {
+ 
+         for (i = 0; i < 128; i++) {
+             if (ring_owned_counts[i] != 0) {
+-                game_work_state.ring_seen_bits[i / 32] |= 1 << i;
++                game_work_state.ring_seen_bits[i / 32] |= 1u << (i % 32);
+             }
+         }
+     }

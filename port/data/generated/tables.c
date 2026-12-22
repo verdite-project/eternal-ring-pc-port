@@ -227,7 +227,7 @@ static const PortRegion regions[] = {
     {0x00212730, 0xC000, PORT_REGION_RECORDS, item_drop_models, &port_record_ModelInstance, "item_drop_models"},
     {0x0021E880, 0x12000, PORT_REGION_RECORDS, memory_work_buf_primary, &port_record_Particle, "memory_work_buf_primary"},
     {0x00230880, 0x18000, PORT_REGION_RECORDS, entity_model_slots, &port_record_ModelInstance, "entity_model_slots"},
-    {0x002488C0, 0x6000, PORT_REGION_RECORDS, active_actor_slots, &port_record_ActorCtrl, "active_actor_slots"},
+    {0x002488C0, 0x18000, PORT_REGION_RECORDS, active_actor_slots, &port_record_ActorCtrl, "active_actor_slots"},
     {0x002608C0, 0x14000, PORT_REGION_RECORDS, menu_spell_slots, &port_record_Spell, "menu_spell_slots"},
     {0x0032EC70, 0x40, PORT_REGION_POINTERS, model_slot_callbacks, 0, "model_slot_callbacks"},
     {0x0032ECB0, 0x190, PORT_REGION_POINTERS, stage_frame_backup_hooks, 0, "stage_frame_backup_hooks"},

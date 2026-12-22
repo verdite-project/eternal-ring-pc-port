@@ -276,6 +276,44 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 -    } while ((s32)slot < (s32)end);
 +    } while (slot < end);
  }
+diff --git a/src/game/core/main.c b/src/game/core/main.c
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..65e0a8b8515ae0b4ff7ff67dbf320e78a08cf00e 100644
+--- a/src/game/core/main.c
++++ b/src/game/core/main.c
+@@ -21,6 +21,7 @@
+ #include "game/save.h"
+ #include "game/sound.h"
+ #include "game/ui.h"
++#include "port/dev_game.h"
+ 
+ s32 main(void) {
+     s32 from_ending;
+@@ -116,7 +117,8 @@ card_check:
+ title:
+     Texture_PreloadArea();
+ menu:
+-    result = func_00101F20(from_ending);
++    /* PC: --start-stage goes past the title */
++    result = port_dev_skip_title() ? 0 : func_00101F20(from_ending);
+     if (result != 1) {
+         System_ClearWorkBuffers();
+         Movie_PlayText0();
+@@ -153,6 +155,7 @@ new_game:
+     save_camera_anchor.vec1[2] = 0.0f;
+     save_camera_anchor.vec1[3] = 1.0f;
+     Player_UpdateElemPower();
++    port_dev_new_game(); /* PC: --start-stage and --give */
+ load_stage:
+     /* Retail assumes an integer return before reading the saved camera anchor. */
+     CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
+@@ -215,6 +218,7 @@ load_stage:
+ 
+         if (game_work_state.cam_anchor_flag_b == 0) {
+             GameLoop_BeginFrame();
++            port_dev_frame(); /* PC: --do */
+             if (D_0035B844 == 0) {
+                 if (game_work_state.ring_menu_open_timer == 0) {
+                     TimeOfDay_Tick();
 diff --git a/src/game/core/memory.h b/src/game/core/memory.h
 index b7310bfbc37fdde78d2d07adb48c45ecec7d9006..1f8be84fba7b8741bab6df931724fe451013b151 100644
 --- a/src/game/core/memory.h

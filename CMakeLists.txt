@@ -79,6 +79,10 @@ if(ER_SANITIZE)
     add_compile_options(-fsanitize=${ER_SANITIZE} -fsanitize-recover=all -fno-omit-frame-pointer -g)
     add_link_options(-fsanitize=${ER_SANITIZE})
     message(STATUS "Sanitizers: ${ER_SANITIZE}")
+    # (the game's C calls through casts of a function's type everywhere, as the decomp needs it to match: not reported)
+    if(ER_SANITIZE MATCHES "undefined" AND CMAKE_C_COMPILER_ID STREQUAL "Clang")
+        list(APPEND ER_GAME_FLAGS -fno-sanitize=function)
+    endif()
 endif()
 
 # ---- Frame pointers --------------------------------------------------------------------------------
@@ -199,6 +203,12 @@ if(ER_BUILD_GAME)
         # the PS2 runtime's names, pointed at the port's (port/include/port/game_names.h)
         target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     endforeach()
+    # what the developers' options do to the game (port/include/port/dev_options.h): the port's, on the game's headers
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c)
+    target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
+    list(APPEND ER_GAME_TARGETS game_dev)
     add_custom_target(game_code DEPENDS ${ER_GAME_TARGETS})
 
     # static asserts on the records the game lays over one another (docs/MEMORY_LAYOUT.md)
@@ -222,6 +232,8 @@ endif()
 # VU1's arithmetic rounds as the mode it sets says (vu1_internal.h)
 set_source_files_properties(port/platform/vu1.c PROPERTIES COMPILE_OPTIONS "-frounding-math")
 add_library(er_port STATIC
+    port/dev/dev_options.c
+    port/dev/float_check.c
     port/platform/crash_note.c
     port/platform/data_dir.c
     port/platform/data_folder.c
@@ -402,6 +414,7 @@ if(SDL3_FOUND)
         LIBS er_cjson SDL3::SDL3 m)
 endif()
 er_test(data_dir port/platform/data_dir.c)
+er_test(dev_options port/dev/dev_options.c)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
