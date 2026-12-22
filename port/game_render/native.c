@@ -92,7 +92,7 @@ static int easing; /* a processor's own GPU, whose pictures somebody waits for *
 /* Fewer lines or samples, where the GPU has been late for a while */
 static void keep_up(RenderSettings *s, int width, int height) {
     const int size = is_free(SETTING_RESOLUTION), samples = is_free(SETTING_ANTIALIASING);
-    RenderSettings as = *s;
+    RenderSettings as = *s, before;
     RenderStats stats;
 
     if (!easing) {
@@ -108,12 +108,14 @@ static void keep_up(RenderSettings *s, int width, int height) {
         as.height = as.height > height ? height : as.height;
     }
     render_stats(&stats);
+    before = as;
+    ease_apply(&ease, &before, size, samples);
     if (ease_see(&ease, stats.gpu_pictures, stats.gpu_seconds) && ease_down(&ease, &as, size, samples)) {
         RenderSettings then = as;
 
         ease_apply(&ease, &then, size, samples);
-        port_log("native: %.1f ms a picture is too long for this graphics card: %d lines and %dx samples from here on",
-                 stats.gpu_seconds * 1000, then.height, then.samples);
+        port_log("native: this graphics card is too slow for %d lines and %d samples: %d and %d from here on",
+                 before.height, before.samples, then.height, then.samples);
     }
     if (ease.level > 0) {
         ease_apply(&ease, &as, size, samples);
@@ -336,8 +338,10 @@ void port_native_close(void) {
         port_pictures_stop();
         port_pictures_say();
         render_stats(&stats);
-        port_log("native: %u MB of graphics memory, the last picture took %.1f ms of the graphics card's time",
-                 (unsigned)(stats.gpu_memory >> 20), stats.gpu_seconds * 1000);
+        port_log("native: %u MB of graphics memory", (unsigned)(stats.gpu_memory >> 20));
+        if (stats.gpu_pictures > 0) {
+            port_log("native: the last picture took %.1f ms of the graphics card's time", stats.gpu_seconds * 1000);
+        }
         if (settings.tags) {
             say_tags();
         }
