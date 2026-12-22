@@ -1,0 +1,56 @@
+#! --start-stage 13:300,-150,2400,0
+# Stage 13 with the four keys: each on its pedestal, then down the four platforms and to 90. It starts here with the
+# level, the things and the flags that the way before would have given: 13.4 the boss dead, 90.1 stage 90 visited before
+now flag:836:2
+now flag:5761:1
+level 38
+do give:4
+do give:6
+do give:7
+do give:8
+do give:207
+do weapon:207
+do give:324
+do give:51:20
+do give:58:9
+ring 1 324
+safe on
+crossing off
+walk 300 2100 60
+use prop 33 item 8
+until flag13.1 = 1
+until free = 1 within 3000
+walk 2700 -300 60
+use prop 34 item 6
+until flag13.1 = 2
+until free = 1 within 3000
+walk 300 -2700 60
+use prop 35 item 7
+until flag13.1 = 3
+until free = 1 within 3000
+walk -2100 -300 60
+use prop 37 item 4
+until flag13.1 = 4
+until free = 1 within 3000
+wait 700
+# the platforms lie 400 below one another: straight on, not by the search, which would turn at their edges
+walk 1900 -300 40
+do look:90
+now press:up:40
+wait 80
+now press:up:40
+wait 80
+now press:up:40
+wait 80
+now press:up:40
+wait 80
+do look:90
+now press:up:40
+wait 80
+now press:up:40
+wait 80
+now press:up:40
+until stage = 90 within 3000
+until free = 1 within 3000
+save 0
+end
