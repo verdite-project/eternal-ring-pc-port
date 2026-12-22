@@ -1,5 +1,6 @@
 // A crash (port/platform/crash.c): this program starts itself, that run crashes, and what the crash starts is this program
 // again with the same arguments and the words for the page. Nothing is shown. Argument: a folder for the files.
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -8,6 +9,11 @@
 #include <sstream>
 #include <string>
 #include <thread>
+#include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "port/crash.h"
 #include "port/log_file.h"
@@ -33,43 +39,82 @@ std::string read(const std::filesystem::path &path) {
     return all.str();
 }
 
-[[gnu::noinline]] void crash() {
-    volatile int *nowhere = nullptr;
-    *nowhere = 1;
-}
+// (volatile itself: a compiler that knows it is null may drop the write, and gcc did)
+int *volatile nowhere = nullptr;
 
-// The run that crashes, with the page or (a test's run) without
-int crashing(const char *folder, bool page) {
-    if (page) {
+void crash() { *nowhere = 1; }
+
+// The run that crashes. How: "no-page" as in a test's run, "page" as in a player's; "busy" with threads that allocate and
+// write to stderr all the time, and two that crash at once; "locked" with stdio's lock held by a thread for good. By hand:
+// "heap", the system's heap held for good (Windows: no page then, but an end).
+int crashing(const char *folder, const std::string &how) {
+    if (how != "no-page") {
         port_crash_page_on();
     }
     if (port_log_file_start(folder) == 0) {
         return 3;
     }
     std::fprintf(stderr, "the last words\n");
+    std::atomic<int> ready{0};
+    if (how == "busy") {
+        for (int i = 0; i < 4; i++) {
+            std::thread([&ready, i] {
+                for (int n = 0;; n++) {
+                    std::vector<char> some(size_t(100 + 1000 * (n % 50)));
+                    std::fprintf(stderr, "thread %d, %d, %d\n", i, n, int(some[5]));
+                    ready += n == 0;
+                    std::this_thread::sleep_for(std::chrono::microseconds(50));
+                }
+            }).detach();
+        }
+        std::thread([&ready] {
+            while (ready < 4) {
+            }
+            crash();
+        }).detach();
+    }
+    if (how == "locked" || how == "heap") {
+        std::thread([&ready, how] {
+#ifdef _WIN32
+            how == "heap" ? void(HeapLock(GetProcessHeap())) : _lock_file(stderr);
+#else
+            flockfile(stderr);
+#endif
+            ready = 4;
+            std::this_thread::sleep_for(std::chrono::hours(1));
+        }).detach();
+    }
+    while (how != "page" && how != "no-page" && ready < 4) {
+    }
     crash();
     return 4;
 }
 
-void run(const char *program, const char *folder, bool page) {
+void run(const char *program, const char *folder, const std::string &how) {
+    const bool page = how != "no-page";
     const std::filesystem::path shown = std::filesystem::path(folder) / "page.txt";
     std::filesystem::remove(shown);
-    const std::string command = std::string("\"") + program + "\" \"" + folder + "\" " + (page ? "page" : "no-page");
+    const std::string command = std::string("\"") + program + "\" \"" + folder + "\" " + how;
 #ifdef _WIN32
-    CHECK(std::system(("\"" + command + "\"").c_str()) != 0); // (cmd takes the outer quotes away)
+    const int code = std::system(("\"" + command + "\"").c_str()); // (cmd takes the outer quotes away)
 #else
-    CHECK(std::system(command.c_str()) != 0);
+    const int code = std::system(command.c_str());
 #endif
-    for (int i = 0; page && i < 1000 && !std::filesystem::exists(shown); i++) {
+    std::string words;
+    for (int i = 0; page && i < 1000 && (words.empty() || words.back() != '\n'); i++) {
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        words = read(shown);
     }
     const std::string log = read(std::filesystem::path(folder) / PORT_LOG_FILE);
-    CHECK(log.find("the last words\n") != std::string::npos && log.find("crashed: ") != std::string::npos);
+    const int before = failures;
+    CHECK(code != 0);
+    CHECK(log.find("the last words\n") != std::string::npos);
+    CHECK(log.find("crashed: ") != std::string::npos);
     CHECK(std::filesystem::exists(shown) == page);
-    if (page) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100)); // (it may be half written)
-        const std::string words = read(shown);
-        CHECK(words.find("exception 0xC0000005 in crash_test.exe+0x") == 0 || words.find("signal 11, ") == 0);
+    CHECK(!page || words.find("exception 0xC0000005 in crash_test.exe+0x") == 0 || words.find("signal 11, ") == 0);
+    if (failures != before) {
+        std::printf("(%s: code %d, the page's words \"%s\", the log's end:)\n%s\n", how.c_str(), code, words.c_str(),
+                    log.substr(log.size() > 2000 ? log.size() - 2000 : 0).c_str());
     }
 }
 
@@ -78,17 +123,18 @@ void run(const char *program, const char *folder, bool page) {
 int main(int argc, char **argv) {
     const char *why = port_crash_start(argv);
     if (why != nullptr) { // the page
-        std::ofstream(std::filesystem::path(argc == 3 ? argv[1] : ".") / "page.txt") << why;
+        std::ofstream(std::filesystem::path(argc == 3 ? argv[1] : ".") / "page.txt") << why << "\n";
         return std::getenv("ER_CRASH_WHY") != nullptr && std::getenv("ER_CRASH_WHY")[0] != 0;
     }
     if (argc == 3) {
-        return crashing(argv[1], std::string(argv[2]) == "page");
+        return crashing(argv[1], argv[2]);
     }
     const char *folder = argc > 1 ? argv[1] : "crash_test_files";
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
-    run(argv[0], folder, true);
-    run(argv[0], folder, false);
+    for (const char *how : {"page", "no-page", "busy", "locked"}) {
+        run(argv[0], folder, how);
+    }
     std::printf(failures == 0 ? "crash: ok\n" : "crash: %d failed\n", failures);
     return failures != 0;
 }
