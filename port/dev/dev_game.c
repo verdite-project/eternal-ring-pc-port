@@ -256,6 +256,12 @@ static void do_action(const DevAction *action) {
         if (model != NULL) {
             stand_near(model);
         }
+        if (model != NULL && action->kind == DEV_ACTOR) {
+            ActorCtrl *ctrl = &active_actor_slots[action->number];
+
+            port_log("dev: actor %d is enemy %d (updated by %p) at %.0f,%.0f,%.0f", action->number, ctrl->entity_id,
+                     (void *)ctrl->on_update, model->pos[0], model->pos[1], model->pos[2]);
+        }
         break;
     case DEV_KILL:
         for (s32 i = 0; i < stage_control->active_slots; i++) {
