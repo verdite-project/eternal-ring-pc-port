@@ -372,6 +372,48 @@ def samples(folder, vblanks, voices, faults, notes, counts, when):
     counts["seconds"] = len(heard) // RATE
 
 
+ROWS = ("music", "effects", "voice", "movies")
+
+
+def volumes(args):
+    """The rows of the player's menu: each part by itself, and with every row at its own, add up to the whole; half the
+    master is half of it. The opening of a new game has all four."""
+    frames, options = 17000, ["--route", str(TOOLS / "routes/first_play.txt"), *TITLE]
+
+    def one(name):
+        off = [r for r in ROWS if r != name] if name in ROWS else []
+        words = [w for r in off for w in ("--set", f"sound.{r}=0")] + (["--set", "sound.volume=50"] if name == "half" else [])
+        code = record(args, f"volume_{name}", frames, [*options, *words])
+        (args.out / f"volume_{name}/play.rec").unlink(missing_ok=True)
+        if code != 0:
+            sys.exit(f"volume_{name}: the game ended with {code}")
+        return read(args.out / f"volume_{name}/play.wav").astype(np.int32)
+
+    with ThreadPoolExecutor(args.jobs) as pool:
+        whole, half, *parts = pool.map(one, ["whole", "half", *ROWS])
+    faults = []
+    for row, part in zip(ROWS, parts):
+        loud = np.abs(part).max(axis=1) > 100
+        print(f"    {row}: heard for {loud.sum() / RATE:.0f} s of {len(part) / RATE:.0f}, peak {np.abs(part).max()}")
+        if loud.sum() < RATE:
+            faults.append(f"volumes: {row} by itself is not heard")
+    # not to the bit: loud music and effects together drive the SPU2's reverb to its limit, one alone less often
+    whole_parts = sum(parts)
+    free = (np.abs(whole) < 32000).all(axis=1) & (np.abs(whole_parts) < 32000).all(axis=1)
+    share = np.sqrt(((whole - whole_parts)[free].astype(float) ** 2).mean() / (whole[free].astype(float) ** 2).mean())
+    print(f"    the parts' sum differs from the whole by {100 * share:.1f}% of its level")
+    if share > 0.05:
+        faults.append("volumes: the parts' sum is not the whole")
+    off = np.abs(whole - 2 * half).max(axis=1)[free]
+    print(f"    twice the half is the whole to {off.max()}, {np.percentile(off, 99.9):.0f}")
+    if np.percentile(off, 99.9) > 12:
+        faults.append(f"volumes: half the master is not half the sound, by {off.max()}")
+    if not args.keep:
+        for name in ("whole", "half", *ROWS):
+            shutil.rmtree(args.out / f"volume_{name}")
+    return faults
+
+
 def stream_sizes(disc_reader):
     """the voice lines' lengths in frames, by their first sector"""
     out = subprocess.run(disc_reader, capture_output=True, text=True).stdout
@@ -387,6 +429,7 @@ def main():
     parser.add_argument("--scenes", help="some of them, with commas; or patterns: walk_.*")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--disc-driver", action="store_true")
+    parser.add_argument("--volumes", action="store_true", help="only the volume rows of the player's menu, each by itself")
     parser.add_argument("--live", default="--renderer none", help="options for the scene live, such as "
                         "'--renderer native --pictures 240'")
     parser.add_argument("--keep", action="store_true")
@@ -397,6 +440,10 @@ def main():
     args.exe = args.exe.resolve()
     replay = args.exe.with_name("sound_replay" + args.exe.suffix)
     args.sizes = stream_sizes([str(replay), str(args.disc), "--streams"])
+    if args.volumes:
+        faults = volumes(args)
+        print("\n".join(faults) or "volumes: ok")
+        return bool(faults)
     every = scenes(args)
     wanted = [n for n in every if any(re.fullmatch(p, n) for p in args.scenes.split(","))] if args.scenes else DEFAULT
 

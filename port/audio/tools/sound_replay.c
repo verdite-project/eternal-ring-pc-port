@@ -7,6 +7,7 @@
                                                  frame it is made in, every answer to the game and every sample compared
         --disc-wav FILE   the sound of the disc's driver
      sound_replay IMAGE --streams                each voice line's first sector and length
+        --only PART      with the volumes of the others at 0: music, effects, voice or movies
         --from V, --to V    only report the vblanks between (the run is always whole)
 
    The lines of --log, all times in frames of 48 kHz:
@@ -571,6 +572,14 @@ int main(int argc, char **argv) {
             alone.wav = fopen(argv[++i], "wb");
         } else if (i + 1 < argc && strcmp(argv[i], "--disc-wav") == 0) {
             disc_wav = fopen(argv[++i], "wb");
+        } else if (i + 1 < argc && strcmp(argv[i], "--only") == 0) {
+            static const char *const parts[] = {"music", "effects", "voice", "movies"};
+            static const SoundVolume volumes[] = {SOUND_MUSIC, SOUND_EFFECTS, SOUND_VOICE, SOUND_MOVIE};
+
+            i++;
+            for (int k = 0; k < 4; k++) {
+                sound_set_volume(volumes[k], strcmp(argv[i], parts[k]) == 0 ? 1.0f : 0.0f);
+            }
         } else if (i + 1 < argc && strcmp(argv[i], "--from") == 0) {
             report_from = strtoull(argv[++i], NULL, 10);
         } else if (i + 1 < argc && strcmp(argv[i], "--to") == 0) {
