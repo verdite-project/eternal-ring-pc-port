@@ -611,8 +611,71 @@ void test_floor() {
         }
 }
 
+// Textures laid without depth (flat_texture). The PS2 bends them the more, the larger a triangle is; the same surface cut
+// into many small ones shows where they belong, with its rule. That is what the normal picture has to look like, light
+// and all: a layer of light whose texture is bright at one end adds up another amount when it is bent.
+void test_bent() {
+    RenderCamera cam = game_camera();
+    std::vector<uint32_t> ramp(256 * 256);
+    for (uint32_t i = 0; i < ramp.size(); i++)
+        ramp[i] = rgba(i & 255, i >> 8, (i & 255) * (i >> 8) / 255, 128);
+    const RenderTexture tex = render_texture_rgba(ramp.data(), 256, 256);
+    // A slanted sheet, five times as far at one side as at the other, of cells x cells squares
+    const auto sheet = [&](int cells) {
+        std::vector<RenderVertex> v;
+        std::vector<uint32_t> index;
+        for (int y = 0; y <= cells; y++)
+            for (int x = 0; x <= cells; x++) {
+                RenderVertex q{};
+                q.uv[0] = 0.05f + 0.9f * x / cells;
+                q.uv[1] = 0.05f + 0.9f * y / cells;
+                q.uv[2] = 1;
+                q.position[0] = -150 + 500.0f * x / cells;
+                q.position[1] = -100 + 200.0f * y / cells;
+                q.position[2] = 300 + 1200.0f * x / cells;
+                q.colour[0] = q.colour[1] = q.colour[2] = q.colour[3] = 128;
+                v.push_back(q);
+                if (const uint32_t i = uint32_t(v.size() - 1), row = uint32_t(cells + 1); x < cells && y < cells)
+                    index.insert(index.end(), {i, i + 1, i + row, i + row, i + 1, i + row + 1});
+            }
+        RenderMeshPart part{0, uint32_t(index.size()), tex, false};
+        return render_mesh_create(v.data(), uint32_t(v.size()), index.data(), uint32_t(index.size()), &part, 1);
+    };
+    const RenderMesh whole = sheet(1), cut = sheet(48);
+    const auto draw = [&](RenderMesh mesh, bool bent, const char *name) {
+        settings(false, [&](RenderSettings &x) { x.bent_textures = bent; });
+        begin(20, 20, 20);
+        RenderInstance in = instance_of(mesh, render_add_camera(&cam, 1));
+        in.flat_texture = true;
+        in.state.blend = RENDER_ADD;
+        render_draw(&in);
+        render_frame_end();
+        return read(name);
+    };
+    const Picture truth = draw(cut, true, "bent_truth"), normal = draw(whole, false, "bent_normal"),
+                  ps2 = draw(whole, true, "bent_ps2");
+    const auto against = [&](const Picture &p, double &off, double &light) {
+        off = light = 0;
+        for (int y = 0; y < p.h; y++)
+            for (int x = 0; x < p.w; x++) {
+                const int by[3] = {p.r(x, y) - truth.r(x, y), p.g(x, y) - truth.g(x, y), p.b(x, y) - truth.b(x, y)};
+                off += std::max({std::abs(by[0]), std::abs(by[1]), std::abs(by[2])}) > 6;
+                light += by[0] + by[1] + by[2];
+            }
+        off *= 100.0 / (p.w * p.h);
+        light /= 3.0 * p.w * p.h;
+    };
+    double off, light;
+    against(normal, off, light);
+    CHECK(off < 0.5 && std::fabs(light) < 0.2, "textures with depth: %.2f%% of the picture off, light %+.2f", off, light);
+    against(ps2, off, light);
+    CHECK(off > 10 && std::fabs(light) > 1, "bent as on the PS2: only %.2f%% off, light %+.2f", off, light);
+    printf("bent as on the PS2: %.1f%% of the picture off, light %+.2f\n", off, light);
+}
+
 void test_meshes() {
     test_floor();
+    test_bent();
     settings(true);
     RenderCamera cam = game_camera();
 

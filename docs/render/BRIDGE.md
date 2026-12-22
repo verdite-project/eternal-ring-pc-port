@@ -94,6 +94,20 @@ What is left, and named:
 - **Textures without depth.** All that the CPU builds (people, effects, the sky, not shadows) carries Q 1, so its textures bend at
   the triangles' edges: the planks of the boat have kinks. The strict picture has that. The normal one is right, and
   `RenderSettings.bent_textures` brings the PS2's look back.
+  Large layers of light change the most: in the fight with stage 1's boss (story step 3) the glow is wider and brighter as
+  played than in soft, and the water's rings are whole circles, not broken arcs. Judged by the PS2's own rule on the same
+  effects with every triangle cut into 16 x 16 or 24 x 24, where next to nothing is left to bend (share of 40x28 cells off by more than
+  20, and light over the whole picture, both against that):
+
+  | step 3, vblank | the PS2's | ours |
+  | --- | --- | --- |
+  | 4560 | 8.75%, light -6.78 | 0.00%, -0.02 |
+  | 5200 | 6.34%, -4.40 | 0.00%, 0.00 |
+  | 5560 | 19.46%, -5.08 | 0.00%, 0.00 |
+
+  So the light is what the effect has, not more; the strict pictures of the three are at 0.00 to 0.01% of pixels, and with
+  `bent_textures` the played ones at 0.00 to 0.09%. The body of stage 13's boss (step 19, up to 10.98%) is the same: with the
+  same cuts ours and the PS2's rule agree to 0.00%. `render_test meshes` holds it with a made-up sheet of light.
 - **Letters read without a filter** whose lines fall just between two texels: soft takes one, the native renderer the other.
 - **Palettes not loaded.** The arms of stage 88's ogres have a TEX0 with CLD 0, "keep the palette there is": the PS2 draws
   them in that of whatever came before, each arm another. The native renderer gives every texture its own. With
