@@ -27,12 +27,14 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   `give:ID[:COUNT]`, `weapon:ID`, `script:ID`, `touch:KIND:I`, `near:KIND:I`, `goto:X,Y,Z[,YAW[,PITCH]]`, `kill[:I]`,
   `hurt:N`, `gain:EXPERIENCE`, `press:BUTTON[+BUTTON][:HOLD]`, `save:PLACE` (opens the save screen, as a save point),
   `flag:N[:VALUE]` (one of the world's flags; -1 only logs it), `look:DEGREES`, `survey` (the stage's light, fog and
-  floors, and the floor under each entrance), `report`;
+  floors, and the floor under each entrance), `enemycast:I:SPELL` (actor I casts one of the enemies' spells at the player;
+  without I and SPELL it logs them all), `report`;
   KIND is `prop`, `actor`, `item` or `model`.
 - `--route FILE` walks by itself: it looks at the game's floors, walls and people for a way, and presses the pad's
   buttons to go it, nothing else. One a line: `stage N` (wait until that stage is being played), `walk X Z [NEAR [FLOOR]]`
   (FLOOR: the height of the floor to arrive on, where storeys lie over each other),
-  `meet X Z [NEAR]` (the same, or until a scene begins on the way), `face X Z`, `use prop|actor|item N` (goes there and presses cross), `talk` (cross until the player is free again),
+  `meet X Z [NEAR]` (the same, or until a scene begins on the way), `face X Z`, `use prop|actor|item N` (goes there and presses cross), `use drop ID` (takes the
+  thing of kind ID that an enemy left), `talk` (cross until the player is free again),
   `fight on|well|off` (what comes near is fought; `well` casts the worn ring and eats herbs too), `press B[+B][@LATER] ...`, `wait N`, `controls modern` (from there on it plays by
   the port's own actions and the mouse, as `--act` and `--mouse`); `#` starts a comment. It stops the
   program when there is no way on or the player dies. Each press is in the log; `tools/route_presses.py` makes a file
@@ -41,8 +43,9 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - A route also takes these, for longer chains (port/dev/story.c): `do VERB...` (any action of `--do`, once the player is
   free) and `now VERB...` (at once), `check NAME OP N`, `until NAME OP N [within V]` (presses cross through what is said
   meanwhile), `boss ACTOR [spells] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low),
-  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has), `level N` (gives the experience for it), `hour N` (sets the game's clock),
-  `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
+  `item ID` (uses it on nothing), `ring SLOT ID` (6 to 10: the rings only worn) (wears one the player has), `level N` (gives the experience for it), `hour N` (sets the game's clock),
+  `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save), `die [within V]` (stands there
+  until something has killed the player; the lines after it are for the game begun next), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
   `awakeI`, `statusI` of actor I, `stage`, `free`, `level`, `hp`, `menu`, `message`. What does not come true in time
   stops the program with the state it was in.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
