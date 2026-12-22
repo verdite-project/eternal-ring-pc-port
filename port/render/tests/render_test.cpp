@@ -3,6 +3,7 @@
 // of it is a failure. Exit 77: no Vulkan 1.3 here, which is
 // a failure when ER_RENDER_NEEDS_GPU is set (CI, where a software Vulkan is installed).
 #include "render.h"
+#include "ui.h"
 #include "scene.h"
 #include "texmem.h"
 
@@ -886,8 +887,64 @@ void time_speed() {
 
 // ---- window: pictures handed to a window that is never shown ----
 
+// The player menu's triangles over the picture as a window shows it
+ui::Frame menu_frame(int w, int h) {
+    ui::Frame f;
+    f.width = w;
+    f.height = h;
+    f.vertices = {{0, 0, 60, 0, 0, 128, 0, 0}, {40, 0, 60, 0, 0, 128, 0, 0}, {0, 40, 60, 0, 0, 128, 0, 0},
+                  {40, 40, 60, 0, 0, 128, 0, 0}, {0, 0, 255, 255, 255, 255, 0, 0}, {20, 0, 255, 255, 255, 255, 1, 0},
+                  {0, 20, 255, 255, 255, 255, 0, 1}, {20, 20, 255, 255, 255, 255, 1, 1}};
+    f.indices = {0, 1, 2, 2, 1, 3, 0, 1, 2, 2, 1, 3};
+    f.draws.push_back({0, 6, 0, 0, 100, 100, false, {}});
+    f.draws.push_back({6, 6, 4, 7, 300, 100, true, {300, 100, 10, 20}});
+    return f;
+}
+
+void test_menu() {
+    settings(false, [](RenderSettings &s) { s.width = 640, s.height = 480; });
+    const int w = 900, h = 480;
+    std::vector<uint32_t> pixels(size_t(w) * h);
+    CHECK(!render_read_window(1, pixels.data(), w, h), "a window's picture before any frame");
+    begin(100, 200, 40);
+    render_frame_end();
+    ui::Frame f = menu_frame(w, h);
+    ui::TextureUpload up;
+    up.id = 7;
+    up.width = up.height = 1;
+    up.rgba = {0, 0, 250, 255};
+    f.uploads.push_back(up);
+    render_ui(&f);
+    CHECK(render_read_window(1, pixels.data(), w, h), "no window's picture");
+    auto at = [&](int x, int y) { return pixels[size_t(y) * w + size_t(x)] & 0xFFFFFF; };
+    CHECK(at(10, 240) == 0 && at(890, 240) == 0, "no black at the sides: %06X %06X", at(10, 240), at(890, 240));
+    CHECK(at(450, 240) == 0x28C864, "the picture: %06X", at(450, 240));
+    CHECK(at(105, 120) == 0x00003C, "the menu over the black: %06X", at(105, 120));
+    CHECK(at(139, 139) == (0x14 << 16 | 0x64 << 8 | 0x6E) || at(139, 139) == (0x14 << 16 | 0x64 << 8 | 0x6D),
+          "the menu's shade over the picture: %06X", at(139, 139));
+    CHECK(at(305, 110) == 0xFA0000, "the texture: %06X", at(305, 110));
+    CHECK(at(315, 110) == 0x28C864, "drawn outside its clip: %06X", at(315, 110));
+    // The game's own picture never has it
+    std::vector<uint32_t> own(640 * 480);
+    CHECK(render_read_picture(1, own.data(), 640, 480) && (own[size_t(120) * 640 + 180] & 0xFFFFFF) == 0x28C864,
+          "the menu is in the game's picture");
+    // The texture stays without a new upload, goes when let go of, and nothing is left with no menu
+    f.uploads.clear();
+    f.releases = {7};
+    render_ui(&f);
+    CHECK(render_read_window(1, pixels.data(), w, h) && at(305, 110) == 0xFA0000, "the texture did not stay");
+    f.releases.clear();
+    render_ui(&f);
+    CHECK(render_read_window(1, pixels.data(), w, h) && at(305, 110) == 0x28C864, "the texture is still there");
+    render_ui(nullptr);
+    CHECK(render_read_window(1, pixels.data(), w, h) && at(110, 110) == 0, "the menu is still there");
+}
+
 void test_window() {
 #ifdef RENDER_SDL
+    ui::Frame menu = menu_frame(800, 450);
+    menu.draws.pop_back();
+    render_ui(&menu);
     for (int i = 0; i < 12; i++) {
         settings(false, [&](RenderSettings &s) { s.vsync = i % 2 != 0; });
         begin(uint8_t(i * 20), 0, 0);
@@ -909,7 +966,8 @@ void test_window() {
 int main(int argc, char **argv) {
     std::map<std::string, void (*)()> groups = {
         {"memory", test_memory}, {"between", test_between}, {"meshes", test_meshes}, {"blends", test_blends},
-        {"flat", test_flat},     {"frames", test_frames},   {"window", test_window}, {"speed", time_speed}};
+        {"flat", test_flat},     {"frames", test_frames},   {"menu", test_menu},
+        {"window", test_window}, {"speed", time_speed}};
     std::string group = argc > 1 ? argv[1] : "";
     RenderConfig config{};
     for (int i = 2; i + 1 < argc; i++) {
@@ -920,7 +978,7 @@ int main(int argc, char **argv) {
     }
     if (!groups.count(group)) {
         printf(
-            "usage: er_render_test memory|between|meshes|blends|flat|frames|window|speed [--dump DIR] [--gpu NAME]\n");
+            "usage: er_render_test memory|between|meshes|blends|flat|frames|menu|window|speed [--dump DIR] [--gpu NAME]\n");
         return 2;
     }
     bool gpu = group != "memory" && group != "between";
