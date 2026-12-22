@@ -540,6 +540,13 @@ if(ER_BUILD_GAME)
     target_link_options(drafts_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
     target_link_libraries(drafts_test PRIVATE er_port m)
     add_test(NAME drafts COMMAND drafts_test)
+    add_executable(game_sound_test tests/game_sound_test.c ${ER_OBJECTS})
+    target_compile_options(game_sound_test PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(game_sound_test PRIVATE port/include ${ER_SRC}/include ${ER_SRC}/src/game)
+    target_link_options(game_sound_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
+    target_link_libraries(game_sound_test PRIVATE er_port m)
+    add_test(NAME game_sound COMMAND game_sound_test)
 endif()
 
 # ---- No error boxes on Windows (port/platform/no_error_boxes.c) ---------------------------------------
