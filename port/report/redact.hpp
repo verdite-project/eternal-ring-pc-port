@@ -19,7 +19,8 @@ struct Redaction {
 // e-mail addresses as <e-mail>. Words compare without case, and '/' as '\': Windows' folders are written either way.
 std::string redact(std::string_view text, const std::vector<Redaction> &words);
 
-// This player's: the data folder, the home folder and the user's name
+// This player's: the data folder, the home folder, the user's name and the computer's (not one that every such computer
+// has, as "steamdeck" or "fedora")
 std::vector<Redaction> private_words(const char *data_folder);
 
 } // namespace report

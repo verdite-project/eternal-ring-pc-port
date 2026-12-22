@@ -3,15 +3,19 @@
 
 #include <SDL3/SDL.h>
 
+#include <filesystem>
 #include <fstream>
 #include <sstream>
 
+#include "../report/report_link.hpp"
 #include "rows_rml.hpp"
 
 extern "C" {
 #include "port/log_file.h"
 #include "port/platform.h"
+#include "port/problem_report.h"
 #include "port/stopped_page.h"
+#include "port/window.h"
 }
 
 namespace ui {
@@ -33,7 +37,7 @@ std::string last_lines(const std::string &text, int lines) {
 }
 
 StoppedPage::StoppedPage(const std::string &why, const std::string &log)
-    : page_("stopped.rml", {"again", "folder", "close"}) {
+    : page_("stopped.rml", {"again", "report", "folder", "close"}) {
     if (!ready()) {
         return;
     }
@@ -54,37 +58,16 @@ StoppedPage::Wants StoppedPage::event(const SDL_Event &event) {
     case 0:
         return Wants::again;
     case 1:
-        return Wants::folder;
+        return Wants::report;
     case 2:
+        return Wants::folder;
+    case 3:
     case Page::CLOSED:
         return Wants::close;
     default:
         return Wants::nothing;
     }
 }
-
-namespace {
-
-void open_folder(const std::string &folder) {
-    std::string link = "file://";
-    link += folder.empty() || folder[0] != '/' ? "/" : ""; // (C:\...)
-    for (char c : folder) {
-        if (c == '\\') {
-            link += '/';
-        } else if (c == ' ' || c == '%' || c == '#' || c == '?') {
-            char code[4];
-            std::snprintf(code, sizeof(code), "%%%02X", unsigned(static_cast<unsigned char>(c)));
-            link += code;
-        } else {
-            link += c;
-        }
-    }
-    if (!SDL_OpenURL(link.c_str())) {
-        port_log("the log's folder does not open: %s", SDL_GetError());
-    }
-}
-
-} // namespace
 
 } // namespace ui
 
@@ -108,8 +91,16 @@ extern "C" PortStopped port_stopped_page(const char *why, const char *folder) {
                 switch (page.event(event)) {
                 case ui::StoppedPage::Wants::again:
                     return PORT_STOPPED_AGAIN;
+                case ui::StoppedPage::Wants::report: {
+                    char message[1024] = "";
+                    port_report_crash(why, folder, message, sizeof(message));
+                    page.say(message);
+                    break;
+                }
                 case ui::StoppedPage::Wants::folder:
-                    ui::open_folder(folder);
+                    if (!port_window_open_link(report::file_link(std::filesystem::path(folder).generic_string()).c_str())) {
+                        port_log("the log's folder does not open: %s", SDL_GetError());
+                    }
                     break;
                 case ui::StoppedPage::Wants::close:
                     return PORT_STOPPED_CLOSED;

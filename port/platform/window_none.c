@@ -70,6 +70,17 @@ int port_window_unseen(void) {
     return 1;
 }
 
+void port_window_describe(char *out, size_t size) {
+    if (size > 0) {
+        out[0] = 0;
+    }
+}
+
+int port_window_open_link(const char *link) {
+    (void)link;
+    return 0;
+}
+
 void port_window_say_fatal(const char *text) {
     (void)text; /* (it is in the log) */
 }

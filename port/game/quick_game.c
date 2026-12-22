@@ -191,6 +191,10 @@ static void try_load(void) {
     }
 }
 
+void port_quick_here(PortQuickInfo *info) {
+    *info = describe();
+}
+
 void port_quick_play_frame(void) {
     if (loading) {
         PortQuickInfo info = describe();
@@ -212,7 +216,7 @@ void port_quick_play_frame(void) {
 
 int port_quick_title_frame(void) {
     if (port_quick_wanted() == PORT_QUICK_SAVE) {
-        port_quick_refuse("only in play");
+        port_quick_refuse(PORT_QUICK_ONLY_IN_PLAY);
     }
     return port_quick_wanted() == PORT_QUICK_LOAD;
 }

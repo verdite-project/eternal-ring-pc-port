@@ -28,6 +28,8 @@
 #include "port/platform.h"
 #include "port/play_priority.h"
 #include "port/play_input.h"
+#include "port/problem_report.h"
+#include "port/quick_game.h"
 #include "port/quicksave.h"
 #include "port/save_data.h"
 #include "port/savestate.h"
@@ -541,6 +543,7 @@ int main(int argc, char **argv) {
     /* a headless run is silent */
     port_sound_describe = port_dev_describe_sounds;
     port_menu_sound_play = port_game_menu_sound;
+    port_report_here = port_quick_here;
     if (dev_options.console) {
         port_console_start();
     }

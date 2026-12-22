@@ -4,6 +4,13 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
+#include <fstream>
+
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace report {
 namespace {
@@ -110,6 +117,48 @@ const char *variable(const char *first, const char *second) {
     return value != nullptr && value[0] != 0 ? value : std::getenv(second);
 }
 
+std::string computer_name() {
+#ifdef _WIN32
+    char name[MAX_COMPUTERNAME_LENGTH + 1] = {};
+    DWORD size = sizeof(name);
+    return GetComputerNameA(name, &size) ? name : "";
+#else
+    char name[256] = {};
+    return gethostname(name, sizeof(name) - 1) == 0 ? name : "";
+#endif
+}
+
+// A name the system gave the computer, which says nothing of who has it, and would take the system's own out of a text
+bool default_name(const std::string &computer) {
+    std::string system;
+#ifndef _WIN32
+    std::ifstream release("/etc/os-release");
+    for (std::string line; std::getline(release, line);) {
+        if (line.compare(0, 3, "ID=") == 0) {
+            system = line.substr(3);
+            system.erase(std::remove(system.begin(), system.end(), '"'), system.end());
+        }
+    }
+#endif
+    for (std::string_view name : {std::string_view("localhost"), std::string_view("localhost.localdomain"),
+                                  std::string_view("steamdeck"), std::string_view(system)}) {
+        if (computer.size() == name.size() && same_letters(computer, 0, name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// As settings.json writes a folder of Windows
+std::string json_escaped(const std::string &folder) {
+    std::string out;
+    for (char c : folder) {
+        out += c;
+        out += c == '\\' ? "\\" : "";
+    }
+    return out;
+}
+
 } // namespace
 
 std::vector<Redaction> private_words(const char *data_folder) {
@@ -119,11 +168,26 @@ std::vector<Redaction> private_words(const char *data_folder) {
         // (a folder of one letter or two is a root: "/", "C:")
         if (word != nullptr && std::string_view(word).size() > (whole ? 1u : 3u)) {
             words.push_back({word, stand_in, whole});
+            const std::string escaped = json_escaped(word);
+            if (escaped != word) {
+                words.push_back({escaped, stand_in, whole});
+            }
         }
     };
     add(data_folder, "<data folder>", false);
     add(home, "~", false);
     add(user, "<user>", true);
+    if (home != nullptr) { // (Windows cuts the folder's name short: not always the user's)
+        const std::string_view folder(home);
+        const size_t slash = folder.find_last_of("/\\");
+        if (slash != std::string_view::npos && slash > 0) {
+            add(std::string(folder.substr(slash + 1)).c_str(), "<user>", true);
+        }
+    }
+    const std::string computer = computer_name();
+    if (!default_name(computer)) {
+        add(computer.c_str(), "<computer>", true);
+    }
     return words;
 }
 
