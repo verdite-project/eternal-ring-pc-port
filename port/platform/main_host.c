@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "port/crash_note.h"
+#include "port/console.h"
 #include "port/dev_options.h"
 #include "port/disc_check.h"
 #include "port/disc_page.h"
@@ -543,6 +544,9 @@ int main(int argc, char **argv) {
     }
     /* a headless run is silent */
     port_sound_describe = port_dev_describe_sounds;
+    if (dev_options.console) {
+        port_console_start();
+    }
     port_sound_init(!port_options.headless && !port_options.no_audio);
     if (!port_options.headless) {
         port_play_process();

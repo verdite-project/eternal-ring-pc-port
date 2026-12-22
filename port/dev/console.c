@@ -67,11 +67,9 @@ void port_console_text(char kind, int x, int y, int end_x, int end_y, int unknow
 }
 
 /* the game reads its pad once a frame, before it draws */
-void port_console_frame(void) {
-    if (dev_options.console) {
-        writing ^= 1;
-        text_count[writing] = 0;
-    }
+static void frame_begins(void) {
+    writing ^= 1;
+    text_count[writing] = 0;
 }
 
 static void put_string(const char *text) {
@@ -395,13 +393,10 @@ static int command(char *line, long long vblank) {
     return 1;
 }
 
-void port_console_vblank(long long vblank) {
+static void at_vblank(long long vblank) {
     static char line[256];
 
-    if (!dev_options.console || vblank <= 0) {
-        return;
-    }
-    if (vblank >= ask_at) {
+    if (vblank > 0 && vblank >= ask_at) {
         uint32_t mode = port_host_float_begin();
 
         printf("> at %lld\n", vblank);
@@ -415,4 +410,9 @@ void port_console_vblank(long long vblank) {
         fflush(stdout);
         port_host_float_end(mode);
     }
+}
+
+void port_console_start(void) {
+    port_pad_at_vblank = at_vblank;
+    port_pad_at_read = frame_begins;
 }

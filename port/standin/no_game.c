@@ -15,11 +15,7 @@ void port_dev_describe_sounds(void (*line)(const char *text)) {
     (void)line;
 }
 
-void port_console_vblank(long long vblank) {
-    (void)vblank;
-}
-
-void port_console_frame(void) {
+void port_console_start(void) {
 }
 
 int port_dev_list_stages(void) {
