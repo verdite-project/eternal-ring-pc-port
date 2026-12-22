@@ -82,6 +82,9 @@ What is left, and named:
   units away (TEX1's K is -10, so the level is above 0 from W = 1024 on). The native renderer makes its own, and its
   strict picture reads the full size only: up to 7% of the boat scene, all of it speckle on the cliffs. With
   `ER_SOFT_NO_MIPMAPS=1` soft leaves them out too, and the difference goes.
+- **Walls, ceilings, water and leaves next to the eye.** The PS2 drops their triangles and one sees through; ours are cut at
+  the eye and stay. Only pictures as they are played have it (`--compare soft --as-played`): in duels in every stage, 360
+  of 19,458 pictures had more than 5% of their cells off, nearly all for this. The rest were spells, since mended.
 - **Textures without depth.** All that the CPU builds (people, effects, the sky, not shadows) carries Q 1, so its textures bend at
   the triangles' edges: the planks of the boat have kinks. The strict picture has that. The normal one is right, and
   `RenderSettings.bent_textures` brings the PS2's look back.

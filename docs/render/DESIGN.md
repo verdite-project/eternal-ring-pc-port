@@ -112,22 +112,29 @@ rule is the other way round.
 ## Clipping, fog, interpolation
 
 The PS2 drops triangles that reach behind the eye or past its drawing range; the GPU clips them, which is right for walls,
-floors and what the player holds. **People and monsters keep the PS2's rules**: clipped, one at arm's length would cover
-the picture with the inside of its skin, and the player could not see what is behind.
+floors and what the player holds. **People, monsters and effects keep the PS2's rules**: clipped, one at arm's length, or
+a spell that starts at the player's hand, would cover the picture with its inside.
 
 - `Model_DrawLitTexturedStrips` leaves out a whole part none of whose corners is on the screen or just beside it
   (350 pixels to a side, 150 lines up or down). `leave_out_parts` does the same, once for a step of the game, so all
   pictures up to the next step agree. One that lies wholly off to one side is kept: it covers nothing, and a wide picture
   may show it.
+- Effects are models of the particle pool with three kinds of drawer. `Model_DrawProjectedStrips` (models of linked parts:
+  shields, blades, beasts) leaves out parts by the same rule. The two fogged drawers leave out a part that is wholly in
+  nothing but fog. The two textured ones leave out no part. `NATIVE_LEAVES_*` says which.
 - `whole_triangles` drops a triangle with a corner too near or out of range, in every picture by itself: as somebody
   walks up, each triangle goes once. The drawers of strips give up at 16 units, not at 1 (`early_near`): they hold a Z in
   sixteenths against 0xFFFFFF.
 
+The strict picture always dropped them, so only pictures as they are played show a fault here: `--as-played`.
 Found in stages 60 to 62, where a turn at a boss gave pictures up to 95% off; with the rules stage 61's 32 are at 0.0%.
 
 Fog is worked out per pixel by the same formula. Vertex colours are
 interpolated in the triangle's plane; the PS2's go linearly over the screen, which makes shading slide on large slanted
 triangles as the camera moves. `strict` restores dropping, per-vertex fog and the PS2's colours.
+
+Spells add dozens of faint layers. What adds to the picture is therefore cut off to whole numbers as on the GS, in played
+pictures too: rounded, a flash was 20 levels brighter all over (duels in stages 11 and 12).
 
 ## Reading the frame
 

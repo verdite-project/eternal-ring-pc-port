@@ -29,6 +29,7 @@ typedef struct {
     long long dump_from;     /* --dump-from V: none before vblank V (0) */
     const char *dump_at;     /* --dump-at V,V,...: only these vblanks' pictures dumped (with --dump-frames) */
     int skip_movies;         /* --skip-movies: every movie ends at once */
+    int as_played;           /* --as-played: --compare takes the native picture as a player sees it, by its cells */
     int draw_for_dumps;      /* --draw-for-dumps: only what a dumped picture needs is drawn */
     const char *saves;       /* --saves DIR: where the memory card's folder is (the data folder's saves) */
     const char *settings;    /* --settings FILE: this run's settings.json, in place of the data folder's */

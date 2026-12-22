@@ -76,6 +76,9 @@ static void usage(FILE *out) {
         "                     or none; the default is the setting's, native, or soft where Vulkan 1.3 does not start\n"
         "  --compare NAME     soft or gs draws too; --dump-frames writes both pictures and says how they\n"
         "                     differ\n"
+        "  --as-played        --compare takes the native picture as it is played, not the one with the PS2's own\n"
+        "                     sampling, and holds the mean colours of 40x28 cells against each other; writes\n"
+        "                     only the pictures where 2% of them differ\n"
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
         "  --dump-at V,V,...  with --dump-frames: only these vblanks' pictures\n"
@@ -191,6 +194,7 @@ static void parse_options(int argc, char **argv) {
         {"--headless", &port_options.headless},
         {"--no-audio", &port_options.no_audio},
         {"--trace-kernel", &port_options.trace_kernel},
+        {"--as-played", &port_options.as_played},
         {"--draw-for-dumps", &port_options.draw_for_dumps},
         {"--skip-movies", &port_options.skip_movies},
         {"--list-stages", &dev_options.list_stages},

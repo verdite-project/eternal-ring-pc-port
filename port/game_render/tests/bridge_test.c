@@ -521,6 +521,47 @@ static void test_near(void) {
     }
 }
 
+/* The effects' drawers: each leaves out the whole parts that its own does in the game, and a triangle with a corner behind
+ * the eye goes from the played picture too, where a wall's is cut. */
+static void test_effects(void) {
+    static const float verts[4][4] = {{-200, -100, 0, 1}, {-200, 100, 0, 1}, {200, -100, 0, 1}, {200, 100, 0, 1}};
+    static const float yellow[4] = {200, 200, 0, 128};
+    static const struct {
+        const char *tag;
+        int leaves;
+        float slope, z, fog;
+        bool drawn;
+        const char *what;
+    } cases[] = {{"particle", NATIVE_LEAVES_NONE, 0, -448, 255, true, "around the eye, textured"},
+                 {"particle", NATIVE_LEAVES_NONE, 0, -100, -255, true, "beyond the fog, textured"},
+                 {"particle", NATIVE_LEAVES_FOGGED, 0, -448, 255, true, "around the eye, fogged"},
+                 {"particle", NATIVE_LEAVES_FOGGED, 0, -100, -255, false, "beyond the fog, fogged"},
+                 {"particle", NATIVE_LEAVES_OUTSIDE, 0, -448, 255, false, "around the eye, projected"},
+                 {"particle", NATIVE_LEAVES_OUTSIDE, 0, -100, -255, true, "beyond the fog, projected"},
+                 {"particle", NATIVE_LEAVES_NONE, -1.5f, -300, 255, false, "with two corners behind the eye"},
+                 {"slot", NATIVE_LEAVES_NONE, -1.5f, -300, 255, true, "of a wall with two corners behind the eye"}};
+    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4);
+    NativePart part = {&strip, 1, verts, 4, NULL, 0, 0, 0, NULL};
+
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        float place[4][4];
+        const float *bones[1] = {&place[0][0]};
+        NativeModel m = model_of(cases[i].tag, verts, 1, bones);
+
+        memcpy(place, unit, sizeof place);
+        place[0][2] = cases[i].slope;
+        place[3][2] = cases[i].z;
+        m.leaves = cases[i].leaves;
+        m.fog[0] = cases[i].fog;
+        begin();
+        native_strips_colour(&m, &part, yellow, 0, 0);
+        native_frame_end();
+        CHECK(port_native_picture(0, picture, &width, &height) && width == 640 && height == 448, "no picture");
+        CHECK(near_to(320, 224, 200, 200, 0) == cases[i].drawn, "a part %s is %s", cases[i].what,
+              cases[i].drawn ? "left out" : "drawn");
+    }
+}
+
 static void test_sky(void) {
     static const float verts[5][4] = {{0, 0, 0, 1}, {-256, -256, 0, 1}, {256, -256, 0, 1}, {256, 256, 0, 1},
                                       {-256, 256, 0, 1}};
@@ -847,6 +888,7 @@ int main(void) {
     test_shading();
     test_strips();
     test_near();
+    test_effects();
     test_sky();
     test_shadow();
     test_flat();
