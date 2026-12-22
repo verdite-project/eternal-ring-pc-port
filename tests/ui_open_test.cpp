@@ -306,7 +306,7 @@ void notice() {
 
 // Every size of the list can be stepped to, also where the screen has no room for it, or the list has it twice
 void window_sizes() {
-    CHECK(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy") && port_window_open(0));
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) && port_window_open(0));
     ui::SettingsRows rows;
     const int tab = rows.tab_of("graphics");
     int row = 0;
