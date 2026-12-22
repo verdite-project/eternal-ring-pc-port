@@ -61,7 +61,7 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_AT_ONCE,
                             resolutions},
     [SETTING_FULLSCREEN] = BOOL("graphics.fullscreen", 0, SETTING_AT_ONCE),
-    [SETTING_SHAPE] = CHOICE("graphics.shape", PORT_SHAPE_4_3, SETTING_AT_ONCE, shapes),
+    [SETTING_SHAPE] = CHOICE("graphics.shape", PORT_SHAPE_WINDOW, SETTING_AT_ONCE, shapes),
     /* degrees across a 4:3 picture */
     [SETTING_FIELD_OF_VIEW] = {"graphics.field_of_view", SETTING_IS_NUMBER, 50, 110, 2, PORT_FIELD_OF_VIEW_GAME,
                                SETTING_AT_ONCE, NULL},

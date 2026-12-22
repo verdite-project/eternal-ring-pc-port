@@ -3,12 +3,12 @@
 `port/platform/window_sdl.c` (events, the picture of the software reference) and `port/render/window.cpp` (the native
 renderer's pictures).
 
-- **Size:** at the first start 1280x960 at the system's scale, or 90% of what the screen has room for, in 4:3. After that
+- **Size:** at the first start 1600x900 at the system's scale, or 90% of what the screen has room for, in 16:9. After that
   as the player left it (`settings.json`, object `window`: `width`, `height`, `maximized`), cut to the screen that is
   there. Not smaller than 320x240. The menu's Window Size chooses one; a size the screen has no room for becomes the largest
   of its shape that fits.
-- **Shape:** the picture is as large as fits, in the middle, black beside or above it: 4:3, or `graphics.shape` with the
-  native renderer. All sizes are in the screen's own pixels, so a scaled desktop does not blur it.
+- **Shape:** the picture is as large as fits, in the middle, black beside or above it: `graphics.shape` with the
+  native renderer, which fills the window unless the player chose another; 4:3 with the others. All sizes are in the screen's own pixels, so a scaled desktop does not blur it.
 - **Fullscreen:** F11, Alt+Enter, or `graphics.fullscreen`: a borderless window over the screen it is on, in the desktop's
   mode. The cursor is hidden two seconds after it last moved.
 - **Another window in front:** the game goes on, as a console would, but gets no keys, mouse, buttons or rumble, and the

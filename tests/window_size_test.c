@@ -46,12 +46,12 @@ static void file_says(const char *text) {
 int main(void) {
     const PortWindowSize none = {0, 0, 0}, wide = {1920, 1000, 1};
 
-    /* none kept: 1280x960 at the system's scale, or what fits, always 4:3 */
-    CHECK(is(port_window_first_size(1920, 1080, 1.0f, none), 1280, 960, 0));
-    CHECK(is(port_window_first_size(3840, 2100, 1.5f, none), 1920, 1440, 0));
-    CHECK(is(port_window_first_size(1366, 728, 1.0f, none), 874, 655, 0));
-    CHECK(is(port_window_first_size(1000, 2000, 1.0f, none), 900, 675, 0));
-    CHECK(is(port_window_first_size(0, 0, 0.0f, none), 1280, 960, 0));
+    /* none kept: 1600x900 at the system's scale, or what fits, always 16:9 */
+    CHECK(is(port_window_first_size(1920, 1080, 1.0f, none), 1600, 900, 0));
+    CHECK(is(port_window_first_size(3840, 2100, 1.5f, none), 2400, 1350, 0));
+    CHECK(is(port_window_first_size(1366, 728, 1.0f, none), 1165, 655, 0));
+    CHECK(is(port_window_first_size(1000, 2000, 1.0f, none), 900, 506, 0));
+    CHECK(is(port_window_first_size(0, 0, 0.0f, none), 1600, 900, 0));
 
     /* kept: as it was, cut to a smaller screen */
     CHECK(is(port_window_first_size(2560, 1400, 2.0f, wide), 1920, 1000, 1));

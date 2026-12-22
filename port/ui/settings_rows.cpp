@@ -217,9 +217,9 @@ void describe_resolution(int scale, char *out, size_t size) {
         std::snprintf(out, size, "%dx (%d lines)", scale, scale * 448);
     }
 }
-constexpr Choice shapes[] = {{"4:3 (the game's)", PORT_SHAPE_4_3}, {"16:9", PORT_SHAPE_16_9},
-                             {"16:10", PORT_SHAPE_16_10},          {"21:9", PORT_SHAPE_21_9},
-                             {"32:9", PORT_SHAPE_32_9},            {"The window's", PORT_SHAPE_WINDOW}};
+constexpr Choice shapes[] = {{"Fill the window", PORT_SHAPE_WINDOW}, {"4:3 (the game's)", PORT_SHAPE_4_3},
+                             {"16:9", PORT_SHAPE_16_9},              {"16:10", PORT_SHAPE_16_10},
+                             {"21:9", PORT_SHAPE_21_9},              {"32:9", PORT_SHAPE_32_9}};
 void describe_view(int degrees, char *out, size_t size) {
     std::snprintf(out, size, degrees == PORT_FIELD_OF_VIEW_GAME ? "%d (the game's)" : "%d", degrees);
 }
@@ -505,7 +505,7 @@ SettingRow graphics_rows[] = {
      size_known,
      windowed},
     {"Picture Shape",
-     "How wide the picture is. Wider than 4:3 shows more of the world at both sides.",
+     "How wide the picture is. Wider than 4:3 shows more of the world at both sides.\nThe title and the movies are 4:3 in any.",
      RowKind::choice,
      shapes,
      {},

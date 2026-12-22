@@ -161,8 +161,8 @@ not needed: the next frame draws all of it.
   boat's hull in the opening: they are in the models' own texture coordinates, which turn by more than 4 degrees at those
   edges even with the two triangles laid flat.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
-  around the middle: more to see at the sides. 4:3 is the default, as the game was made; the picture is never narrower than
-  4:3 nor wider than 32:9. The field of view widens both ways; the weapon in the player's hand keeps its size.
+  around the middle: more to see at the sides. The window's shape is the default; the picture is never narrower than
+  4:3, as the game was made, nor wider than 32:9. The field of view widens both ways; the weapon in the player's hand keeps its size.
 - **Culling** (`port/game/wide_view.c`, CENSUS section 10): the game's own test runs unchanged, with all it writes. Only where
   it says "out" is the model tried again with the limits widened by `render_view_widening()` and `_heightening()`, and then
   drawn with everything the drawing writes put back after it. So the game's memory is the same whatever the settings.
