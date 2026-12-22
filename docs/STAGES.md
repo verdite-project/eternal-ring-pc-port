@@ -28,7 +28,9 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and
   what is in their unused lanes counts too.
-- `--draw-for-dumps` lets the software renderer draw only what the pictures of `--dump-frames` need.
+- `--draw-for-dumps` lets the software renderer draw only what the pictures of `--dump-frames` need. Not for pictures
+  of menus: the game copies the frame it drew when a menu opens, and that one was skipped, so what is behind the
+  menu is wrong.
 
 ## The tour
 

@@ -114,7 +114,7 @@ int dev_option_give(const char *text) {
 static int read_action(const char *text, DevAction *action) {
     static const char *const verbs[DEV_VERBS] = {
         "stage", "cast", "use", "give", "weapon", "script", "touch", "goto", "near", "kill", "hurt", "press", "flag", "look",
-        "report",
+        "survey", "report",
     };
     char *end;
     size_t length;
@@ -174,6 +174,7 @@ static int read_action(const char *text, DevAction *action) {
         }
         strcpy(action->text, text);
         return 1;
+    case DEV_SURVEY:
     case DEV_REPORT:
         return *text == 0;
     case DEV_VERBS:

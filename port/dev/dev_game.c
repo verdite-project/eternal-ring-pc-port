@@ -21,6 +21,7 @@
 #include "port/game_data.h"
 #include "port/platform.h"
 #include "stage_list.h"
+#include "survey.h"
 
 /* An action that the game cannot do now (an event runs, a menu is open) waits this many vblanks, then is done anyhow. */
 #define WAIT_VBLANKS 900
@@ -205,18 +206,22 @@ static void kill_actor(s32 index) {
 }
 
 static void report(void) {
+    f32 feet = player_render_work.eye_height_offset;
+    DevFloor floor = dev_floor_under(game_camera.pos[0], feet, game_camera.pos[2], 0);
     s32 alive = 0;
 
     for (s32 i = 0; i < stage_control->active_slots; i++) {
         alive += active_actor_slots[i].active && !(active_actor_slots[i].motion.fields.flags & 0x80);
     }
     port_log("dev: stage %d at %.0f,%.0f,%.0f,%.3f,%.3f area %d hp %d mp %d level %d; %d of %d actors alive; paused %d, "
-             "scene %d, menu %d; falling %d; script faults %d%d%d%d%d%d%d; %u bad places",
+             "scene %d, menu %d; falling %d; script faults %d%d%d%d%d%d%d; %u bad places; "
+             "feet %.0f, floor %.0f%s of %s %d, kind %d",
              current_stage_id, game_camera.pos[0], game_camera.pos[1], game_camera.pos[2], game_camera.rot[1],
              game_camera.rot[0], game_work_state.cur_area, game_work_state.cur_hp, game_work_state.cur_mp,
              game_work_state.level, alive, stage_control->active_slots, game_work_state.clock_pause_b,
              game_work_state.cam_anchor_flag_b, game_work_state.menu_request, player_render_work.falling, D_001FF990[0], script_command_overflow[0],
-             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places());
+             D_001FF992[0], D_001FF993[0], D_001FF994[0], D_001FF99A[0], D_001FF99B[0], port_data_bad_places(), feet, floor.height,
+             floor.found ? "" : " (none)", floor.prop ? "prop" : "model", floor.model, floor.kind);
 }
 
 static void do_action(const DevAction *action) {
@@ -278,7 +283,11 @@ static void do_action(const DevAction *action) {
     case DEV_REPORT:
         report();
         break;
-    case DEV_PRESS:
+    case DEV_PRESS: /* (schedule_presses has it) */
+        break;
+    case DEV_SURVEY:
+        dev_survey();
+        break;
     case DEV_FLAG:
         if (action->number >= 0 && action->number < 0x2DB) {
             stage_world_flags[action->number] = (u8)action->count;

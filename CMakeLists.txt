@@ -204,7 +204,7 @@ if(ER_BUILD_GAME)
         target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     endforeach()
     # what the developers' options do to the game (port/include/port/dev_options.h): the port's, on the game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c)
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)

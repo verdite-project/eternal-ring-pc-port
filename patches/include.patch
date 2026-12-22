@@ -723,7 +723,7 @@ index 0ce8c8c115a2482c899bb9415c506e3cc953ea57..76d0bb1c98f3efe12b88830c73abda92
  
  typedef union {
 diff --git a/include/game/gfx.h b/include/game/gfx.h
-index 2ab39ce76f08100908123159f5767c057bd446a4..5f68192922ed9ad9fdbe16344036f4ec9f277b80 100644
+index 2ab39ce76f08100908123159f5767c057bd446a4..b84f1db0af8ccf7b03f965765b7575e59f027c79 100644
 --- a/include/game/gfx.h
 +++ b/include/game/gfx.h
 @@ -10,7 +10,7 @@
@@ -827,6 +827,14 @@ index 2ab39ce76f08100908123159f5767c057bd446a4..5f68192922ed9ad9fdbe16344036f4ec
  #define SPR_VERTEX_AT(base, index) ((SpriteVertex *)((index) * sizeof(SpriteVertex) + (base)))
  #define SPR_GIF_AREA ((SprGifArea *)SPR_VERTEX_BASE)
  /* Fog projection reuses the scratchpad for the array of projected vertices. */
+@@ -586,6 +586,7 @@ extern u32 gs_copy_packet[];
+ void Vram_SaveTexturePages(void);
+ void Vram_RestoreTexturePages(void);
+ void Vu1_UploadMicroprograms(void);
++void ModelAnim_RepairKeyframes(AnimTrack *track); /* PC */
+ u8 *ModelAnim_BindClip(u8 *data, ModelInstance *model, s32 relocate);
+ u8 *ModelAnim_LoadMi2File(const char *filename, u8 *data, ModelInstance *model, s32 relocate);
+ u8 *ModelAnim_LoadMixFile(const char *filename, u8 *data, ModelInstance *model, s32 relocate);
 diff --git a/include/game/map.h b/include/game/map.h
 index c4d7678aa495a9589d667e13080148f66b4842f0..d245bd2282cbc8aef310e15f01a3dac4b51026e6 100644
 --- a/include/game/map.h
