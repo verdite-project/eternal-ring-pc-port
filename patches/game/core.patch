@@ -110,10 +110,57 @@ index fa3328839ce29f544fed74dad2bc2af66e6d9177..e56d0e01a236258ff412bb79d9ca855f
  
  typedef struct {
 diff --git a/src/game/core/display.c b/src/game/core/display.c
-index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c85e10ec68 100644
+index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4fc384013 100644
 --- a/src/game/core/display.c
 +++ b/src/game/core/display.c
-@@ -66,6 +66,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
+@@ -4,10 +4,22 @@
+ #include "sdk/eekernel.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/native_draw.h"
+ 
+ #define DMA_SPR_BANK_BIT 0x80000000U
+ #define DMA_PHYSICAL_ADDR_MASK 0x7FFFFFFFU
+ 
++/* PC: the native renderer's frame ends and the next begins, with the clear colour and TEST of the buffer that the
++   next is drawn into */
++static void Display_NextNativeFrame(void) {
++    native_frame_end();
++    if (context1_buffer_half != 0) {
++        native_frame_begin(game_dbuff.clear1.rgbaq, game_dbuff.draw1.test, vsync_even_field);
++    } else {
++        native_frame_begin(game_dbuff.clear0.rgbaq, game_dbuff.draw0.test, vsync_even_field);
++    }
++}
++
+ void Display_SwapMainBuffer(void) {
+     void *draw_env;
+ 
+@@ -20,6 +32,7 @@ void Display_SwapMainBuffer(void) {
+ 
+     sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
+     FlushCache(0);
++    Display_NextNativeFrame();
+     sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
+     context1_buffer_half = context1_buffer_half == 0;
+ }
+@@ -42,6 +55,7 @@ void Display_SwapBuffers(void) {
+ 
+     sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
+     FlushCache(0);
++    Display_NextNativeFrame();
+     sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
+     context1_buffer_half = context1_buffer_half == 0;
+     if (context2_buffer_half != 0) {
+@@ -52,6 +66,7 @@ void Display_SwapBuffers(void) {
+ 
+     sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
+     FlushCache(0);
++    native_test(2, context2_buffer_half != 0 ? game_dbuff_context2.draw1.test : game_dbuff_context2.draw0.test);
+     sceGsSwapDBuff(&game_dbuff_context2, context2_buffer_half);
+     context2_buffer_half = context2_buffer_half == 0;
+     if (stage_control != NULL && stage_control->settings.profile_display != 0) {
+@@ -66,6 +81,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = addr | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
@@ -121,7 +168,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
  }
  
  void GifDma_SendNormal(u32 addr, u32 qwc) {
-@@ -75,6 +76,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
+@@ -75,6 +91,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = (addr & DMA_PHYSICAL_ADDR_MASK) | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
@@ -129,7 +176,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
  }
  
  void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
-@@ -84,6 +86,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+@@ -84,6 +101,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
  
      *D2_QWC = qwc;
      *D2_MADR = addr & DMA_PHYSICAL_ADDR_MASK;
@@ -139,10 +186,30 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
 +    port_dmac_wake(); /* PC: the transfer runs now */
  }
 diff --git a/src/game/core/game_loop_a.c b/src/game/core/game_loop_a.c
-index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..4b64453f79c79d47b285bb6c7248c0a9fbc269bf 100644
+index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..b136710ef3c1d3049c260a8054f51f778a0e2e9d 100644
 --- a/src/game/core/game_loop_a.c
 +++ b/src/game/core/game_loop_a.c
-@@ -26,7 +26,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -4,6 +4,7 @@
+ #include "core/game_loop_a.h"
+ #include "game/core.h"
+ #include "sdk/eekernel.h"
++#include "port/native_draw.h"
+ 
+ void game_loop_a_set_spr_gif_tag(void) {
+     GameLoopASpr *spr = GAME_LOOP_A_SPR;
+@@ -16,6 +17,11 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+         sceVu0FMATRIX light_mat, sceVu0FMATRIX color_mat) {
+     u32 *cursor;
+ 
++    /* PC: the callers say the draw to the native renderer (NativeModel_DrawPacket) */
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = D_01ADC700;
+     *cursor++ = 0x10000001;
+     *cursor++ = 0;
+@@ -26,7 +32,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C040000;
      *cursor++ = 0x30000004;
@@ -151,7 +218,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..4b64453f79c79d47b285bb6c7248c0a9
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -38,7 +38,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -38,7 +44,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C04000C;
      *cursor++ = 0x30000004;
@@ -160,7 +227,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..4b64453f79c79d47b285bb6c7248c0a9
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -50,7 +50,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -50,7 +56,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C040010;
      *cursor++ = 0x30000004;
@@ -169,7 +236,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..4b64453f79c79d47b285bb6c7248c0a9
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -62,22 +62,24 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -62,24 +68,30 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C010014;
      *cursor++ = 0x30000001;
@@ -196,8 +263,14 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..4b64453f79c79d47b285bb6c7248c0a9
 +    PORT_TODO("game_loop_a_send_vif1_matrix_packet: the census found no caller");
      u32 *cursor;
  
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
      cursor = D_01ADC890;
-@@ -101,6 +103,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
+     *cursor++ = 0x10000001;
+     *cursor++ = 0;
+@@ -101,6 +113,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
      while (*D1_CHCR & D_CHCR_STR) {
      }
  
@@ -251,10 +324,18 @@ index be3c5e48b2790865db729de623d44650b830b0b5..35b7f0abf48e43512a959b8181f2b96b
 +    } while (slot < end);
  }
 diff --git a/src/game/core/game_sys.c b/src/game/core/game_sys.c
-index e330cee61189fdfcc31777d66167ec10ccda9405..8bef8838ac280e57a1eec7ff4b14d18bbaa833b8 100644
+index e330cee61189fdfcc31777d66167ec10ccda9405..74c47eeb2327a7476e1dc43c7f3433d5003f648a 100644
 --- a/src/game/core/game_sys.c
 +++ b/src/game/core/game_sys.c
-@@ -54,6 +54,7 @@ void stage_model_wave_scroll_phase(ModelInstance *model) {
+@@ -5,6 +5,7 @@
+ #include "actor.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "game/native_models.h"
+ 
+ void stage_model_step_scroll_phase(ModelInstance *model) {
+     u32 phase;
+@@ -54,6 +55,7 @@ void stage_model_wave_scroll_phase(ModelInstance *model) {
  }
  
  void stage_model_draw_alt_pass(ModelInstance *model) {
@@ -262,6 +343,14 @@ index e330cee61189fdfcc31777d66167ec10ccda9405..8bef8838ac280e57a1eec7ff4b14d18b
      sceVu0FMATRIX light_mat;
      sceVu0FMATRIX color_mat;
      sceVu0FMATRIX view_mat;
+@@ -63,5 +65,7 @@ void stage_model_draw_alt_pass(ModelInstance *model) {
+     LightMatrix_BuildScaled(model, light_mat, color_mat);
+     ModelPacket_BindAltBoneMatrices(model);
+     sceGsSyncPath(0, 0);
++    NativeModel_DrawPacket(model, model->alt_packet_end, model->omd_slots, view_mat, light_mat, color_mat,
++            stage_control->settings.fog_vec, NULL, NULL);
+     game_loop_a_send_vif1_light_packet(model->alt_packet_end, &view_mat, light_mat, color_mat);
+ }
 diff --git a/src/game/core/game_sys5.c b/src/game/core/game_sys5.c
 index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455aacbc8e2 100644
 --- a/src/game/core/game_sys5.c
@@ -277,7 +366,7 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc148065741075 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..60e9a56f5661ef1380fe80190580954e32ef07af 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
 @@ -21,6 +21,8 @@
@@ -289,7 +378,20 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
  
  s32 main(void) {
      s32 from_ending;
-@@ -116,7 +118,19 @@ card_check:
+@@ -69,9 +71,10 @@ card_check:
+                 UiPanel_DrawFrameAtDepth(0x50, 100, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
+                 Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
+                 Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
+-                item_act_g_draw_element_icon(0, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
++                /* PC: retail has the two buttons' pictures the wrong way round here */
++                item_act_g_draw_element_icon(1, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
+                 Hud_DrawText(0xFA, 0xA0, "OK");
+-                item_act_g_draw_element_icon(1, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
++                item_act_g_draw_element_icon(0, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
+                 Hud_DrawText(0x14A, 0xA0, "Re-check");
+             }
+ 
+@@ -116,7 +119,19 @@ card_check:
  title:
      Texture_PreloadArea();
  menu:
@@ -310,7 +412,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
      if (result != 1) {
          System_ClearWorkBuffers();
          Movie_PlayText0();
-@@ -153,6 +167,7 @@ new_game:
+@@ -153,6 +168,7 @@ new_game:
      save_camera_anchor.vec1[2] = 0.0f;
      save_camera_anchor.vec1[3] = 1.0f;
      Player_UpdateElemPower();
@@ -318,7 +420,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
  load_stage:
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
-@@ -198,6 +213,7 @@ load_stage:
+@@ -198,6 +214,7 @@ load_stage:
          GamePad_Update();
          pad_buttons_held = PAD_REPORT_HELD(pad_report);
          pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
@@ -326,7 +428,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
          if (game_work_state.cam_anchor_flag_b == 4) {
              break;
          }
-@@ -215,6 +231,7 @@ load_stage:
+@@ -215,6 +232,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();
@@ -465,7 +567,7 @@ index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b9308
      Player_InitStats();
      Memory_ZeroWords(&item_use_request, 0x10);
 diff --git a/src/game/core/title_sequence.c b/src/game/core/title_sequence.c
-index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0dae6ecd8f3 100644
+index 871c1610ad99e7f03b67b6e881f2871ebade3260..3cde97b2929e5cfafdcb462c708e46c208564782 100644
 --- a/src/game/core/title_sequence.c
 +++ b/src/game/core/title_sequence.c
 @@ -1,4 +1,7 @@
@@ -476,7 +578,7 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0da
  #include "sdk/eekernel.h"
  #include "sdk/eeregs.h"
  #include "sdk/libgraph.h"
-@@ -10,8 +13,530 @@
+@@ -10,8 +13,531 @@
  #include "game/save.h"
  #include "game/ui.h"
  #include "include_asm.h"
@@ -955,9 +1057,10 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0da
 +            UiPanel_DrawFrameAtDepth(0x50, 0x64, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
 +            Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
 +            Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
-+            item_act_g_draw_element_icon(0, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
++            /* PC: retail has the two buttons' pictures the wrong way round here */
++            item_act_g_draw_element_icon(1, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
 +            Hud_DrawText(0xFA, 0xA0, "OK");
-+            item_act_g_draw_element_icon(1, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
++            item_act_g_draw_element_icon(0, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
 +            Hud_DrawText(0x14A, 0xA0, "Re-check");
 +        }
 +

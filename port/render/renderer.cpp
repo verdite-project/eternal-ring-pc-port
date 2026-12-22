@@ -1182,6 +1182,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         memcpy(g.tint, in.tint, sizeof g.tint);
         memcpy(g.point, in.point_light, sizeof g.point);
         memcpy(g.point_colour, in.point_colour, sizeof in.point_colour);
+        g.point_colour[3] = in.flat_texture && (settings.strict || settings.bent_textures);
         memcpy(g.fog, in.fog, sizeof in.fog);
         g.fog[2] = in.z_bias;
         g.fog[3] = in.z_offset_bias;

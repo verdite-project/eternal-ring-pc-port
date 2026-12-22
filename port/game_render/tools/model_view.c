@@ -479,7 +479,7 @@ static void draw_model(const Model *m, bool strips, const Mat world, const void 
 }
 
 static void begin(uint32_t clear) {
-    native_frame_begin(clear, TEST_WORLD);
+    native_frame_begin(clear, TEST_WORLD, 0);
     for (int c = 1; c <= 2; c++) {
         native_alpha(c, ALPHA_OVER);
         native_test(c, TEST_WORLD);
@@ -493,7 +493,7 @@ static uint32_t finish(bool strict) {
     uint32_t seen = 0, w, h;
 
     native_frame_end();
-    if (!port_native_picture(strict, 0, picture, &w, &h)) {
+    if (!port_native_picture(strict, picture, &w, &h)) {
         die("no picture");
     }
     picture_w = (int)w;
