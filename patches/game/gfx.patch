@@ -1853,7 +1853,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..4929545d4d0fa649a1d8cae6e78fcb97
                  if (--strip_count == 0) {
 diff --git a/src/game/gfx/native_models.c b/src/game/gfx/native_models.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..510e1aea0aec37b5cdcb8116d298cc5a13a0d65d
+index 0000000000000000000000000000000000000000..e3879aebc65d3fee0859386e077b0f4e3279e1a9
 --- /dev/null
 +++ b/src/game/gfx/native_models.c
 @@ -0,0 +1,282 @@
@@ -1871,11 +1871,12 @@ index 0000000000000000000000000000000000000000..510e1aea0aec37b5cdcb8116d298cc5a
 +#include "sdk/libvu0.h"
 +#include "sdk/string.h"
 +
-+/* as many parts as the renderer takes bones; the largest model of the game has 286 */
-+enum { MOST_PARTS = 512 };
-+
-+static const f32 *part_bones[MOST_PARTS];
-+static NativePart parts[MOST_PARTS];
++/* The parts are collected in the bridge's memory, not here: what is here is in the game's save states, and how much is
++   drawn goes by the shape of the picture. */
++#define MOST_PARTS NATIVE_MOST_PARTS
++#define part_bones native_part_bones
++#define parts native_parts
++#define shines native_shines
 +
 +static const void *draw_owner;
 +static u32 draw_life;
@@ -2041,7 +2042,6 @@ index 0000000000000000000000000000000000000000..510e1aea0aec37b5cdcb8116d298cc5a
 +void NativeModel_DrawEnvironmentStrips(ModelInstance *model, u32 prim_set, u64 environment_tex0) {
 +    sceVu0FMATRIX light_mat;
 +    sceVu0FMATRIX color_mat;
-+    static u8 shines[MOST_PARTS];
 +    NativeModel draw;
 +    s32 i;
 +
@@ -2140,17 +2140,26 @@ index 0000000000000000000000000000000000000000..510e1aea0aec37b5cdcb8116d298cc5a
 +    native_strips_shadow(&draw, parts, (NativeMatrix)to_caster, scale, tex0);
 +}
 diff --git a/src/game/gfx/screen_overlay.c b/src/game/gfx/screen_overlay.c
-index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..702134179ffaad40a6a78415502716a6dc53a257 100644
+index bd69fa2db8ab97a26da5bf1098d11c2ada68c6c2..b5f127458fbbe976d281ff068ccc026307dc08b3 100644
 --- a/src/game/gfx/screen_overlay.c
 +++ b/src/game/gfx/screen_overlay.c
-@@ -4,6 +4,7 @@
+@@ -2,8 +2,10 @@
+ #include "sdk/libgraph.h"
+ #include "game/core.h"
  #include "game/gfx.h"
++#include "port/native_draw.h"
  
  void Screen_DrawAfterimage(void) {
 +    PORT_TODO("Screen_DrawAfterimage: the census found no caller");
      s32 color[4];
      SpriteVertex verts[2];
      f32 tex_uv[4];
+@@ -56,4 +58,5 @@ void Screen_DrawLetterbox(s32 top, s32 bottom) {
+     verts[1].pos_y = (GS_SCREEN_ORIGIN_Y + 224) << 4;
+     CALL_UNPROTOTYPED(s32, GifPrim_DrawSolidSprite, (s32 *, SpriteVertex *, u32))(
+             color, verts, 0x20034000);
++    native_scene_bars(top, bottom); /* PC: the same for the sides of a picture wider than 16:9 */
+ }
 diff --git a/src/game/gfx/tex_ops_a.c b/src/game/gfx/tex_ops_a.c
 index 242f2a8aa95065e86f28eab8266ca313cb229233..7dea0b270d4c5df93c7ec5e9ddd2898bfeb95485 100644
 --- a/src/game/gfx/tex_ops_a.c
