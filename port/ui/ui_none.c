@@ -29,6 +29,10 @@ int port_ui_holds_game(void) {
     return 0;
 }
 
+void port_ui_hold_at(const char *page) {
+    (void)page;
+}
+
 int port_ui_input(const char *name) {
     (void)name;
     return 0;

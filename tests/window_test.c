@@ -538,6 +538,7 @@ static int open_unseen(void) {
         exit(1);
     }
     no_real_controllers();
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE)); /* (no graphics card's driver) */
     if (!port_window_open(0)) {
         return 0;
     }

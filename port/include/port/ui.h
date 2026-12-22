@@ -24,8 +24,11 @@ int port_ui_event(const void *sdl_event);
 void port_ui_toggle(void);
 /* 1 while the menu is open: the game gets no input. */
 int port_ui_is_open(void);
-/* 1 while the game must stand still: the menu is open, and menu.pause_when_open is on. */
+/* 1 while the game must stand still: the menu is open, and menu.pause_when_open is on or the port opened it itself. */
 int port_ui_holds_game(void);
+/* Opens the menu at a page, and the game stands still until the player closes it, whatever the setting says: the player
+   has something else to do. */
+void port_ui_hold_at(const char *page);
 
 /* One input of a script (--keys, docs/PLAYER_MENU.md): "up", "confirm", "page.sound", "pad.xbox", "click.X.Y"...
    0 when there is no such input. */
