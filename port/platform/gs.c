@@ -131,7 +131,9 @@ void port_gs_init(void) {
         PORT_FATAL("--compare %s: that needs another renderer to compare with (--renderer)", port_options.compare);
     }
     if (renderer == NULL) {
-        port_log("renderer: none (the GS's packets are dropped)");
+        port_vu1_programs_off = port_options.record_gs == NULL;
+        port_log("renderer: none (the GS's packets are dropped%s)",
+                 port_vu1_programs_off ? ", VU1's programs do not run" : "");
         return;
     }
     /* compared pictures must be the same vblank's */
