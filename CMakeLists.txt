@@ -507,6 +507,7 @@ foreach(name report crash)
     target_link_libraries(${name}_test PRIVATE Threads::Threads)
     add_test(NAME ${name} COMMAND ${name}_test ${CMAKE_BINARY_DIR}/${name}_test_files)
 endforeach()
+target_sources(crash_test PRIVATE port/platform/fiber.c)
 er_test(mc_path port/sdk/mc_path.c)
 er_test(memcard port/sdk/libmc.c port/sdk/mc_fault.c port/sdk/mc_path.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/memcard_test.cards)
