@@ -22,6 +22,7 @@ extern "C" {
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
+#include "port/problem_report.h"
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
@@ -1002,6 +1003,23 @@ const SettingRow gameplay_rows[] = {
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
 };
 
+// ---- Report a Problem (port/include/port/problem_report.h) -----------------------------------------------------------
+
+void make_report() {
+    port_report_start();
+    port_ui_toggle(); // (the quick save is made in play, and the browser gets the screen)
+}
+
+const SettingRow report_rows[] = {
+    {"Make a Report",
+     "Closes this menu, saves a report as one file and opens a form for it in your browser. Nothing is sent by the game: "
+     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read it.\n"
+     "In the file: the log, your PC's system, processor, memory, graphics card, screens and controllers, these settings, "
+     "the game's last picture, your saves, and a quick save of this moment.\n"
+     "Your name, your home folder's, your computer's and e-mail addresses are taken out of the texts.",
+     RowKind::action, {}, {}, nullptr, nullptr, make_report, nullptr, nullptr, nullptr, port_report_message},
+};
+
 // ---- Quit -----------------------------------------------------------------------------------------------------------
 
 // Asked for twice, since nothing is saved: within some seconds, and not by one double click
@@ -1039,7 +1057,8 @@ void know_gpus() {
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"report", "Report", report_rows},
+    {"quit", "Quit", quit_rows},
 };
 
 } // namespace

@@ -624,6 +624,22 @@ int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *h
     return port_native_picture_at(1.0f, strict, rgba, width, height);
 }
 
+int port_native_picture_within(int most, uint32_t *rgba, int *width, int *height) {
+    if (!started) {
+        return 0;
+    }
+    if (rgba == NULL) {
+        read_settings();
+        render_picture_size(width, height);
+        if (*height > most) {
+            *width = (int)((float)*width * (float)most / (float)*height + 0.5f);
+            *height = most;
+        }
+        return *width > 0 && *height > 0;
+    }
+    return render_read_picture(1.0f, rgba, *width, *height);
+}
+
 int port_native_picture_at(float t, int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
     RenderSettings as;
     int w, h, got;

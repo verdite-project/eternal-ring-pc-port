@@ -40,6 +40,9 @@ int main(void) {
     CHECK(!dev_option_do("+5:gain"));
     CHECK(dev_option_do("900:kill") && last()->number == -1 && !last()->after_start);
     CHECK(dev_option_do("900:kill:4") && last()->number == 4);
+    CHECK(dev_option_do("900:enemycast") && last()->number == -1);
+    CHECK(dev_option_do("900:enemycast:4:170") && last()->number == 4 && last()->count == 170);
+    CHECK(!dev_option_do("900:enemycast:4") && !dev_option_do("900:enemycast:4:-1"));
     CHECK(dev_option_do("+1:touch:item:7") && last()->kind == DEV_ITEM && last()->number == 7);
     CHECK(dev_option_do("+1:near:model:0") && last()->kind == DEV_MODEL);
     CHECK(dev_option_do("+1:stage:5:1") && last()->stage.stage == 5 && last()->stage.entrance == 1);

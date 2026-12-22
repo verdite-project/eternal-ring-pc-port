@@ -9,13 +9,14 @@ namespace ui {
 
 class StoppedPage {
   public:
-    enum class Wants { nothing, again, folder, close }; // what a press asked for
+    enum class Wants { nothing, again, report, folder, close }; // what a press asked for
     StoppedPage(const std::string &why, const std::string &log);
 
     bool ready() const { return page_.ready(); }
     Wants event(const SDL_Event &event);
     const Frame *frame(int width, int height) { return page_.frame(width, height); }
     Page &page() { return page_; }
+    void say(const std::string &text) { page_.set_text("says", text); }
 
   private:
     Page page_;
