@@ -1,7 +1,8 @@
 /* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
 /* A file written whole beside its place (`temp`), then put in place of the old one in one step, so a crash or
-   a full disk never leaves half a file and never loses the old one: settings.json and save states (Holyland's
-   port/include/port/file_replace.h).
+   a full disk never leaves half a file and never loses the old one: saves, settings.json and save states (Holyland's
+   port/include/port/file_replace.h). The new file is on the disk itself before the step, for a power cut's sake: some
+   milliseconds.
 
    On Windows the step is MoveFileEx with MOVEFILE_REPLACE_EXISTING (C's rename refuses an existing file), tried
    again for a little while when another program has either file open: a virus scanner or a backup or cloud
