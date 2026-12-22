@@ -26,6 +26,7 @@ KEYS (all can be changed in the menu that F1 opens)
   Escape or Tab      The game's menu
   In menus           W A S D or the arrows, F or Enter for yes, Escape for back
   F2, F4             Quick save, quick load
+  F3                 Frame rate counter
   F11, Alt+Enter     Full screen
 
 CONTROLLER

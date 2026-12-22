@@ -267,7 +267,10 @@ void set_window_size(int index) { port_window_resize(window_size(index).width, w
 void describe_window_size(int, char *out, size_t size) {
     int width = 0, height = 0;
     port_window_size(&width, &height);
-    std::snprintf(out, size, "%d x %d", width, height);
+    out[0] = 0; // (a run without a window)
+    if (width > 0) {
+        std::snprintf(out, size, "%d x %d", width, height);
+    }
 }
 bool windowed() { return port_window_is_open() != 0 && port_window_fullscreen() == 0; }
 

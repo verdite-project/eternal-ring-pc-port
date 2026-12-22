@@ -770,7 +770,7 @@ index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b9308
      Player_InitStats();
      Memory_ZeroWords(&item_use_request, 0x10);
 diff --git a/src/game/core/title_sequence.c b/src/game/core/title_sequence.c
-index 871c1610ad99e7f03b67b6e881f2871ebade3260..3cde97b2929e5cfafdcb462c708e46c208564782 100644
+index 871c1610ad99e7f03b67b6e881f2871ebade3260..8a8eca9050408e00d521cb6332a3479de62aa30a 100644
 --- a/src/game/core/title_sequence.c
 +++ b/src/game/core/title_sequence.c
 @@ -1,4 +1,7 @@
@@ -781,10 +781,11 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..3cde97b2929e5cfafdcb462c708e46c2
  #include "sdk/eekernel.h"
  #include "sdk/eeregs.h"
  #include "sdk/libgraph.h"
-@@ -10,8 +13,531 @@
+@@ -10,8 +13,540 @@
  #include "game/save.h"
  #include "game/ui.h"
  #include "include_asm.h"
++#include "port/menu_mouse.h"
 +#include "port/quick_game.h"
 +
 +/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_00101F20.md) */
@@ -960,6 +961,14 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..3cde97b2929e5cfafdcb462c708e46c2
 +        }
 +
 +        if (!decided) {
++            /* PC: the mouse */
++            port_menu_mouse_lines(40, has_card ? cursor : 0);
++            port_menu_mouse_line(0, 0, 0, 190, 144, 256, 16);
++            if (has_card) {
++                port_menu_mouse_line(1, 0, 1, 190, 160, 256, 16);
++            }
++
++            MENU_MOUSE_PRESS();
 +            if (has_card) {
 +                if ((pad_buttons_held & PAD_UP) && (pad_buttons_pressed & PAD_UP)) {
 +                    cursor = 0;

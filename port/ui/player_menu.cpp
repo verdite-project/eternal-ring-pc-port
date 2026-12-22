@@ -22,6 +22,7 @@
 
 extern "C" {
 #include "port/controls.h"
+#include "port/menu_sounds.h"
 #include "port/platform.h"
 #include "port/version.h"
 }
@@ -165,6 +166,8 @@ struct PlayerMenu::State final : Rml::EventListener {
     void press(MenuInput input);
     void set_open(bool now);
     void hold(int input);
+    void play_cue();
+    void toggle();
     bool chord(const SDL_Event &event);
     void stick_moved(const SDL_Event &event);
     void write(float dp);
@@ -203,6 +206,31 @@ void PlayerMenu::State::press(MenuInput input) {
     follow_focus = true;
     if (model.press(input) == MenuResult::close) {
         set_open(false);
+    }
+    play_cue();
+}
+
+// By its own key: opened or closed, with the sound for it
+void PlayerMenu::State::toggle() {
+    set_open(!open);
+    port_menu_sound(open ? PORT_MENU_SOUND_CONFIRM : PORT_MENU_SOUND_BACK);
+}
+
+// The game's sound for what the last input did
+void PlayerMenu::State::play_cue() {
+    switch (model.take_cue()) {
+    case MenuCue::move:
+        port_menu_sound(PORT_MENU_SOUND_MOVE);
+        break;
+    case MenuCue::confirm:
+        port_menu_sound(PORT_MENU_SOUND_CONFIRM);
+        break;
+    case MenuCue::back:
+        port_menu_sound(PORT_MENU_SOUND_BACK);
+        break;
+    case MenuCue::refused: // (the game makes none)
+    case MenuCue::none:
+        break;
     }
 }
 
@@ -310,7 +338,7 @@ bool PlayerMenu::State::chord(const SDL_Event &event) {
     }
     if (down && l3 && r3) {
         use_pad(event.gbutton.which);
-        set_open(!open);
+        toggle();
         return true;
     }
     return open;
@@ -352,6 +380,7 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
     if (event.GetId() == Rml::EventId::Mouseover) {
         if (find_attribute(target, "data-row", value)) {
             model.point_at_row(value);
+            model.take_cue(); // (silent: the mouse passes over many)
         }
         return;
     }
@@ -374,6 +403,7 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
     } else {
         model.click_row(-1); // outside the rows: closes an open list
     }
+    play_cue();
 }
 
 // One part of the page written again, if it changed
@@ -552,7 +582,7 @@ bool PlayerMenu::event(const SDL_Event &event) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
         s.use_pad(event.gbutton.which);
         if (event.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
-            s.set_open(false);
+            s.toggle();
             break;
         }
         const int input = pad_input(event.gbutton.button);
@@ -595,7 +625,7 @@ bool PlayerMenu::event(const SDL_Event &event) {
     return is_input(event.type);
 }
 
-void PlayerMenu::toggle() { state_->set_open(!state_->open); }
+void PlayerMenu::toggle() { state_->toggle(); }
 
 void PlayerMenu::State::click(int x, int y) {
     context->ProcessMouseMove(x, y, 0);

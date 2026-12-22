@@ -64,6 +64,8 @@ void port_window_resize(int width, int height) {
 void port_window_quit(void) {
 }
 
+float port_window_picture_shape = 4.0f / 3.0f;
+
 int port_window_unseen(void) {
     return 1;
 }

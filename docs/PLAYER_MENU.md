@@ -17,10 +17,10 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 
 | Section | Its rows |
 | --- | --- |
-| Graphics | fullscreen, the renderer; with the native renderer its picture settings, as it learns to take them |
+| Graphics | fullscreen, the window's size, the frame rate counter, the renderer; with the native renderer its picture settings, as it learns to take them |
 | Sound | the volumes, mute |
 | Controls | the triggers' press point, back to the default controls |
-| Key Bindings | two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
+| Key Bindings | all back to the preset's; a changed one is marked; two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
 | Gameplay | quick saves: the slot, save, load, the history; save states; saves from an emulator's memory card ([SAVES.md](SAVES.md)); whether the game waits while the menu is open |
 | Quit | Quit to Desktop, as closing the window: nothing is saved. Pressed twice, so that one press loses nothing (Holyland's closes at the first) |
 
@@ -79,6 +79,12 @@ shows as many pictures as its screen does. The game's clock starts anew afterwar
 sound fades out in a hundredth of a second and in again, and its time stands still between. A volume that is changed
 meanwhile is heard by a tone of the port's own (`sound_clock_sample`).
 
+**The menu's sounds** are the game's, those its own menus make for the same presses (`port/game/menu_sounds.c`); a press
+that does nothing makes none, as there. The game's sound stands still meanwhile, so the effect is made apart: the sound's
+whole state is kept, the driver is run once with the effect and once without, the difference is the effect, and the state
+is put back to the bit (`sound_effect_alone`). It takes about 15 ms, once for each sound each time the menu is opened. The
+effects' and the master volume apply. The mouse passing over rows is silent, and so is a run without a sound device.
+
 **A new setting.** A row in `port/platform/settings_table.c`, then a row in `settings_rows.cpp`. One that nothing uses
 yet is `SETTING_NOT_YET` in the table, and its graphics row hides itself until that changes.
 
@@ -107,4 +113,3 @@ the whole menu by SDL's events; `window`; and the renderer's `render_menu` and `
 ## Not there yet
 
 - Rows for mouse look, stick speeds, the presets and the play actions: with the parts that use them.
-- Sounds for the menu.

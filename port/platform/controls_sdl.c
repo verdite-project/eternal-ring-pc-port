@@ -8,7 +8,9 @@
 #include <string.h>
 
 #include "port/controls.h"
+#include "port/menu_mouse.h"
 #include "port/play_controls.h"
+#include "port/play_input.h"
 
 #define KEY(name) (BINDING_KEY | SDL_SCANCODE_##name)
 #define MOUSE(button) (BINDING_MOUSE | (button))
@@ -570,6 +572,22 @@ static int binding_down(int binding, const bool *keys, SDL_MouseButtonFlags mous
     }
 }
 
+/* Out of play the left button is cross and the right one circle: a message goes on, a film is passed over. In a menu that
+   takes pointing they are the menu's (port/include/port/menu_mouse.h), and so is what was pressed there until it is let
+   go. Leaves in `mouse` what the player's own bindings may see. */
+static uint16_t mouse_out_of_play(SDL_MouseButtonFlags *mouse) {
+    static SDL_MouseButtonFlags taken;
+    uint16_t buttons = 0;
+
+    taken = (port_menu_mouse_active() ? taken | SDL_BUTTON_LMASK | SDL_BUTTON_RMASK : taken) & *mouse;
+    *mouse &= ~taken;
+    if (!port_play_active()) {
+        buttons |= (*mouse & SDL_BUTTON_LMASK) != 0 ? PAD_CROSS : 0;
+        buttons |= (*mouse & SDL_BUTTON_RMASK) != 0 ? PAD_CIRCLE : 0;
+    }
+    return buttons;
+}
+
 PortPadState port_controls_read(int keyboard_focused, void *sdl_gamepad) {
     PortPadState state = {0, 0x80, 0x80, 0x80, 0x80};
     uint8_t *sticks[4] = {&state.lx, &state.ly, &state.rx, &state.ry};
@@ -579,6 +597,7 @@ PortPadState port_controls_read(int keyboard_focused, void *sdl_gamepad) {
     SDL_MouseButtonFlags mouse = keyboard_focused ? SDL_GetMouseState(NULL, NULL) : 0;
     SDL_Gamepad *gamepad = sdl_gamepad;
 
+    state.buttons = mouse_out_of_play(&mouse);
     for (int action = 0; action < PORT_ACTION_HOST_FIRST; action++) {
         int held = 0;
 
@@ -676,7 +695,11 @@ int port_controls_host_action(const void *sdl_event) {
         return -1;
     }
     if (BINDING_KIND(binding) == BINDING_MOUSE && BINDING_CODE(binding) >= MOUSE_WHEEL_UP) {
-        wheel_press(binding); /* (for port_controls_read) */
+        if (port_menu_mouse_active()) {
+            port_menu_mouse_wheel(BINDING_CODE(binding) == MOUSE_WHEEL_UP ? 1 : -1);
+        } else {
+            wheel_press(binding); /* (for port_controls_read) */
+        }
     }
     for (int action = PORT_ACTION_HOST_FIRST; action < PORT_ACTION_PLAY_FIRST; action++) {
         for (int slot = 0; slot < BINDING_SLOTS; slot++) {

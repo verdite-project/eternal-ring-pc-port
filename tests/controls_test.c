@@ -8,9 +8,20 @@
 
 #include "cJSON.h"
 #include "port/controls.h"
+#include "port/platform.h"
 #include "port/play_controls.h"
+#include "port/play_input.h"
 
 static int failures;
+
+/* (play_input.c and kernel.c are not here) */
+int port_play_active(void) {
+    return 0;
+}
+
+uint64_t port_vblank_count(void) {
+    return 0;
+}
 
 #define CHECK(cond)                                                    \
     do {                                                               \

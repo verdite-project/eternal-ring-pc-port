@@ -296,11 +296,14 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..5bff0858ecede50a012177c786a72759
                  msg->fade++;
                  if (msg->fade == 16) {
 diff --git a/src/game/ui/load_save_shop.c b/src/game/ui/load_save_shop.c
-index d55881d1a16d02d1938ca64a3f9ee3da01847540..07b914069582a1ab9038d591d2a9432f759555ad 100644
+index d55881d1a16d02d1938ca64a3f9ee3da01847540..d8f323b2998205d7a2aca6b4132de9a39fd39df3 100644
 --- a/src/game/ui/load_save_shop.c
 +++ b/src/game/ui/load_save_shop.c
-@@ -14,9 +14,9 @@
+@@ -12,11 +12,12 @@
+ #include "game_work.h"
+ #include "sdk/stdio.h"
  #include "game/input.h"
++#include "port/menu_mouse.h"
  
  /* retail calls it with the text alone and no prototype in scope (implicit int) */
 -extern s32 item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
@@ -311,6 +314,18 @@ index d55881d1a16d02d1938ca64a3f9ee3da01847540..07b914069582a1ab9038d591d2a9432f
  
  void LoadMenu_PickCard(void) {
      /* retail reserves this frame space and never uses it */
+@@ -420,6 +421,11 @@ s32 ShopMenu_Run(void) {
+             CALL_UNPROTOTYPED(s32, Hud_DrawText, (s32, s32, const char *))(0x120, 0x6C, "_444No");
+         }
+ 
++        /* PC: the mouse */
++        port_menu_mouse_lines(80, item_tex_state->fade_timer);
++        port_menu_mouse_line(0, 0, 0, 0xF8, 0x5E, 0x98, 14);
++        port_menu_mouse_line(1, 0, 1, 0xF8, 0x5E + 14, 0x98, 14);
++        MENU_MOUSE_PRESS();
+         if (((pad_buttons_held & 0x10) && (pad_buttons_pressed & 0x10)) ||
+                 ((pad_buttons_held & 0x40) && (pad_buttons_pressed & 0x40))) {
+             CALL_UNPROTOTYPED(s32, item_act_g_play_cancel_sfx, (s32))(3);
 diff --git a/src/game/ui/menu_panel.c b/src/game/ui/menu_panel.c
 index 0cd2e65fcb32f9ecab8eb4f22be699e4b30b36e1..bab3781c9f56d531dfe0a958220c54811bfa74ae 100644
 --- a/src/game/ui/menu_panel.c
@@ -386,11 +401,14 @@ index a0fd870ca7c3e1c8a104098fd216e7bcf22b8281..a4e5f7fcf12c40e2872246c35c238980
          Hud_DrawSmallTextWithAlpha((difference >> 1) + 444, 28,
                  spell_entry_table[game_work_state.equipped_rings[bar->slot]].name, alpha / 16);
 diff --git a/src/game/ui/status_panel.c b/src/game/ui/status_panel.c
-index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a3017692bb6 100644
+index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..76c754a35d3924f642f7d8b13456d7d619c0b9b8 100644
 --- a/src/game/ui/status_panel.c
 +++ b/src/game/ui/status_panel.c
-@@ -18,7 +18,7 @@
+@@ -16,9 +16,10 @@
+ #include "sdk/math.h"
+ #include "sdk/stdlib.h"
  #include "game/script.h"
++#include "port/menu_mouse.h"
  
  /* retail calls it without a prototype, with three arguments */
 -extern void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text, ...);
@@ -398,7 +416,7 @@ index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a30
  /* retail calls it without a prototype, with three or four arguments */
  extern void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
  
-@@ -378,7 +378,7 @@ void StatusPanel_DrawClock(s32 pos_x, s32 pos_y) {
+@@ -378,7 +379,7 @@ void StatusPanel_DrawClock(s32 pos_x, s32 pos_y) {
      corner_dy[3] = cosf(2.3561945f - dial_angle) * 31.112698f;
      UiPanel_DrawFrame(pos_x, pos_y, 0xA0, 0x34, 0x80);
      UiBorder_DrawHLine(pos_x + 6, pos_y + 31, 0xD8, 0x80);
@@ -407,7 +425,96 @@ index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a30
              stage_names[current_stage_id]);
      CALL_UNPROTOTYPED(s32, GsState_SetAlpha, (s32, s32, s32, s32, s32, s32))(0, 1, 0, 1, 0, 1);
      rgba[2] = 0x80;
-@@ -2592,7 +2592,7 @@ void func_0016FB60(void) {
+@@ -811,6 +812,10 @@ void effect_emit_a_draw_element_icon(s32 elem_idx, s32 pos_x, s32 pos_y, s32 sha
+     f32 u_base;
+     f32 v_base;
+ 
++    if (alpha == 0x80) {
++        port_menu_mouse_prompt(elem_idx, pos_x, pos_y); /* PC */
++    }
++
+     row = elem_idx / 4;
+     v_base = (f32)row * 0.25f;
+     u_base = (f32)(elem_idx - (row * 4)) * 0.25f;
+@@ -978,6 +983,13 @@ s32 ListMenu_Update(s32 menu_id, s32 cursor) {
+             break;
+         }
+ 
++        /* PC: the mouse */
++        port_menu_mouse_lines(menu_id, menu->selected);
++        for (i = 0; i < menu->item_count; i++) {
++            port_menu_mouse_line(i, 0, i, menu->pos_x, menu->pos_y + i * 16, menu->width + 64, 16);
++        }
++
++        MENU_MOUSE_PRESS();
+         if ((pad_buttons_held & 0x2000) && (pad_buttons_pressed & 0x2000)) {
+             CALL_UNPROTOTYPED(s32, item_act_g_play_cancel_sfx, (s32))(2);
+             menu->state = 9;
+@@ -1548,6 +1560,19 @@ s32 RingMenu_UpdateItemList(RingMenuList *list) {
+     }
+ 
+     if (!(list->flags & 0x10)) {
++        /* PC: the mouse */
++        port_menu_mouse_lines(100 + (list->flags & 0x700), list->selected);
++        for (i = list->scroll, row = 0; row < list->page_rows && i < list->item_count; row++, i++) {
++            if (list->flags & 0x300) { /* the number to buy or to pay, less and more */
++                port_menu_mouse_value(
++                        i, list->pos_x + 432, list->pos_y + top + row * 14, 64, 14, 0, 0);
++            }
++
++            port_menu_mouse_line(
++                    i, 0, i, list->pos_x + 8, list->pos_y + top + row * 14, list->width + 48, 14);
++        }
++
++        MENU_MOUSE_PRESS();
+         if ((pad_buttons_held & 0x4000) && (pad_buttons_pressed & 0x4000) &&
+                 list->item_count != 0) {
+             CALL_UNPROTOTYPED(s32, item_act_g_play_cancel_sfx, (s32))(1);
+@@ -2186,6 +2211,14 @@ void func_0016E910(void) {
+     }
+ }
+ 
++/* PC: the mouse on the forge's two answers */
++static void MenuMouse_ForgeAnswers(void) {
++    port_menu_mouse_lines(51 + item_tex_state->vars[0], item_tex_state->vars[1]);
++    port_menu_mouse_line(0, 0, 0, 240, 104, 0x40 + 64, 16);
++    port_menu_mouse_line(1, 0, 1, 240, 124, 0x40 + 64, 16);
++    MENU_MOUSE_PRESS();
++}
++
+ void RingMenu_UpdateTrioForge(void) {
+     s32 pos_x[6] = { 48, 16, 48, 352, 384, 352 };
+     s32 pos_y[6] = { 76, 110, 144, 76, 110, 144 };
+@@ -2327,6 +2360,12 @@ void RingMenu_UpdateTrioForge(void) {
+         if (phase == FORGE_CHOOSE_SLOT) {
+             selected_slot = menu->gem_cursor;
+             item_act_d_draw_page_tabs(1, gem_counts[0] != 0 && gem_counts[1] != 0);
++            port_menu_mouse_lines(50, selected_slot); /* PC: the mouse */
++            for (i = 0; i < 6; i++) {
++                port_menu_mouse_line(i, i / 3, i % 3, pos_x[i], pos_y[i], 0x90 + 64, 16);
++            }
++
++            MENU_MOUSE_PRESS();
+             if ((pad_buttons_held & 0x1000) && (pad_buttons_pressed & 0x1000)) {
+                 for (i = 0; i < 6; i++) {
+                     value = forge_orb_slots[i]->magic_id;
+@@ -2474,6 +2513,7 @@ void RingMenu_UpdateTrioForge(void) {
+                     item_act_h_draw_text_fmt_b(144, 188, "Return to Combination.");
+                 }
+ 
++                MenuMouse_ForgeAnswers(); /* PC */
+                 if ((pad_buttons_held & 0x2000) && (pad_buttons_pressed & 0x2000)) {
+                     item_tex_state->vars[0] = FORGE_CHOOSE_SLOT;
+                     item_tex_state->vars[1] = 0;
+@@ -2528,6 +2568,7 @@ void RingMenu_UpdateTrioForge(void) {
+                     item_act_h_draw_text_fmt_b(144, 188, "Return to combination.");
+                 }
+ 
++                MenuMouse_ForgeAnswers(); /* PC */
+                 if ((pad_buttons_held & 0x2000) && (pad_buttons_pressed & 0x2000)) {
+                     item_tex_state->vars[0] = FORGE_CHOOSE_SLOT;
+                     item_tex_state->vars[1] = 0;
+@@ -2592,7 +2633,7 @@ void func_0016FB60(void) {
          UiPanel_DrawFrame(96, 172, 384, 12, 0x80);
          sprintf(text, "_883%s", spell_entry_table[item_tex_state->slot_idx].name);
          item_act_h_draw_text_fmt_a(112, 178, text);
@@ -416,7 +523,36 @@ index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a30
                  "acquired.");
          effect_emit_a_draw_element_icon(1, 416, 196, 0x80, 0x80);
          Hud_DrawText(448, 197, "_777OK");
-@@ -2961,7 +2961,7 @@ void func_00170AC0(void) {
+@@ -2706,6 +2747,12 @@ void RingMenu_UpdatePoolForge(void) {
+         if (phase == FORGE_CHOOSE_SLOT) {
+             selected_slot = menu->gem_cursor;
+             item_act_d_draw_page_tabs(1, gem_count != 0);
++            port_menu_mouse_lines(50, selected_slot); /* PC: the mouse */
++            for (i = 0; i < 6; i++) {
++                port_menu_mouse_line(i, i / 3, i % 3, pos_x[i], pos_y[i], 0x90 + 64, 16);
++            }
++
++            MENU_MOUSE_PRESS();
+             if ((pad_buttons_held & 0x1000) && (pad_buttons_pressed & 0x1000)) {
+                 for (i = 0; i < 6; i++) {
+                     value = forge_orb_slots[i]->magic_id;
+@@ -2853,6 +2900,7 @@ void RingMenu_UpdatePoolForge(void) {
+                     item_act_h_draw_text_fmt_b(144, 188, "Return to combination.");
+                 }
+ 
++                MenuMouse_ForgeAnswers(); /* PC */
+                 if ((pad_buttons_held & 0x2000) && (pad_buttons_pressed & 0x2000)) {
+                     item_tex_state->vars[0] = FORGE_CHOOSE_SLOT;
+                     item_tex_state->vars[1] = 0;
+@@ -2906,6 +2954,7 @@ void RingMenu_UpdatePoolForge(void) {
+                     item_act_h_draw_text_fmt_b(144, 188, "Return to combination.");
+                 }
+ 
++                MenuMouse_ForgeAnswers(); /* PC */
+                 if ((pad_buttons_held & 0x2000) && (pad_buttons_pressed & 0x2000)) {
+                     item_tex_state->vars[0] = FORGE_CHOOSE_SLOT;
+                     item_tex_state->vars[1] = 0;
+@@ -2961,7 +3010,7 @@ void func_00170AC0(void) {
          if (ring_owned_counts[item_tex_state->slot_idx] < 100) {
              sprintf(text, "_883%s", spell_entry_table[item_tex_state->slot_idx].name);
              item_act_h_draw_text_fmt_a(112, 178, text);
@@ -425,7 +561,28 @@ index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a30
                      "acquired.");
          } else {
              Hud_DrawText(112, 178, "Can't hold");
-@@ -3448,7 +3448,147 @@ void RingMenu_UpdateEquipList(void) {
+@@ -3123,6 +3172,20 @@ void RingMenu_UpdateCollection(void) {
+             previous_icon = display_icon;
+         }
+ 
++        /* PC: the mouse */
++        port_menu_mouse_lines(60, item_tex_state->vars[0]);
++        for (row = 0; row < 7; row++) {
++            for (col = 0; col < (row < 4 ? 17 : row < 6 ? 9 : 14); col++) {
++                port_menu_mouse_line(row * 17 + col, col, row, col * 32 + 80,
++                        row < 6 ? row * 16 + 28 : 128, 32, 16);
++            }
++        }
++
++        if (item_tex_state->vars[7] != 0) {
++            port_menu_mouse_not_yet();
++        }
++
++        MENU_MOUSE_PRESS();
+         switch (func_001765B0(3)) {
+         case 0x80:
+             item_act_g_play_cancel_sfx(4);
+@@ -3448,7 +3511,147 @@ void RingMenu_UpdateEquipList(void) {
      }
  }
  
@@ -574,6 +731,62 @@ index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..27e0db35ed65e6e00b772aea40cc2a30
  
  void RingMenu_UpdateAccessoryEquip(void) {
      /* retail reserves this frame space and never uses it */
+@@ -4043,6 +4246,7 @@ void WeaponsMenu_Update(void) {
+ 
+ void OptionsMenu_Update(void) {
+     char text[0x80];
++    s32 i; /* PC */
+ 
+     Menu_DrawScreenBorder();
+     MenuBar_DrawShaded(0xB0, 8, 0x80, 0xC0, 1);
+@@ -4091,6 +4295,17 @@ void OptionsMenu_Update(void) {
+             game_work_state.pressure_mode == 1 ? 0x80 : 0x30);
+     sprintf(text, "%2d %c", game_work_state.gauge_fade, '%');
+     CALL_UNPROTOTYPED(s32, Hud_DrawText, (s32, s32, const char *))(0x198, 0x78, text);
++    /* PC: the mouse */
++    port_menu_mouse_lines(70, ring_menu_work.equip_slots[0]);
++    for (i = 0; i < 6; i++) {
++        if (i != 3 || game_work_state.pressure_mode != 0) {
++            port_menu_mouse_line(i, 0, i, 0x20, i * 16 + 0x24, 0x240, 16);
++        }
++    }
++
++    port_menu_mouse_value(3, 0x194 + 26, 0x54, 128, 16, game_work_state.pressure_level, 15);
++    port_menu_mouse_value(5, 0x198, 0x74, 60, 16, 0, 0);
++    MENU_MOUSE_PRESS();
+     if ((pad_buttons_held & 0x4000) && (pad_buttons_pressed & 0x4000)) {
+         CALL_UNPROTOTYPED(s32, item_act_g_play_cancel_sfx, (s32))(1);
+         if (ring_menu_work.equip_slots[0] == 0) {
+@@ -4284,6 +4499,18 @@ void SoundMenu_Update(void) {
+         pos_y += 0x14;
+     }
+ 
++    /* PC: the mouse */
++    port_menu_mouse_lines(71, ring_menu_work.equip_slots[0]);
++    for (i = 0; i < 3; i++) {
++        port_menu_mouse_line(i, 0, i, 0x20, i * 0x14 + 0x28, 0x240, 0x14);
++    }
++
++    for (i = 0; i < 2; i++) {
++        port_menu_mouse_value(
++                i + 1, 0x140 + 48, i * 0x14 + 0x40, 208, 16, game_work_state.volume[i], 32);
++    }
++
++    MENU_MOUSE_PRESS();
+     if ((pad_buttons_held & 0x4000) && (pad_buttons_pressed & 0x4000) &&
+             ring_menu_work.equip_slots[0] == 0) {
+         game_work_state.sound_mono = game_work_state.sound_mono == 0;
+@@ -4401,6 +4628,10 @@ void ControllerMenu_Update(void) {
+         ring_menu_work.equip_slots[0] = 1;
+     } else {
+         func_0016E180(config);
++        /* PC: the mouse: the page's name for its next one, and on either side of it */
++        port_menu_mouse_lines(72, 0);
++        port_menu_mouse_value(0, 0x20, 0x1C, 0x240, 24, 0, 0);
++        MENU_MOUSE_PRESS();
+         if ((pad_buttons_held & 0x20) && (pad_buttons_pressed & 0x20) && config != 3) {
+             ring_menu_work.equip_slots[0] = 0;
+             game_work_state.button_config++;
 diff --git a/src/game/ui/ui_w34_j.h b/src/game/ui/ui_w34_j.h
 index 228b96cec3addd1822d30d8e7b8d4f3cee5b7d1d..b6269c07c203fcba810e9c0b12191f254a8bee99 100644
 --- a/src/game/ui/ui_w34_j.h

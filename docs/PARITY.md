@@ -9,9 +9,9 @@ was **missing or worse here**. "Now" is kept current.
 
 | In Holyland (H) or Citadel (C) | Here | Now |
 | --- | --- | --- |
-| H: frame rates of 30, 40 and 45 too, for 90 and 120 Hz screens (Steam Deck) | from 60 up in the menu; lower ones only in `settings.json`, and not kept in step with the screen | to do, 1 |
-| H: frame-rate counter, F3 | none | to do, 1 |
-| H: window sizes to choose from | only by dragging the edges | to do, 1 |
+| H: frame rates of 30, 40 and 45 too, for 90 and 120 Hz screens (Steam Deck) | from 60 up in the menu; lower ones only in `settings.json`, and not kept in step with the screen | done |
+| H: frame-rate counter, F3 | none | done |
+| H: window sizes to choose from | only by dragging the edges | done |
 | H, C: adaptive sync (FreeSync, G-Sync): the rate kept just under the screen's | none | done: Graphics, VSync, Adaptive |
 | H, C: screen shaders: scanlines, two CRTs, Hyllian's CRT and "Retro", with their settings | none | done: Graphics, Screen Shader |
 | H: sharpening, 0 to 100% | none | done |
@@ -22,15 +22,15 @@ was **missing or worse here**. "Now" is kept current.
 
 | | Here | Now |
 | --- | --- | --- |
-| H: the mouse in the game's own menus: point at a line, click for yes, right click for no | let go there, but it does nothing | to do, 4 |
-| H: a changed key binding is marked, and one row puts all bindings back | one row puts all controls back | to do, 1 |
+| H: the mouse in the game's own menus: point at a line, click for yes, right click for no | let go there, but it does nothing | done, and its wheel, the bars and the button pictures too |
+| H: a changed key binding is marked, and one row puts all bindings back | one row puts all controls back | done |
 
 ## Menu, start, saves
 
 | | Here | Now |
 | --- | --- | --- |
 | H: Quit to Desktop (asked for twice by players) | only by closing the window, so not with a controller | done |
-| H, C: the game's own sounds in the port's menu | silent | to do, 1 |
+| H, C: the game's own sounds in the port's menu | silent | done |
 | H: saves brought in from PCSX2's and RetroArch's memory cards | none: only a PCSX2 *folder* card's files could be copied by hand (not tried) | done: Gameplay, Saves from an Emulator; `--import-card`. The player picks the card: unlike Holyland's, nothing is looked for by itself |
 | H: `game.log` and the log before it, kept by the launcher; a page when the game crashed | the log goes to the console only and is gone with it | done |
 | H, C: Report a Problem: a zip of log, PC, settings and saves, and the issue form opened | none | to do, 6 |
