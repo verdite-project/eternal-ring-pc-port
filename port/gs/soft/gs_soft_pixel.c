@@ -102,7 +102,8 @@ static inline uint32_t wrapped(int c, uint32_t mode, int size_log2, uint32_t lea
     case 1: return (uint32_t)(c < 0 ? 0 : c > last ? last : c);
     case 2: {
         int lo = (int)(least >> level), hi = (int)(most >> level);
-        return (uint32_t)(c < lo ? lo : c > hi ? hi : c);
+        c = c < lo ? lo : c;
+        return (uint32_t)(c > hi ? hi : c); /* (a region turned round is its end: so do PCSX2 and paraLLEl-GS) */
     }
     default: return ((uint32_t)c & (least >> level)) | most >> level;
     }

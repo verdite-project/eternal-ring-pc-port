@@ -765,6 +765,10 @@ static void wrapping(void) {
     EXPECT(shown(0, 0, 0, 0), 2 | 9 << 8);
     EXPECT(shown(0, 16 * 7, 16 * 15, 0), 5 | 12 << 8);
     EXPECT(shown(0, 16 * 4, 16 * 11, 0), 4 | 11 << 8);
+    /* a region turned round, 5 to 2: its end */
+    put(CLAMP_1, 2 | 5 << 4 | 2 << 14);
+    EXPECT(shown(0, 0, 0, 0), 2);
+    EXPECT(shown(0, 16 * 4, 0, 0), 2);
     /* region repeat: (u & 3) | 8, (v & 1) | 4 */
     put(CLAMP_1, 3 | 3 << 2 | 3 << 4 | 8 << 14 | 1ull << 24 | 4ull << 34);
     EXPECT(shown(0, 16 * 6, 16 * 7, 0), 10 | 5 << 8);
