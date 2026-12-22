@@ -1853,10 +1853,10 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..4929545d4d0fa649a1d8cae6e78fcb97
                  if (--strip_count == 0) {
 diff --git a/src/game/gfx/native_models.c b/src/game/gfx/native_models.c
 new file mode 100644
-index 0000000000000000000000000000000000000000..767a1a31b13df37cdced90881da5cd7304cba900
+index 0000000000000000000000000000000000000000..e3879aebc65d3fee0859386e077b0f4e3279e1a9
 --- /dev/null
 +++ b/src/game/gfx/native_models.c
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,282 @@
 +/* PC: the game's models said to the native renderer. The bridge (port/game_render) knows none of the game's structs:
 +   this file reads them for it. */
 +#include "common.h"
@@ -2070,6 +2070,7 @@ index 0000000000000000000000000000000000000000..767a1a31b13df37cdced90881da5cd73
 +
 +    draw = NativeModel_Begin(model, model->part_count, 2);
 +    draw.world = (NativeMatrix)model->world_mat;
++    draw.leaves = prim_set & NATIVE_PRIM_FOG ? NATIVE_LEAVES_FOGGED : NATIVE_LEAVES_NONE;
 +    NativeModel_CollectParts(model, 0, 0);
 +    native_strips_colour(&draw, parts, color, prim_clear, prim_set);
 +}
@@ -2083,6 +2084,7 @@ index 0000000000000000000000000000000000000000..767a1a31b13df37cdced90881da5cd73
 +    }
 +
 +    draw = NativeModel_Begin(model, model->part_count, 2);
++    draw.leaves = NATIVE_LEAVES_OUTSIDE;
 +    NativeModel_CollectParts(model, model->render_flags & 1, 1);
 +    native_strips_colour(&draw, parts, color, NATIVE_PRIM_BLEND, prim_set);
 +}

@@ -110,7 +110,10 @@ int solid_samples(vec2 uv, float layer, float vertex_alpha, int samples) {
 
 void main() {
     Instance inst = scene.instances.at[instance];
-    vec4 c = STRICT != 0 ? floor(v_colour + 1.0 / 512.0) : v_colour;
+    // Spells add dozens of faint layers. The GS cuts each off to whole numbers; kept or rounded, what it cuts off would add
+    // up to a picture that is brighter all over.
+    bool cut = STRICT != 0 || inst.blend == BLEND_ADD || inst.blend == BLEND_SUBTRACT || inst.blend == BLEND_ADD_FIX;
+    vec4 c = cut ? floor(v_colour + 1.0 / 512.0) : v_colour;
     vec2 uv = v_uv.xy / v_uv.z;
     int layer = (flags & FLAG_BLED_LAYER) != 0u ? 1 : 0;
     float level = 0.0, solid = 1.0;
@@ -130,9 +133,9 @@ void main() {
         if ((flags & FLAG_DECAL) != 0u) {
             c.rgb = plain;
         }
-#if STRICT
-        c = floor(c + 1.0 / 512.0);
-#endif
+        if (cut) {
+            c = floor(c + 1.0 / 512.0);
+        }
     }
     if (v_dropped + fwidth(v_dropped) > 0.0) { // (the slope: at an edge the middle may lie outside)
         discard;
