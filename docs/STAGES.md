@@ -128,6 +128,8 @@ wrote, and where), `names` (the disc's tables of things), `card FAULT` (as `--ca
   folder, about 40,100 vblanks (a minute with `--fast --renderer none`).
   With `controls modern` as the file's first line the same hour was played through the port's own controls, the mouse
   turning the view: also to the end.
+- The nine steps of `--routes finale`, the player's death in 22, 23, 52 and 53, and the bosses of 1 and 18 and the drake of 12
+  for some 1,000 to 9,300 vblanks each, AddressSanitizer, UndefinedBehaviorSanitizer and `--float-check`, no renderer: clean.
 - The plan `things` for all 55 stages, AddressSanitizer and `--float-check`: clean but for stage 88, where things ask for
   scripts that the stage does not have. Repaired, see below; clean when run again.
 - The plan `duel` for every stage that has an enemy or a person in it (all but 24, 95 and 96), 119 runs, the same way:
