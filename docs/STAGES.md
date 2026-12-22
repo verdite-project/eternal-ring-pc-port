@@ -32,7 +32,8 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - `--route FILE` walks by itself: it looks at the game's floors, walls and people for a way, and presses the pad's
   buttons to go it, nothing else. One a line: `stage N` (wait until that stage is being played), `walk X Z [NEAR]`,
   `face X Z`, `use prop|actor|item N` (goes there and presses cross), `talk` (cross until the player is free again),
-  `fight on|off` (what comes near is fought), `press B[+B][@LATER] ...`, `wait N`; `#` starts a comment. It stops the
+  `fight on|off` (what comes near is fought), `press B[+B][@LATER] ...`, `wait N`, `controls modern` (from there on it plays by
+  the port's own actions and the mouse, as `--act` and `--mouse`); `#` starts a comment. It stops the
   program when there is no way on or the player dies. Each press is in the log; `tools/route_presses.py` makes a file
   of them for `--press @FILE`, which plays them again without any of these options.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
@@ -74,6 +75,10 @@ everything but the pictures.
   digit, and clean under AddressSanitizer with `--float-check`. Pictures of all of it were looked at.
   `--route tools/routes/first_play.txt --press 1000:start --press 1250:up --press 1310:cross` with an empty data
   folder, about 40,100 vblanks (a minute with `--fast --renderer none`).
+  With `controls modern` as the file's first line the same hour was played through the port's own controls, the mouse
+  turning the view: also to the end.
+- The plan `things` (goes to each prop, item and person and uses it) for stages 0 to 7, AddressSanitizer and
+  `--float-check`: clean.
 - Game over: the picture goes black and the title comes back; the game has no picture of its own for it. Continue then
   loads the save.
 - The 85 entrances that the scripts of the stages use, with `survey`: 80 stand exactly on a floor. Of the others 0:1,
@@ -81,7 +86,7 @@ everything but the pictures.
   stage 21 (from 23) is 605 above a floor that kills, and starting there does: probably a scene that starts there and
   never lets the player go. All this is inferred, not compared with a PS2.
 
-Not run yet: the plans `things`, `rings` and `items` for the rest; bosses, the ending; the ring menu's own pages.
+Not run yet: `things` for the other stages, `rings` and `items`; bosses, the ending; the ring menu's own pages.
 
 ## Found on the way
 

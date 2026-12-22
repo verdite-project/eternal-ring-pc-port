@@ -18,6 +18,7 @@
 #include "game/player.h"
 #include "port/dev_options.h"
 #include "port/input.h"
+#include "port/play_input.h"
 #include "port/platform.h"
 #include "survey.h"
 
@@ -308,6 +309,34 @@ static void hold(const char *buttons, int vblanks) {
     press_at(buttons, 0, vblanks);
 }
 
+/* `controls modern` in the file: in play, the port's own actions and the mouse (as --act and --mouse), not the pad */
+static int modern;
+
+static void act(const char *action, int vblanks) {
+    char spec[96];
+
+    snprintf(spec, sizeof(spec), "%lld:%s:%d", (long long)port_vblank_count() + 2, action, vblanks);
+    if (!port_play_script_add(spec)) {
+        PORT_FATAL("--route: an action was refused: %s", spec);
+    }
+    port_log("route: act %s", spec);
+}
+
+/* a turn to the right and up, in radians, as a hand would do it: some of the way at a time */
+static void mouse(f32 turn, f32 look) {
+    const f32 most = 0.35f, pixels = 180.0f / PI / 0.15f; /* (docs/CONTROLS.md) */
+    char spec[96];
+
+    turn = turn > most ? most : turn < -most ? -most : turn;
+    look = look > most ? most : look < -most ? -most : look;
+    snprintf(spec, sizeof(spec), "%lld:%.2f,%.2f:%d", (long long)port_vblank_count() + 2, turn * pixels, -look * pixels,
+             PERIOD);
+    if (!port_play_script_mouse(spec)) {
+        PORT_FATAL("--route: a motion was refused: %s", spec);
+    }
+    port_log("route: mouse %s", spec);
+}
+
 static f32 turn_to(const f32 *target) {
     f32 off = Vec_AngleXZ(game_camera.pos, (f32 *)target) - game_camera.rot[1];
 
@@ -333,6 +362,15 @@ static int steer(const f32 *target, int go, int look) {
             strcat(buttons, pitch > 0.0f ? "+l2" : "+r2");
         }
     }
+    if (modern) {
+        if (fabsf(off) > 0.02f || (look && fabsf(pitch) > 0.03f)) {
+            mouse(off * 0.6f, look ? pitch * 0.6f : 0.0f);
+        }
+        if (go && fabsf(off) < (edge ? 0.15f : 0.6f)) {
+            act("walk_forward", PERIOD);
+        }
+        return fabsf(off) < 0.12f && fabsf(pitch) < 0.12f;
+    }
     if (fabsf(off) > (go ? 0.12f : 0.06f)) {
         strcat(buttons, off > 0.0f ? "+right" : "+left");
     }
@@ -350,7 +388,11 @@ static void tap(const char *button) {
 
     if (now >= tapped + 16) {
         tapped = now;
-        hold(button, 6);
+        if (modern && game_work_state.clock_pause_b == 0) {
+            act(strcmp(button, "triangle") == 0 ? "attack" : "interact", 6);
+        } else {
+            hold(button, 6);
+        }
     }
 }
 
@@ -544,6 +586,12 @@ void dev_route_frame(void) {
     sscanf(text, "%31s", word);
     if (strcmp(word, "stage") == 0) { /* until that stage is being played */
         done = sscanf(text, "%*s %d", &number) == 1 && current_stage_id == number && game_work_state.clock_pause_b == 0;
+    } else if (strcmp(word, "controls") == 0) { /* modern: the port's actions and the mouse, or pad */
+        done = sscanf(text, "%*s %31s", kind) == 1;
+        modern = strcmp(kind, "modern") == 0;
+        if (modern) {
+            act("interact=0", 1); /* (from the first on, play goes by the port's controls) */
+        }
     } else if (strcmp(word, "wait") == 0) {
         done = sscanf(text, "%*s %d", &number) == 1 && now - line_began >= number;
     } else if (strcmp(word, "press") == 0) {
