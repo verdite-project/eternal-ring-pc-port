@@ -22,6 +22,7 @@ static struct {
     u8 known;
 } seen[ACTORS];
 static int slot_kind[SPELLS]; /* the kind + 1 of the spell there; 0: none */
+static f32 slot_place[SPELLS][4]; /* and where it was last: how far the player's spells come */
 static long long told[ACTORS + 1][KINDS];
 static int stage = -1;
 
@@ -55,6 +56,12 @@ static void watch_spells(long long now) {
         int fresh = spell->active && slot_kind[i] != spell->spell_id + 1;
         long long who = ACTORS;
 
+        if (slot_kind[i] != 0 && (fresh || !spell->active) && slot_place[i][3] == 1.0f) {
+            port_log("watch: %lld: the player's spell %d ends at %.0f,%.0f,%.0f", now, slot_kind[i] - 1, slot_place[i][0],
+                     slot_place[i][1], slot_place[i][2]);
+        }
+        memcpy(slot_place[i], spell->pos, 3 * sizeof(f32));
+        slot_place[i][3] = (spell->flags & 0x300) == 0x100; /* (1: it hits enemies) */
         slot_kind[i] = spell->active ? spell->spell_id + 1 : 0;
         if (!fresh || spell->spell_id >= KINDS) {
             continue;
