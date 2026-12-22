@@ -300,9 +300,15 @@ int dev_story_word(const char *word, const char *text, long long began, long lon
     if (strcmp(word, "ring") == 0) { /* ring SLOT ID: wear one the player has; magic and charge stay the player's own */
         int ring = 0;
 
-        if (sscanf(rest, "%d %d", &number, &ring) != 2 || number < 1 || number > 5 || ring <= 300 || ring >= 428 ||
-            count_of(ring) <= 0 || !dev_wear_ring(number - 1, ring - 300)) {
-            PORT_FATAL("--route: %s: not a ring the player has that casts something", text);
+        if (sscanf(rest, "%d %d", &number, &ring) != 2 || number < 1 || number > 10 || ring <= 300 || ring >= 428 ||
+            count_of(ring) <= 0) {
+            PORT_FATAL("--route: %s: not a ring the player has", text);
+        }
+        if (number > 5) { /* (the slots of the rings that only have to be worn) */
+            game_work_state.equipped_rings[number - 1] = (u8)(ring - 300);
+            Ring_UpdateAccessoryFlags();
+        } else if (!dev_wear_ring(number - 1, ring - 300)) {
+            PORT_FATAL("--route: %s: it casts nothing", text);
         }
         return 1;
     }
