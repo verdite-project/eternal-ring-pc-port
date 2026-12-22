@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "spu2.h"
+#include "sound_clock.h"
 #include "sound_rig.h"
 
 static int failures;
@@ -476,6 +477,42 @@ static void test_state(void) {
     rig_render(take, SOUND_RATE);
     check(rig_crc(0, take, SOUND_RATE * 4) == first, "after a state is put back: the same to the bit", 0, 0);
     free(saved);
+    saved = NULL;
+    saved_size = 0;
+}
+
+/* A save state that is loaded in the middle of a sound: the step from one to the other is no click, on either clock, and
+   a hundredth of a second later the sound is as if it had not been left */
+static void test_load(void) {
+    static int16_t want[4096 * 2];
+    RigLevels l;
+    int without = 0;
+
+    for (int shift = 0; shift < 8; shift++) {
+        int16_t *joint = take + 4096 * 2;
+
+        start(SUSTAIN_FULL, HOLD, RIG_PORT_EFFECTS);
+        sound_clock_start(1, NULL);
+        sound_clock_pull(take, 1024);
+        loading = 0;
+        saved_at = 0;
+        sound_state(state_bytes, NULL); /* silence */
+        sound_clock_pull(want, 4096);
+        rig_note_on(RIG_PORT_EFFECTS, 1, 0, 60, 127, 0, 63);
+        sound_clock_pull(take, 4096 + shift * 13);
+        sound_clock_pull(take, 4096);
+        without = abs(joint[-1]) > without ? abs(joint[-1]) : without;
+        loading = 1;
+        saved_at = 0;
+        sound_clock_load_enter();
+        sound_state(state_bytes, NULL);
+        sound_clock_load_leave(0);
+        sound_clock_pull(joint, 4096);
+        rig_measure(take, 8192, &l);
+        check(l.max_step <= l.peak / 5, "the largest step where a state is loaded", l.max_step, l.peak / 5);
+        check(memcmp(joint + 480 * 2, want + 480 * 2, (4096 - 480) * 4) == 0, "the loaded sound after the joint", shift, 0);
+    }
+    check(without > 3000, "(the sound was cut where it was loud)", without, 3000);
 }
 
 /* Calls the game should never make: refused, and nothing breaks */
@@ -498,6 +535,7 @@ int main(void) {
     test_pan();
     test_volumes();
     test_state();
+    test_load();
     test_refusals();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

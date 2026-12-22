@@ -151,7 +151,7 @@ Both files hold the game's sound: keep them out of the repository.
 | `game_sound` | the whole game with a driver made up in the test: an effect that is asked for gets to the driver |
 | `sound_record` | a recording's bytes |
 | `sound_clock` | no frame lost or made twice with the device and the game on two threads; a device that goes and comes back; the disc reader |
-| `sound_device_none`, `_dummy` | device 0 starts nothing of SDL's audio; with SDL's dummy driver, that it is asked at the right rate |
+| `sound_device_none`, `_dummy`, `_other`, `_late` | device 0 starts nothing of SDL's audio; with SDL's dummy driver, that it is asked at the right rate, also when the device is one of 96,000 Hz and six channels; a device that is plugged in after the start |
 | `sound_oracle_*` * | an interpreter of the IOP's processor runs the disc's own FSIOPSND, MODMIDI, MODHSYN and LIBSD. Every call they make to libsd, and the frame it is made in, must be the port's; so must every sample |
 | `sound_disc_*` * | all 174 sequences of the packs and stages: note count and length against a second reading of the data; all effects sound; streams are the disc's PCM; no offset |
 

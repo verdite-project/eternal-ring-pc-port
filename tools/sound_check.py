@@ -68,6 +68,8 @@ def scenes(args):
         # two bosses, the talk with the people of the town, the scenes of the altar and of the night
         "story": (62000, ["--skip-movies", "--invincible", "--route", story, "--press", "330:up", "--press", "400:cross"]),
     }
+    # the same as "changes" in real time, on SDL's dummy device, with pictures between the game's frames if there is a GPU
+    found["live"] = (found["changes"][0], [*found["changes"][1], *args.live.split()])
     listing = argparse.Namespace(exe=str(args.exe), disc=str(args.disc), out=str(args.out))
     stages = stage_tour.list_stages(listing)
     ids = {"rings": list(range(1, 128)), "items": list(range(1, 61))}
@@ -94,7 +96,7 @@ def does(actions):
     return [word for at, what in actions for word in ("--do", f"+{at}:{what}")]
 
 
-DEFAULT = ("title first changes death menus port_menu quick walk_0 walk_1 walk_2 walk_3 walk_4 walk_5 walk_7 walk_8 walk_10 walk_12 "
+DEFAULT = ("title first changes live state death menus port_menu quick walk_0 walk_1 walk_2 walk_3 walk_4 walk_5 walk_7 walk_8 walk_10 walk_12 "
            "walk_14 walk_16 walk_18 walk_20 walk_22 walk_50 walk_70 walk_73 actors_1 actors_4 actors_8 actors_64").split()
 
 
@@ -110,15 +112,22 @@ def record(args, name, frames, options):
         words.append(option)
     if "--clock" not in words:
         words += ["--clock", "2001-01-01T00:00:00"]
-    command = [str(args.exe), "--disc", str(args.disc), "--headless", "--no-audio", "--fast", "--renderer", "none",
-               "--frames", str(frames), *words]
-    env = dict(os.environ, ER_DATA_DIR=str(folder / "data"), ER_AUDIO_DUMP=str(folder / "play.wav"),
-               ER_AUDIO_RECORD=str(folder / "play.rec"))
+    command = [str(args.exe), "--disc", str(args.disc), "--headless", "--frames", str(frames), *words]
+    env = dict(os.environ, ER_DATA_DIR=str(folder / "data"), ER_AUDIO_RECORD=str(folder / "play.rec"),
+               ER_AUDIO_STATS="1", SDL_AUDIO_DRIVER="dummy", SDL_AUDIODRIVER="dummy")
+    if name == "live":
+        env["ER_AUDIO_DUMMY"] = "1"
+    else:
+        command += ["--fast", "--no-audio", "--renderer", "none"]
+        env["ER_AUDIO_DUMP"] = str(folder / "play.wav")
     with open(folder / "log.txt", "wb") as log:
         return subprocess.run(command, stdout=log, stderr=subprocess.STDOUT, env=env, timeout=600).returncode
 
 
 # ---- What was asked for and what became of it ------------------------------------------------------------------------
+tempos = {}
+
+
 class Voice:
     __slots__ = "start end port slot key where left right loops off how level".split()
 
@@ -278,6 +287,8 @@ def check(folder):
     if waits:
         notes.append(f"stream: from the request to the sound {min(waits) / 48:.0f} to {max(waits) / 48:.0f} ms")
 
+    if folder.name in ("live", "changes"):
+        tempos[folder.name] = tempo(voices, plays)
     samples(folder, vblanks, voices, faults, notes, counts, when)
     return faults, notes, counts
 
@@ -285,6 +296,31 @@ def check(folder):
 def read(path):
     with wave.open(str(path)) as f:
         return np.frombuffer(f.readframes(f.getnframes()), "<i2").reshape(-1, 2)
+
+
+def tempo(voices, plays):
+    """for each piece started, when its notes begin, in ticks from the start"""
+    out = []
+    for i, (at, port) in enumerate(plays):
+        end = plays[i + 1][0] if i + 1 < len(plays) else float("inf")
+        out.append(sorted((round((v.start - at) / TICK), v.key) for v in voices if v.port == port and at <= v.start < end))
+    return out
+
+
+def same_tempo(live, fast):
+    """Real time on a device against --fast: each piece's notes at the same times. The first note may fall a tick
+    otherwise, as the piece starts at another moment between two; the last ones depend on when the stage changed."""
+    faults = []
+    for i, (a, b) in enumerate(zip(live, fast)):
+        # until just before the shorter ends; by key, as two notes a tick apart may change places
+        until = min(a[-1][0], b[-1][0]) - 30 if a and b else 0
+        a, b = (sorted((key, at) for at, key in notes if at < until) for notes in (a, b))
+        off = max((abs(x[1] - y[1]) for x, y in zip(a, b)), default=0)
+        if abs(len(a) - len(b)) > 1 or off > 1:
+            faults.append(f"tempo: piece {i}: {len(a)} notes, with --fast {len(b)}, up to {off} ticks apart")
+    if len(live) != len(fast):
+        faults.append(f"music: {len(live)} pieces started, with --fast {len(fast)}")
+    return faults
 
 
 def after_state(heard):
@@ -302,7 +338,8 @@ def after_state(heard):
 
 
 def samples(folder, vblanks, voices, faults, notes, counts, when):
-    heard, again = read(folder / "play.wav"), read(folder / "again.wav")
+    again = read(folder / "again.wav")
+    heard = read(folder / "play.wav") if folder.name != "live" else again
     if folder.name == "state":
         faults += filter(None, [after_state(heard)])
     n = min(len(heard), len(again))
@@ -350,6 +387,8 @@ def main():
     parser.add_argument("--scenes", help="some of them, with commas; or patterns: walk_.*")
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--disc-driver", action="store_true")
+    parser.add_argument("--live", default="--renderer none", help="options for the scene live, such as "
+                        "'--renderer native --pictures 240'")
     parser.add_argument("--keep", action="store_true")
     parser.add_argument("--again", action="store_true", help="check what an earlier run with --keep left")
     args = parser.parse_args()
@@ -377,9 +416,14 @@ def main():
             faults.append("the drivers differ: " + " | ".join(done.stdout.splitlines()[-3:]))
         more, notes, counts = check(folder)
         faults += more
+        if name == "live" and not args.again:
+            told = re.search(r"the device asked.*", (folder / "log.txt").read_text(errors="replace"))
+            notes.append(told[0] if told else "no word of the device")
+            if not told or " 0 were late; 0 fallbacks" not in told[0]:
+                faults.append("live: the device was let down")
         if not args.keep and not faults:
             for old in ("play.wav", "again.wav", "play.rec", "play.txt"):
-                (folder / old).unlink()
+                (folder / old).unlink(missing_ok=True)
         return name, faults, notes, counts, time.time() - began
 
     failed = []
@@ -393,6 +437,10 @@ def main():
                 print(f"    ({line})")
             if faults:
                 failed.append(name)
+    if len(tempos) == 2:
+        faults = same_tempo(tempos["live"], tempos["changes"])
+        print("\n".join(faults) or "live and changes: the same notes at the same times")
+        failed += ["live"] * bool(faults)
     print(f"{len(wanted)} scenes, {len(failed)} with something wrong {' '.join(failed)}")
     return bool(failed)
 

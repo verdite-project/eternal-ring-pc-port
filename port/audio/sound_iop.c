@@ -171,12 +171,22 @@ static void SDLCALL device_callback(void *user, SDL_AudioStream *stream, int wan
     }
 }
 
-static int device_open(void) {
+/* only_dummy: SDL's driver without a device, or nothing */
+static int device_open(int only_dummy) {
     SDL_AudioSpec spec = {SDL_AUDIO_S16LE, 2, SOUND_RATE};
+
+    if (only_dummy) {
+        SDL_SetHintWithPriority(SDL_HINT_AUDIO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    }
 
     SDL_SetHintWithPriority(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, DEVICE_FRAMES, SDL_HINT_DEFAULT);
     if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
         port_log("sound: none: %s", SDL_GetError());
+        return 0;
+    }
+    if (only_dummy && strcmp(SDL_GetCurrentAudioDriver(), "dummy") != 0) {
+        port_log("sound: ER_AUDIO_DUMMY: SDL took another driver");
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return 0;
     }
     /* it opens paused; the stream converts to the device's own rate and format, if they differ */
@@ -197,6 +207,28 @@ static int device_open(void) {
 }
 #endif
 
+/* A device that is lost, or the system's choice of another, is SDL's affair: it moves the stream there, and meanwhile asks
+   for sound as before. Without any at the start, one that is plugged in later is opened at the next vblank. */
+#ifdef ER_HAVE_SDL
+static SDL_AtomicInt device_came;
+
+static bool SDLCALL device_event(void *user, SDL_Event *event) {
+    (void)user;
+    if (event->type == SDL_EVENT_AUDIO_DEVICE_ADDED && !event->adevice.recording) {
+        SDL_SetAtomicInt(&device_came, 1);
+    }
+    return true;
+}
+
+static void device_late(void) {
+    if (device == NULL && SDL_CompareAndSwapAtomicInt(&device_came, 1, 0) && device_open(0)) {
+        port_log("sound: a device was plugged in");
+        sound_clock_device();
+        SDL_ResumeAudioStreamDevice(device);
+    }
+}
+#endif
+
 /* The device is closed before the program goes away under its thread */
 static void finish(void) {
 #ifdef ER_HAVE_SDL
@@ -210,10 +242,10 @@ static void finish(void) {
         SoundClockStats s;
 
         sound_clock_stats(&s);
-        port_log("sound: the device asked %llu times for %llu frames, the slowest answer took %.1f%% of its time; "
-                 "%u fallbacks, %u reads waited for",
-                 (unsigned long long)s.pulls, (unsigned long long)s.frames, 100.0 * s.busiest, s.fallbacks,
-                 sound_disc_ahead_waits());
+        port_log("sound: the device asked %llu times for %llu frames, at most %.1f ms apart; the slowest answer took "
+                 "%.1f%% of its time, %u were late; %u fallbacks, %u reads waited for",
+                 (unsigned long long)s.pulls, (unsigned long long)s.frames, 1000.0 * s.longest_gap, 100.0 * s.busiest, s.late,
+                 s.fallbacks, sound_disc_ahead_waits());
     }
     sound_disc_ahead_stop();
     sound_record_close();
@@ -228,6 +260,8 @@ static void finish(void) {
 void port_sound_init(int with_device) {
     const char *dump = getenv("ER_AUDIO_DUMP");
     const char *record = getenv("ER_AUDIO_RECORD");
+    /* (developers) as on a device, --headless too, but with SDL's driver that plays nothing */
+    int only_dummy = getenv("ER_AUDIO_DUMMY") != NULL;
     int on_device = 0;
     uint32_t saved = port_host_float_begin();
 
@@ -246,11 +280,15 @@ void port_sound_init(int with_device) {
     }
 #ifdef ER_HAVE_SDL
     /* with --fast the game's time runs ahead of any device's */
-    if (with_device && !port_options.fast && wav == NULL) {
-        on_device = device_open();
+    if ((with_device || only_dummy) && !port_options.fast && wav == NULL) {
+        on_device = device_open(only_dummy);
+        if (!on_device && !only_dummy && SDL_WasInit(SDL_INIT_AUDIO) != 0) {
+            SDL_AddEventWatch(device_event, NULL);
+        }
     }
 #else
     (void)with_device;
+    (void)only_dummy;
 #endif
     sound_clock_start(on_device, wav != NULL ? wav_write : NULL);
     atexit(finish);
@@ -274,6 +312,9 @@ void port_sound_sample(float gain) {
 void port_sound_vblank(void) {
     uint32_t saved = port_host_float_begin();
 
+#ifdef ER_HAVE_SDL
+    device_late();
+#endif
     sound_clock_vblank(game_frame());
     if (sound_record_on()) {
         sound_clock_enter(game_frame());
