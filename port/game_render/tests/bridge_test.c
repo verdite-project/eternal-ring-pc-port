@@ -489,6 +489,38 @@ static void test_strips(void) {
     PIXEL(150, 80, 128, 128, 128);
 }
 
+/* A part of a person's model that reaches past all sides of the screen, 64 units before the eye, is left out; one with
+ * a corner on the screen stays, and so does one off to a side, which a wide picture may show. */
+static void test_near(void) {
+    static const float verts[4][4] = {{-200, -100, 0, 1}, {-200, 100, 0, 1}, {200, -100, 0, 1}, {200, 100, 0, 1}};
+    static const float norms[1][4] = {{0, 0, -1, 0}};
+    static const struct {
+        float right, z;
+        bool drawn;
+        const char *what;
+    } cases[] = {{0, -448, false, "around the eye"}, {0, -100, true, "all on the screen"},
+                 {180, -256, true, "a corner on the screen"}, {300, -448, true, "off to the right"},
+                 {0, -600, false, "behind the eye"}, {0, -500, false, "nearer than 16 units"}};
+    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH, 0, 4);
+    NativePart part = {&strip, 1, verts, 4, norms, 1, 0, 0, NULL};
+
+    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+        float place[4][4];
+        const float *bones[1] = {&place[0][0]};
+        NativeModel m = model_of("actor", verts, 1, bones);
+        RenderStats stats;
+
+        memcpy(place, unit, sizeof place);
+        place[3][0] = cases[i].right;
+        place[3][2] = cases[i].z;
+        begin();
+        native_strips_lit(&m, &part, 0);
+        take();
+        render_stats(&stats);
+        CHECK((stats.instances != 0) == cases[i].drawn, "a part %s: %u drawn", cases[i].what, stats.instances);
+    }
+}
+
 static void test_sky(void) {
     static const float verts[5][4] = {{0, 0, 0, 1}, {-256, -256, 0, 1}, {256, -256, 0, 1}, {256, 256, 0, 1},
                                       {-256, 256, 0, 1}};
@@ -814,6 +846,7 @@ int main(void) {
     test_edits();
     test_shading();
     test_strips();
+    test_near();
     test_sky();
     test_shadow();
     test_flat();
