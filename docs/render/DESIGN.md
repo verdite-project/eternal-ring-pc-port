@@ -225,7 +225,9 @@ still the game's: its own view at its own step. Sticks and keys are not led: to 
 past the end and back.
 
 **A lost graphics device** is started again with everything in it (`render_restart`, `port/game_render/native.c`). Where
-it does not come back, the game runs on unseen until a last quick save is written, says so and ends.
+it does not come back, the game runs on unseen until a last quick save is written, says so and ends (an open player
+menu closes, for it would hold the game). `tools/graphics_test.py --exe EXE --disc DISC --out DIR` checks this, and that a
+PC without Vulkan gets the software renderer in a window.
 
 For developers: `--pictures RATE` without a window, `ER_PICTURES_LOG=FILE` (a line for each picture), `--dump-between N`
 (the pictures at 1/N, 2/N... beside each dumped one), `--dump-state FILE`, `ER_LOSE_PICTURE=N` (as if the graphics device

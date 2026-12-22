@@ -28,7 +28,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL Gpu::on_message(VkDebugUtilsMessageSeverityFlagBi
 bool Gpu::ok(VkResult r, const char *what) {
     if (r == VK_SUCCESS)
         return true;
-    if (r == VK_ERROR_DEVICE_LOST)
+    if (r == VK_ERROR_DEVICE_LOST || r == VK_ERROR_SURFACE_LOST_KHR) // (either way all is made anew)
         lost = true;
     log(std::string("render: ") + what + " failed (VkResult " + std::to_string(int(r)) + ")");
     return false;
@@ -476,7 +476,8 @@ VkCommandBuffer Gpu::begin() {
     wait.semaphoreCount = 1;
     wait.pSemaphores = &timeline_;
     wait.pValues = &s.serial;
-    ok(vkWaitSemaphores(device, &wait, UINT64_MAX), "waiting for the GPU");
+    if (!lost)
+        ok(vkWaitSemaphores(device, &wait, UINT64_MAX), "waiting for the GPU");
     uint64_t done = 0;
     vkGetSemaphoreCounterValue(device, timeline_, &done);
     collect(done);
@@ -543,7 +544,8 @@ void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
     info.pCommandBufferInfos = &cb;
     info.signalSemaphoreInfoCount = signal ? 2 : 1;
     info.pSignalSemaphoreInfos = done;
-    ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2");
+    if (!ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2"))
+        lost = true; // (whatever the reason: its serial never comes, and the next to wait for it would wait for ever)
     slot_ = (slot_ + 1) % SLOTS;
 }
 

@@ -131,7 +131,7 @@ static void choose_renderer(void) {
 
     port_settings_renderer_is(port_options.renderer);
 
-    if (port_options.renderer != NULL || value == info->standard) {
+    if (port_options.renderer != NULL) {
         return;
     }
     for (const PortSettingName *n = info->names; n->name != NULL; n++) {
