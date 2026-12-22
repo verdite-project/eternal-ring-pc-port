@@ -21,7 +21,7 @@ whose draw it is (`NativeModel_SetOwner`), so that a particle can be found again
 
 | the game's function | the bridge's | |
 | --- | --- | --- |
-| `Display_SwapBuffers`, `Display_SwapMainBuffer` | `native_frame_end`, `native_frame_begin` | the clear colour, TEST and half line from the draw environment |
+| `Display_SwapBuffers`, `Display_SwapMainBuffer` | `native_frame_end`, `native_frame_begin` | TEST and half line from the draw environment; the clear colour of context 2 where both clear (`Display_SwapBuffers`): it is the one that stays |
 | `Vram_BackupFrame` | `native_frame_backup` | block 0x1180 is the kept frame from then on |
 | `Vram_RestoreFrame` | `native_frame_restore` | the kept frame over all of this one |
 | `GsState_SetAlpha`, `_SetTest`, `_SetFogColor`, `_SetStageDefaults`, `_SetBlackFogDefaults` | `native_alpha`, `native_test`, `native_fog_colour` | context 1 is 1, anything else 2 |
@@ -84,7 +84,8 @@ What is left, and named:
   `ER_SOFT_ALL_PALETTES=1` soft does too, and the difference goes.
 - **Two models in one plane** (stage 12's wall and a door's frame, up to 11%): the PS2's last bit of depth decides which
   is seen, and ours falls the other way. To be settled by a rule.
-- **Stage 20's far rocks** (4.5% in one picture of the walk tour): black here, in the fog's colour in soft. Not explained yet.
+- **Parts with no texture.** Some of the disc's triangles have a TEX0 of all but nothing, which the PS2 takes for one
+  pixel in the middle of the frame buffer (stage 51's enemy has such a scrap). Here they have their material's own colour.
 
 (All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 

@@ -110,10 +110,10 @@ index fa3328839ce29f544fed74dad2bc2af66e6d9177..e56d0e01a236258ff412bb79d9ca855f
  
  typedef struct {
 diff --git a/src/game/core/display.c b/src/game/core/display.c
-index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469e0fa4a62 100644
+index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..bb478515807510b6f851faa6451506041a86de6b 100644
 --- a/src/game/core/display.c
 +++ b/src/game/core/display.c
-@@ -4,13 +4,26 @@
+@@ -4,13 +4,23 @@
  #include "sdk/eekernel.h"
  #include "game/core.h"
  #include "game/gfx.h"
@@ -122,15 +122,12 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469
  #define DMA_SPR_BANK_BIT 0x80000000U
  #define DMA_PHYSICAL_ADDR_MASK 0x7FFFFFFFU
  
-+/* PC: the native renderer's frame ends and the next begins, with the clear colour and TEST of the buffer that the
-+   next is drawn into */
-+static void Display_NextNativeFrame(void) {
++/* PC: the native renderer's frame ends and the next begins, with the clear colour given and context 1's TEST for the
++   buffer that the next is drawn into */
++static void Display_NextNativeFrame(u64 clear_rgbaq) {
 +    native_frame_end();
-+    if (context1_buffer_half != 0) {
-+        native_frame_begin(game_dbuff.clear1.rgbaq, game_dbuff.draw1.test, vsync_even_field);
-+    } else {
-+        native_frame_begin(game_dbuff.clear0.rgbaq, game_dbuff.draw0.test, vsync_even_field);
-+    }
++    native_frame_begin(clear_rgbaq, context1_buffer_half != 0 ? game_dbuff.draw1.test : game_dbuff.draw0.test,
++            vsync_even_field);
 +}
 +
  void Display_SwapMainBuffer(void) {
@@ -140,15 +137,15 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469
      vsync_even_field = sceGsSyncV(0) == 0;
      if (context1_buffer_half != 0) {
          draw_env = &game_dbuff.draw1;
-@@ -20,6 +33,7 @@ void Display_SwapMainBuffer(void) {
+@@ -20,6 +30,7 @@ void Display_SwapMainBuffer(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
-+    Display_NextNativeFrame();
++    Display_NextNativeFrame(context1_buffer_half != 0 ? game_dbuff.clear1.rgbaq : game_dbuff.clear0.rgbaq);
      sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
      context1_buffer_half = context1_buffer_half == 0;
  }
-@@ -33,6 +47,7 @@ void Display_SwapBuffers(void) {
+@@ -33,6 +44,7 @@ void Display_SwapBuffers(void) {
          tex_ops_a_load_vram_half(0);
      }
  
@@ -156,15 +153,17 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469
      vsync_even_field = sceGsSyncV(0) == 0;
      if (context1_buffer_half != 0) {
          draw_env = &game_dbuff.draw1;
-@@ -42,6 +57,7 @@ void Display_SwapBuffers(void) {
+@@ -42,6 +54,9 @@ void Display_SwapBuffers(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
-+    Display_NextNativeFrame();
++    /* PC: both contexts clear the same buffer, and the second one's colour stays */
++    Display_NextNativeFrame(context2_buffer_half != 0 ? game_dbuff_context2.clear1.rgbaq
++                                                      : game_dbuff_context2.clear0.rgbaq);
      sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
      context1_buffer_half = context1_buffer_half == 0;
      if (context2_buffer_half != 0) {
-@@ -52,6 +68,7 @@ void Display_SwapBuffers(void) {
+@@ -52,6 +67,7 @@ void Display_SwapBuffers(void) {
  
      sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
      FlushCache(0);
@@ -172,7 +171,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469
      sceGsSwapDBuff(&game_dbuff_context2, context2_buffer_half);
      context2_buffer_half = context2_buffer_half == 0;
      if (stage_control != NULL && stage_control->settings.profile_display != 0) {
-@@ -66,6 +83,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
+@@ -66,6 +82,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = addr | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
@@ -180,7 +179,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469
  }
  
  void GifDma_SendNormal(u32 addr, u32 qwc) {
-@@ -75,6 +93,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
+@@ -75,6 +92,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = (addr & DMA_PHYSICAL_ADDR_MASK) | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
@@ -188,7 +187,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..3b473627731fed903340d7ca791eb469
  }
  
  void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
-@@ -84,6 +103,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+@@ -84,6 +102,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
  
      *D2_QWC = qwc;
      *D2_MADR = addr & DMA_PHYSICAL_ADDR_MASK;
