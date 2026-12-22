@@ -4,6 +4,7 @@
 #endif
 #include "port/crash.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,10 +17,22 @@
 #define WHY "ER_CRASH_WHY" /* the page's words, in the environment of the program that shows it */
 #define WHY_BYTES 1024
 
-static int page_on, page_shown;
+/* Nothing here may wait for ever: another thread may hold any lock at that moment, stdio's and malloc's too, and stay
+   where it is. What is said goes past stdio, and after LATE_SECONDS the page is started whatever the report is doing. */
+#define LATE_SECONDS 5
+
+static int page_on;
+static int page_shown;           /* taken by the first who starts it */
+static char why_now[WHY_BYTES] = "it crashed, and could not say where";
+
+static void say(const char *format, ...);
 
 void port_crash_page_on(void) {
     page_on = 1;
+}
+
+static int take_page(void) {
+    return page_on && !__atomic_exchange_n(&page_shown, 1, __ATOMIC_SEQ_CST);
 }
 
 /* The words of the run that crashed, taken out of the environment: the next start is a run like any other */
@@ -40,19 +53,23 @@ static const char *take_why(void) {
 }
 
 #ifdef _WIN32
+#include <io.h>
+#include <process.h>
 #include <windows.h>
 
-int port_crash_page(const char *why) {
+static void write_stderr(const char *text, int length) {
+    (void)_write(2, text, (unsigned)length);
+}
+
+static int start_page(const char *why) {
     static wchar_t program[4096], command[32768], words[WHY_BYTES];
     STARTUPINFOW start = {.cb = sizeof(start)};
     PROCESS_INFORMATION process;
     DWORD length = GetModuleFileNameW(NULL, program, 4096);
 
-    port_log_file_end();
-    if (!page_on || page_shown || length == 0 || length >= 4096) {
+    if (length == 0 || length >= 4096 || !take_page()) {
         return 0;
     }
-    page_shown = 1;
     if (MultiByteToWideChar(CP_UTF8, 0, why, -1, words, WHY_BYTES) == 0) {
         wcscpy(words, L"unknown");
     }
@@ -64,6 +81,41 @@ int port_crash_page(const char *why) {
     CloseHandle(process.hThread);
     CloseHandle(process.hProcess);
     return 1;
+}
+
+int port_crash_page(const char *why) {
+    port_log_file_end();
+    return start_page(why);
+}
+
+/* Two threads that wait from the start (one could not be made in the middle of a crash) for a report that does not come
+   to its end: the first starts the page, the second ends the program, should that hang too. */
+static HANDLE crashing;
+
+static unsigned __stdcall late(void *last) {
+    WaitForSingleObject(crashing, INFINITE);
+    Sleep((LATE_SECONDS + (last != NULL ? 3 : 0)) * 1000);
+    if (IsDebuggerPresent()) {
+        return 0;
+    }
+    if (last == NULL) {
+        start_page(why_now);
+    }
+    TerminateProcess(GetCurrentProcess(), EXCEPTION_NONCONTINUABLE_EXCEPTION);
+    return 0;
+}
+
+static void watch_reports(void) {
+    crashing = CreateEventW(NULL, TRUE, FALSE, NULL);
+    for (int i = 0; crashing != NULL && i < 2; i++) {
+        /* (CreateThread is the PS2 kernel's here, port/platform/kernel.c) */
+        uintptr_t thread =
+            _beginthreadex(NULL, 0x10000, late, i == 0 ? NULL : &crashing, STACK_SIZE_PARAM_IS_A_RESERVATION, NULL);
+
+        if (thread != 0) {
+            CloseHandle((HANDLE)thread);
+        }
+    }
 }
 
 /* A crash on Windows says where it was (Holyland's crash_report): `llvm-addr2line -f -e eternal-ring.exe ADDRESS` names
@@ -106,7 +158,7 @@ static void crash_callers(const CONTEXT *crashed) {
             break;
         }
         crash_where((const void *)context.Rip, where, sizeof(where));
-        fprintf(stderr, "[port]   called from %p (%s)\n", (void *)context.Rip, where);
+        say("[port]   called from %p (%s)\n", (void *)context.Rip, where);
     }
 #else
     (void)crashed;
@@ -114,31 +166,36 @@ static void crash_callers(const CONTEXT *crashed) {
 }
 
 static LONG WINAPI crash_report(EXCEPTION_POINTERS *e) {
-    static volatile LONG reported;
+    static volatile LONG reporter; /* the thread whose crash is told of */
+    LONG self = (LONG)GetCurrentThreadId(), first = InterlockedCompareExchange(&reporter, self, 0);
+    const EXCEPTION_RECORD *r = e->ExceptionRecord;
     char where[MAX_PATH + 32];
 
-    if (InterlockedExchange(&reported, 1) != 0) {
-        return EXCEPTION_CONTINUE_SEARCH; /* (said once) */
+    if (first == self) { /* the report itself crashed, or it is over and the system asks again */
+        if (start_page(why_now) && !IsDebuggerPresent()) {
+            TerminateProcess(GetCurrentProcess(), r->ExceptionCode);
+        }
+        return EXCEPTION_CONTINUE_SEARCH;
     }
-
-    crash_where(e->ExceptionRecord->ExceptionAddress, where, sizeof(where));
-    fprintf(stderr, "[port] crashed: exception 0x%08lx at %p (%s)\n", (unsigned long)e->ExceptionRecord->ExceptionCode,
-            e->ExceptionRecord->ExceptionAddress, where);
-    fprintf(stderr, "[port] on thread %lu%s%s\n", (unsigned long)GetCurrentThreadId(),
-            port_crash_note()[0] ? ", which was " : " (no note of what it was doing)", port_crash_note());
-    if (e->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && e->ExceptionRecord->NumberParameters >= 2) {
-        fprintf(stderr, "[port] (a %s of %p)\n", e->ExceptionRecord->ExceptionInformation[0] ? "write" : "read",
-                (void *)e->ExceptionRecord->ExceptionInformation[1]);
+    if (first != 0) { /* another thread is at it, and ends the program: not before it is done */
+        Sleep((LATE_SECONDS + 5) * 1000);
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if (page_on && crashing != NULL) {
+        SetEvent(crashing);
+    }
+    port_log_file_last_words();
+    crash_where(r->ExceptionAddress, where, sizeof(where));
+    snprintf(why_now, sizeof(why_now), "exception 0x%08lX in %s", (unsigned long)r->ExceptionCode, where);
+    say("[port] crashed: exception 0x%08lx at %p (%s)\n", (unsigned long)r->ExceptionCode, r->ExceptionAddress, where);
+    say("[port] on thread %lu%s%s\n", (unsigned long)self,
+        port_crash_note()[0] ? ", which was " : " (no note of what it was doing)", port_crash_note());
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2) {
+        say("[port] (a %s of %p)\n", r->ExceptionInformation[0] ? "write" : "read", (void *)r->ExceptionInformation[1]);
     }
     crash_callers(e->ContextRecord);
-    port_log_file_end();
-    if (page_on) {
-        char why[MAX_PATH + 96];
-
-        snprintf(why, sizeof(why), "exception 0x%08lX in %s", (unsigned long)e->ExceptionRecord->ExceptionCode, where);
-        if (port_crash_page(why) && !IsDebuggerPresent()) {
-            TerminateProcess(GetCurrentProcess(), e->ExceptionRecord->ExceptionCode); /* (no box of the system's as well) */
-        }
+    if (port_crash_page(why_now) && !IsDebuggerPresent()) {
+        TerminateProcess(GetCurrentProcess(), r->ExceptionCode); /* (no box of the system's as well) */
     }
     return EXCEPTION_CONTINUE_SEARCH;
 }
@@ -173,30 +230,57 @@ const char *port_crash_start(char **argv) {
     (void)argv; /* (the system keeps the command line) */
     SetUnhandledExceptionFilter(crash_report);
     AddVectoredExceptionHandler(0, crash_on_fiber); /* (last in line: int_divide.c's comes first) */
+    watch_reports();
     return take_why();
 }
 #else
+#include <poll.h>
+#include <pthread.h>
 #include <signal.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __GLIBC__
 #include <execinfo.h>
 #endif
 
+/* The handler calls only what a signal handler may (signal-safety(7)), with glibc's snprintf and backtrace, which take
+   no lock once backtrace has been called. */
+
 /* (made at the start: a crash may be in the middle of malloc) */
 static char **arguments, **surroundings;
 static char why_variable[sizeof(WHY "=") + WHY_BYTES];
 
-int port_crash_page(const char *why) {
+/* (a pipe that nobody empties any more is not waited for) */
+static int stderr_has_room(void) {
+    struct pollfd p = {.fd = STDERR_FILENO, .events = POLLOUT};
+
+    return poll(&p, 1, 500) == 1 && (p.revents & POLLOUT) != 0;
+}
+
+static void write_stderr(const char *text, int length) {
+    if (stderr_has_room()) {
+        (void)!write(STDERR_FILENO, text, (size_t)length);
+    }
+}
+
+/* fork() takes the locks of malloc and stdio for the child's sake; the child here only starts a program */
+static pid_t fork_alone(void) {
+#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 34)
+    return _Fork();
+#else
+    return fork();
+#endif
+}
+
+static int start_page(const char *why) {
     pid_t child;
 
-    port_log_file_end();
-    if (!page_on || page_shown || surroundings == NULL) {
+    if (surroundings == NULL || !take_page()) {
         return 0;
     }
-    page_shown = 1;
     strcpy(why_variable, WHY "=");
     strncat(why_variable, why, WHY_BYTES - 1);
-    child = fork();
+    child = fork_alone();
     if (child == 0) {
         sigset_t none;
 
@@ -208,26 +292,79 @@ int port_crash_page(const char *why) {
     return child > 0;
 }
 
+int port_crash_page(const char *why) {
+    port_log_file_end();
+    return start_page(why);
+}
+
+/* SIGALRM: the report did not come to its end */
+static void overdue(int number) {
+    (void)number;
+    start_page(why_now);
+    raise(SIGKILL);
+}
+
+static void limit_the_report(void) {
+    sigset_t alarm_only;
+
+    signal(SIGALRM, overdue);
+    sigemptyset(&alarm_only);
+    sigaddset(&alarm_only, SIGALRM);
+    pthread_sigmask(SIG_UNBLOCK, &alarm_only, NULL);
+    alarm(LATE_SECONDS);
+}
+
+static const char *signal_name(int number) {
+    switch (number) {
+    case SIGSEGV:
+        return "an access to memory that is not there";
+    case SIGBUS:
+        return "an access to memory that cannot be read";
+    case SIGILL:
+        return "an instruction that is none";
+    case SIGFPE:
+        return "a division that cannot be done";
+    case SIGABRT:
+        return "the program gave up";
+    default:
+        return "a signal";
+    }
+}
+
 static void crashed(int number, siginfo_t *info, void *context) {
-    static volatile int reported;
-    char why[64];
+    static int reported;
+    static pthread_t reporter;
 
     (void)context;
-    if (!page_shown && !__atomic_exchange_n(&reported, 1, __ATOMIC_SEQ_CST)) {
-        fprintf(stderr, "[port] crashed: signal %d (%s) at %p\n", number, strsignal(number), info->si_addr);
+    if (!__atomic_exchange_n(&reported, 1, __ATOMIC_SEQ_CST)) {
+        reporter = pthread_self();
+        if (page_on) {
+            limit_the_report();
+        }
+        port_log_file_last_words();
+        snprintf(why_now, sizeof(why_now), "signal %d, %s", number, signal_name(number));
+        say("[port] crashed: signal %d (%s) at %p\n", number, signal_name(number), info->si_addr);
         if (port_crash_note()[0] != 0) {
-            fprintf(stderr, "[port] on a thread which was %s\n", port_crash_note());
+            say("[port] on a thread which was %s\n", port_crash_note());
         }
 #ifdef __GLIBC__
         {
             void *callers[48];
+            int count = backtrace(callers, 48);
 
-            backtrace_symbols_fd(callers, backtrace(callers, 48), STDERR_FILENO);
+            if (stderr_has_room()) {
+                backtrace_symbols_fd(callers, count, STDERR_FILENO);
+            }
         }
 #endif
-        port_log_file_end();
-        snprintf(why, sizeof(why), "signal %d, %s", number, strsignal(number));
-        port_crash_page(why);
+        port_crash_page(why_now);
+    } else if (pthread_equal(reporter, pthread_self())) {
+        start_page(why_now); /* (the report itself crashed) */
+    } else { /* another thread is at it, and ends the program: not before it is done */
+        struct timespec left = {.tv_sec = LATE_SECONDS + 5};
+
+        while (nanosleep(&left, &left) != 0) {
+        }
     }
     signal(number, SIG_DFL);
     raise(number); /* (as it would have ended: the shell and the core dump say so) */
@@ -279,3 +416,16 @@ const char *port_crash_start(char **argv) {
     return why;
 }
 #endif
+
+static void say(const char *format, ...) {
+    char line[1024];
+    va_list args;
+    int length;
+
+    va_start(args, format);
+    length = vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    if (length > 0) {
+        write_stderr(line, length < (int)sizeof(line) ? length : (int)sizeof(line) - 1);
+    }
+}
