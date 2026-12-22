@@ -10,6 +10,8 @@
 #ifndef PORT_FILE_REPLACE_H
 #define PORT_FILE_REPLACE_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -20,6 +22,12 @@ extern "C" {
 int port_replace_file(const char *temp, const char *path);
 
 #define FILE_REPLACE_WAIT_MS 1000
+
+/* The name of `temp` for a file: path + suffix, and in a second copy of the game running (port/copies.h) its number
+   too, so that two never write into one file. 0 when it does not fit. */
+int port_temp_name(char *out, size_t size, const char *path, const char *suffix);
+/* This copy's number, 0 for the first (and before this is called) */
+void port_temp_number(int number);
 
 #ifdef __cplusplus
 }
