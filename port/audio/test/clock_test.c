@@ -146,6 +146,35 @@ static void test_device(void) {
     check(s.device_clock && sound_time() == before + 1024, "the device is back", (double)sound_time(), (double)before + 1024);
 }
 
+/* Held (the player menu), the device gets silence and the sound's time stands still, but for the 480 frames of the fade
+   each way */
+static void test_hold(void) {
+    static int16_t frames[1024 * 2];
+    uint64_t before;
+    int silent = 1;
+
+    rig_start(&rig_port);
+    sound_clock_start(1, NULL);
+    sound_clock_pull(frames, 1024);
+    before = sound_time();
+    sound_clock_hold(1);
+    sound_clock_pull(frames, 1024);
+    check(sound_time() == before + 480, "held: only the fade is made", (double)(sound_time() - before), 480);
+    for (int i = 480 * 2; i < 1024 * 2; i++) {
+        silent = silent && frames[i] == 0;
+    }
+    memset(frames, 0x55, sizeof(frames));
+    sound_clock_pull(frames, 1024);
+    for (int i = 0; i < 1024 * 2; i++) {
+        silent = silent && frames[i] == 0;
+    }
+    check(silent, "held: silence after the fade", silent, 1);
+    check(sound_time() == before + 480, "held: the sound stands still", (double)(sound_time() - before), 480);
+    sound_clock_hold(0);
+    sound_clock_pull(frames, 1024);
+    check(sound_time() == before + 480 + 1024, "let go: it goes on from there", (double)(sound_time() - before), 1504);
+}
+
 /* The reader: any order of reads gives the disc's bytes, and one that goes on does not wait */
 #define SECTORS 4000u
 
@@ -198,6 +227,7 @@ int main(void) {
     check(game_run(0) == first, "the game's clock: the same sound each time", 0, 0);
     game_run(1);
     test_device();
+    test_hold();
     test_reader();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;
