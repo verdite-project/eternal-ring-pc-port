@@ -32,6 +32,7 @@ typedef enum {
     SETTING_ANISOTROPY,
     SETTING_FRAME_RATE,
     SETTING_VSYNC,
+    SETTING_BENT_TEXTURES,
     SETTING_VOLUME_MASTER,
     SETTING_MUTE,
     SETTING_VOLUME_MUSIC,
@@ -60,6 +61,8 @@ typedef enum {
 typedef enum {
     SETTING_AT_ONCE,       /* a change is seen at the next picture */
     SETTING_AT_NEXT_START, /* a change is kept, and this run goes on as it was */
+    SETTING_NOT_YET,       /* nothing uses it yet: kept, but the menu does not offer it. Whoever makes it work says so in
+                              settings_table.c, and its row appears. */
 } PortSettingWhen;
 
 typedef struct {

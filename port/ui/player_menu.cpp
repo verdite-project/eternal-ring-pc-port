@@ -629,12 +629,20 @@ bool PlayerMenu::input(std::string_view name, bool act) {
                 s.pad_used = true;
                 s.pad_family = pad.family;
                 s.rows.set_pad_family(pad.family);
+                s.hint.used(true, pad.family);
             }
             return true;
         }
     }
     if (name == "keyboard") {
         s.pad_used = s.pad_used && !act;
+        return true;
+    }
+    if (name == "hint") { // (runs by script show none by themselves)
+        if (act) {
+            s.hint = MenuHint();
+            s.hint.tick(MenuHint::START_VBLANKS, SDL_GetTicks(), s.pad_used, s.pad_family);
+        }
         return true;
     }
     if (name == "close") {

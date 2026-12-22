@@ -21,6 +21,12 @@ body {
 	text-align: center;
 }
 
+/* over the menu: in its empty foot, not on its title */
+body.over-menu #box {
+	top: auto;
+	bottom: 88dp;
+}
+
 /* (its lines do not wrap: RmlUi would shrink it to its narrowest word) */
 #text {
 	display: inline-block;

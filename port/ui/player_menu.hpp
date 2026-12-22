@@ -41,7 +41,7 @@ class PlayerMenu {
     // The player's key for it
     void toggle();
     // One input of a script: a MenuInput by name (up, down, left, right, confirm, back, next_tab, previous_tab, clear),
-    // page.<section>, pad.xbox, pad.playstation, pad.nintendo, keyboard, click.X.Y, close. False: no such input.
+    // page.<section>, pad.xbox, pad.playstation, pad.nintendo, keyboard, click.X.Y, hint, close. False: no such input.
     // With act false it is only looked up.
     bool input(std::string_view name, bool act);
     bool shown() const;

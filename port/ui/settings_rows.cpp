@@ -48,7 +48,14 @@ template <PortSetting Setting> void set(int value) { port_setting_choose(Setting
 
 // ---- Graphics -------------------------------------------------------------------------------------------------------
 
-bool native() { return port_native_on != 0; }
+// The native renderer draws this run, and it takes the setting
+template <PortSetting Setting> bool native_takes() {
+    return port_native_on != 0 && port_setting_info(Setting)->when != SETTING_NOT_YET;
+}
+bool native_quality() {
+    return native_takes<SETTING_RESOLUTION>() || native_takes<SETTING_ANTIALIASING>() ||
+           native_takes<SETTING_ANISOTROPY>() || native_takes<SETTING_BENT_TEXTURES>() || native_takes<SETTING_VSYNC>();
+}
 bool has_native() { return port_gs_has_renderer("native") != 0; }
 bool has_soft() { return port_gs_has_renderer("soft") != 0; }
 bool never() { return false; }
@@ -60,7 +67,7 @@ const char *renderer_note() {
                                                                                  : nullptr;
 }
 
-constexpr Choice resolutions[] = {{"The Window's", PORT_RESOLUTION_WINDOW},
+constexpr Choice resolutions[] = {{"The window's", PORT_RESOLUTION_WINDOW},
                                   {"1x (448 lines)", 1},
                                   {"2x (896 lines)", 2},
                                   {"3x (1344 lines)", 3},
@@ -74,9 +81,9 @@ void describe_resolution(int scale, char *out, size_t size) {
         std::snprintf(out, size, "%dx (%d lines)", scale, scale * 448);
     }
 }
-constexpr Choice shapes[] = {{"4:3 (the Game's)", PORT_SHAPE_4_3}, {"16:9", PORT_SHAPE_16_9},
+constexpr Choice shapes[] = {{"4:3 (the game's)", PORT_SHAPE_4_3}, {"16:9", PORT_SHAPE_16_9},
                              {"16:10", PORT_SHAPE_16_10},          {"21:9", PORT_SHAPE_21_9},
-                             {"32:9", PORT_SHAPE_32_9},            {"The Window's", PORT_SHAPE_WINDOW}};
+                             {"32:9", PORT_SHAPE_32_9},            {"The window's", PORT_SHAPE_WINDOW}};
 void describe_view(int degrees, char *out, size_t size) {
     std::snprintf(out, size, degrees == PORT_FIELD_OF_VIEW_GAME ? "%d (the game's)" : "%d", degrees);
 }
@@ -100,7 +107,7 @@ const SettingRow graphics_rows[] = {
      set<SETTING_SHAPE>,
      nullptr,
      nullptr,
-     native},
+     native_takes<SETTING_SHAPE>},
     {"Field of View",
      "How much of the world a 4:3 picture shows across, in degrees. A wider picture adds its sides to that.",
      RowKind::number,
@@ -110,10 +117,10 @@ const SettingRow graphics_rows[] = {
      set<SETTING_FIELD_OF_VIEW>,
      nullptr,
      describe_view,
-     native},
-    {"Quality", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, native},
+     native_takes<SETTING_FIELD_OF_VIEW>},
+    {"Quality", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, native_quality},
     {"Resolution",
-     "The lines the picture is drawn with, then fitted to the window. The Window's: as many as it has.\n"
+     "The lines the picture is drawn with, then fitted to the window. The window's: as many as it has.\n"
      "More than the window has makes edges smoother, and asks more of the graphics card.",
      RowKind::choice,
      resolutions,
@@ -122,7 +129,7 @@ const SettingRow graphics_rows[] = {
      set<SETTING_RESOLUTION>,
      nullptr,
      describe_resolution,
-     native},
+     native_takes<SETTING_RESOLUTION>},
     {"Anti-Aliasing",
      "Smooths the jagged edges of things.",
      RowKind::choice,
@@ -132,7 +139,7 @@ const SettingRow graphics_rows[] = {
      set<SETTING_ANTIALIASING>,
      nullptr,
      nullptr,
-     native},
+     native_takes<SETTING_ANTIALIASING>},
     {"Anisotropic Filtering",
      "Keeps floors and walls sharp where they run away from you.",
      RowKind::choice,
@@ -142,7 +149,7 @@ const SettingRow graphics_rows[] = {
      set<SETTING_ANISOTROPY>,
      nullptr,
      nullptr,
-     native},
+     native_takes<SETTING_ANISOTROPY>},
     {"VSync",
      "Each picture waits for the screen, so none is torn. Off: pictures are shown a little sooner.",
      RowKind::toggle,
@@ -152,8 +159,18 @@ const SettingRow graphics_rows[] = {
      set<SETTING_VSYNC>,
      nullptr,
      nullptr,
-     native},
-    {"Renderer", "", RowKind::heading},
+     native_takes<SETTING_VSYNC>},
+    {"PlayStation 2 Textures",
+     "The textures of people, spells and the sky bend and swim as they come close, as on the PlayStation 2.\nOff: they "
+     "stay straight.",
+     RowKind::toggle,
+     off_on,
+     {},
+     get<SETTING_BENT_TEXTURES>,
+     set<SETTING_BENT_TEXTURES>,
+     nullptr,
+     nullptr,
+     native_takes<SETTING_BENT_TEXTURES>},
     {"Renderer",
      "What draws the game.\nModern: the graphics card, at any resolution and shape.\nPlayStation 2: the picture as the "
      "PlayStation 2 made it, drawn by the processor. Slow; for comparing.",

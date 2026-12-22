@@ -462,6 +462,7 @@ if(SDL3_FOUND) # (SDL's controller types and labels)
     er_ui_test(pad_glyphs port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
     er_ui_test(menu_hint port/ui/menu_hint.cpp port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
     er_ui_test(key_glyphs LIBS er_ui_pictures)
+    er_ui_test(open LIBS er_port SDL3::SDL3 m) # the whole menu, by SDL's events
 endif()
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)

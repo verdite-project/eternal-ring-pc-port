@@ -133,6 +133,7 @@ bool Ui::notice_shows() {
     }
     if (notice_shown_) {
         notice_->PullToFront(); // (over the menu)
+        notice_->SetClass("over-menu", menu_.shown());
     }
     return notice_shown_;
 }

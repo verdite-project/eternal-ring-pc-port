@@ -167,7 +167,7 @@ void port_setting_choose(PortSetting setting, int value) {
     }
     values[setting].next = value;
     values[setting].chosen = 1;
-    if (info->when == SETTING_AT_ONCE) {
+    if (info->when != SETTING_AT_NEXT_START) {
         values[setting].now = value;
     }
     put_item(info->key, item_for(info, value));
@@ -182,7 +182,7 @@ void port_setting_choose_text(PortSetting setting, const char *text) {
     }
     memcpy(texts_next[setting], text, strlen(text) + 1);
     values[setting].chosen = 1;
-    if (info->when == SETTING_AT_ONCE) {
+    if (info->when != SETTING_AT_NEXT_START) {
         memcpy(texts_now[setting], text, strlen(text) + 1);
     }
     put_item(info->key, cJSON_CreateString(text));
@@ -197,7 +197,7 @@ void port_setting_reset(PortSetting setting) {
     values[setting].next = info->standard;
     values[setting].chosen = 0;
     texts_next[setting][0] = 0;
-    if (info->when == SETTING_AT_ONCE) {
+    if (info->when != SETTING_AT_NEXT_START) {
         values[setting].now = info->standard;
         texts_now[setting][0] = 0;
     }
@@ -209,7 +209,7 @@ void port_setting_reset(PortSetting setting) {
 void port_setting_for_this_run(PortSetting setting, int value) {
     if (port_setting_allows(setting, value)) {
         values[setting].now = value;
-        if (port_setting_info(setting)->when == SETTING_AT_ONCE) {
+        if (port_setting_info(setting)->when != SETTING_AT_NEXT_START) {
             values[setting].next = value; /* (the menu shows what is in use) */
         }
     }
