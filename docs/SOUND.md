@@ -121,7 +121,7 @@ logs the device's buffer and, at the end, how often it asked and how close the a
 
 ### Decisions
 
-- **Clipping is kept.** At full music volume 24 of the sequences reach the SPU2's limit, at most for 0.05% of their
+- **Clipping is kept.** At full music volume 81 of the 174 sequences reach the SPU2's limit, at most for 0.05% of their
   samples (D), and the SPU2 cuts them off there as the PS2's does. Room above it would change the balance everybody knows;
   it can be an option later.
 - **Rings are read exactly.** The driver could read a sector past a stream's end into the ring; the port does not (M). A
@@ -142,7 +142,7 @@ logs the device's buffer and, at the end, how often it asked and how close the a
 | `sound_clock` | no frame lost or made twice with the device and the game on two threads; a device that goes and comes back; the disc reader |
 | `sound_device_none`, `_dummy` | device 0 starts nothing of SDL's audio; with SDL's dummy driver, that it is asked at the right rate |
 | `sound_oracle_*` * | an interpreter of the IOP's processor runs the disc's own FSIOPSND, MODMIDI, MODHSYN and LIBSD. Every call they make to libsd, and the frame it is made in, must be the port's; so must every sample |
-| `sound_disc_*` * | all 27 pieces: note count and length against a second reading of the data; all effects sound; streams are the disc's PCM; no offset |
+| `sound_disc_*` * | all 174 sequences of the packs and stages: note count and length against a second reading of the data; all effects sound; streams are the disc's PCM; no offset |
 
 `sound_tool` (`port/audio/tools/`) lists the disc's sound, writes any of it to a WAV file, and with `check` renders
 everything and prints the levels. What it writes is the game's: keep it out of the repository.

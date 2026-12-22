@@ -1,6 +1,6 @@
 /* The disc's own sound, measured: what a person would notice at once if it were wrong. Silent.
      disc_sound_test <image.iso> music | effects | streams [i n]: the i-th of n shares
-   music:   every sequence played to its end: as many notes, and as long, as a second reading of its data (here, not the
+   music:   every sequence of the packs and the stages played to its end: as many notes, and as long, as a second reading of its data (here, not the
             driver's code) says; it sounds, with no offset
    effects: every program of the effect bank and of the stages' banks sounds, with no offset
    streams: the streams' lengths, and that what is heard is the PCM on the disc
@@ -145,22 +145,31 @@ static void levels_print(const char *who, const Levels *l) {
 
 /* ---- The parts ----------------------------------------------------------------------------------------------------------- */
 static void music(void) {
-    int n;
+    int entry;
+    int n = 0;
 
-    for (n = 0; n < RIG_BGM_COUNT; n++) {
+    for (entry = RIG_BGM_ENTRY; entry < RIG_STAGE_ENTRY + 0x64; entry++) {
         uint32_t size;
-        uint8_t *data = mine(n) ? rig_read_entry(RIG_BGM_ENTRY + n, &size) : NULL;
+        uint8_t *data;
         RigFiles files;
         int slot;
 
+        if (entry == RIG_BGM_ENTRY + RIG_BGM_COUNT) {
+            check(n == RIG_BGM_COUNT, "music", "pieces with sequences", n, RIG_BGM_COUNT);
+            entry = RIG_STAGE_ENTRY;
+        }
+        data = rig_read_entry(entry, &size);
         if (data == NULL) {
-            check(!mine(n), "music", "an archive entry", 0, 1);
             continue;
         }
         rig_find_files(data, size, &files);
+        if (files.sq_count == 0 || !mine(n++)) {
+            free(data);
+            continue;
+        }
         for (slot = 0; slot < files.sq_count; slot++) {
             static int16_t frames[BLOCK * 2];
-            const RigBank *b = &files.banks[0];
+            const RigBank *b = &files.banks[files.bank_count - 1]; /* a stage's effects are before its music */
             char who[40];
             Levels l = {0};
             Song song;
@@ -168,7 +177,7 @@ static void music(void) {
             double seconds;
             uint64_t begin;
 
-            snprintf(who, sizeof(who), "music %d, sequence %d", n, slot);
+            snprintf(who, sizeof(who), "music %#x, sequence %d", (unsigned)entry, slot);
             check(read_song(data + files.sq[slot], files.sq_size[slot], &song), who, "its data reads", 0, 1);
             check(song.loops == 0, who, "loops inside it (not counted here)", song.loops, 0);
             rig_start(&rig_port);
