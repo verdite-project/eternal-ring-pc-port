@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "bridge.h"
+#include "port/settings.h"
 #include "port/host.h"
 #include "port/mouse_hand.h"
 #include "port/pictures.h"
@@ -112,10 +113,16 @@ void native_frame_restore(void) {
     render_sprite(&style, corners);
 }
 
+static bool quiet;
+
+void native_quiet(int on) {
+    quiet = on != 0;
+}
+
 int bridge_drawing(const char *tag) {
     static int said;
 
-    if (!port_native_on) {
+    if (!port_native_on || quiet) {
         return 0;
     }
     if (!now.building) {
@@ -174,6 +181,10 @@ void *native_memory(size_t size) {
         PORT_FATAL("no memory for the wide view");
     }
     return memory;
+}
+
+float native_draw_distance(void) {
+    return PORT_NATIVE_ONLY ? (float)port_setting(SETTING_DRAW_DISTANCE) : 1.0f;
 }
 
 float native_view_widening(void) {

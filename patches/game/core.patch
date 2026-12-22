@@ -532,7 +532,7 @@ index 46f48084212558b16e5be8115a6fa18fde3851ea..b988b269fa234e3d7400ae87f0924820
          sceGsSyncPath(0, 0);
          CdArchive_UpdateRead();
 diff --git a/src/game/core/stage_main.c b/src/game/core/stage_main.c
-index a0cea69111e56cd703783db2a9a46463e804bd18..a862b3252056aa8f0758b7bba75bcf75e2262e3a 100644
+index a0cea69111e56cd703783db2a9a46463e804bd18..48b29c9f2b2e6ec4f296218922f19c7e6ea806a5 100644
 --- a/src/game/core/stage_main.c
 +++ b/src/game/core/stage_main.c
 @@ -4,6 +4,7 @@
@@ -605,8 +605,19 @@ index a0cea69111e56cd703783db2a9a46463e804bd18..a862b3252056aa8f0758b7bba75bcf75
              /* Post-increment changes the order of the two stores. */
              actor_shadow_caster_count++;
              actor_shadow_casters[actor_shadow_caster_count - 1] = model->ctrl;
+@@ -673,8 +675,10 @@ void Stage_DrawOpaqueModels(s32 stage_id) {
+                     Model_DrawLitTexturedStrips(model, 1);
+                 }
+             } else {
++                WideView_DrawNear(model, WIDE_TEST_ACTOR); /* PC */
+                 LightMatrix_Build(model, light_mat, color_mat);
+                 ModelPacket_SendToVu1(model->omd_packet_end, light_mat, color_mat, model);
++                WideView_EndNear();
+             }
+         }
+     }
 diff --git a/src/game/core/stage_scene.c b/src/game/core/stage_scene.c
-index 9a0a2d721235283cadba58beb4bc2d37c40b65fd..7ff74a31dc8515d3a5c0d6f0f3efbfe41dd7ad9d 100644
+index 9a0a2d721235283cadba58beb4bc2d37c40b65fd..9295fb561682e937cc8bd05b8a27469289d85577 100644
 --- a/src/game/core/stage_scene.c
 +++ b/src/game/core/stage_scene.c
 @@ -6,6 +6,7 @@
@@ -643,6 +654,22 @@ index 9a0a2d721235283cadba58beb4bc2d37c40b65fd..7ff74a31dc8515d3a5c0d6f0f3efbfe4
 +        if (WideView_Cull(model, WIDE_TEST_ACTOR | WIDE_TRANSLUCENT) != 0) {
              continue;
          }
+ 
+@@ -192,6 +193,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+                 Model_DrawLitTexturedStrips(model, 1);
+             }
+         } else {
++            WideView_DrawNear(model, WIDE_TEST_ACTOR | WIDE_TRANSLUCENT); /* PC */
+             LightMatrix_Build(model, light_mat, color_mat);
+             sceGsSyncPath(0, 0);
+             /* Retail assumes an integer return before the alpha flag check. */
+@@ -209,6 +211,7 @@ void Stage_DrawTranslucentModelsAndOverlays(s32 stage_id) {
+             } else {
+                 ModelPacket_SendToVu1(model->omd_packet_end, light_mat, color_mat, model);
+             }
++            WideView_EndNear();
+         }
+     }
  
 diff --git a/src/game/core/stage_shadows.c b/src/game/core/stage_shadows.c
 index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..5919812b99c1dd3436cdf296725261445e4dd17b 100644

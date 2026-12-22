@@ -109,17 +109,18 @@ static int sphere_shows(const ModelInstance *model, const f32 at[4], f32 wide) {
     return at[3] > -radius && x - side * at[3] <= radius * sqrtf(1.0f + side * side);
 }
 
-/* Whether the wider view has it: the game's own rules (gfx/model_cull.c), with the limits across and down as many times
-   farther from the middle as the view is wider and higher. */
+/* Whether the player's view has it: the game's own rules (gfx/model_cull.c), with the limits across and down as many times
+   farther from the middle as the view is wider and higher, and the distance as many times as the setting says. */
 static int shows(const ModelInstance *model, int kind) {
     const f32 wide = native_view_widening(), high = native_view_heightening();
+    const f32 farther = native_draw_distance(), reach = D_0035B838 * farther;
     const f32 dx = fabsf(game_camera.pos[0] - model->pos[0]), dz = fabsf(game_camera.pos[2] - model->pos[2]);
     const f32 dy = game_camera.pos[1] - model->pos[1];
     const f32 flat = dx * dx + dz * dz;
     f32 behind[4], at[4], x, y, up, down, across;
     s32 i;
 
-    if (wide <= 1.0f && high <= 1.0f) {
+    if (wide <= 1.0f && high <= 1.0f && farther <= 1.0f) {
         return 0;
     }
 
@@ -131,7 +132,7 @@ static int shows(const ModelInstance *model, int kind) {
     }
 
     if (kind != WIDE_TEST_ACTOR) {
-        if (dx > D_0035B838 || dz > D_0035B838 || D_0035B83C <= flat + dy * dy) {
+        if (dx > reach || dz > reach || reach * reach <= flat + dy * dy) {
             return 0;
         }
 
@@ -225,6 +226,11 @@ static void set_translucent(const ModelInstance *model, int strips) {
     }
 }
 
+/* The skinned version, by tex_ops_b_check_depth_cull's rule, as many times as far. (That has just set view_mat's last.) */
+static int near_version(const ModelInstance *model) {
+    return model->radius > 400.0f || model->view_mat[3][3] < model->tune_scale * native_draw_distance();
+}
+
 static void draw(ModelInstance *model, int kind) {
     sceVu0FMATRIX light_mat, color_mat;
     int strips;
@@ -236,7 +242,7 @@ static void draw(ModelInstance *model, int kind) {
         return;
     }
 
-    strips = (model->render_flags & 0x4000) && tex_ops_b_check_depth_cull(model) != 0;
+    strips = (model->render_flags & 0x4000) && (tex_ops_b_check_depth_cull(model) != 0 || near_version(model));
     if (kind & WIDE_TRANSLUCENT) {
         native_state_push();
         set_translucent(model, strips);
@@ -283,6 +289,25 @@ int WideView_Cull(struct ModelInstance *model, int kind) {
     }
 
     return out;
+}
+
+void WideView_DrawNear(ModelInstance *model, int kind) {
+    Memory *m;
+
+    if (!PORT_NATIVE_ONLY || native_draw_distance() <= 1.0f || !near_version(model)) {
+        return;
+    }
+
+    m = memory();
+    if (save(&m->saved, model)) {
+        draw(model, kind);
+        restore(&m->saved, model);
+        native_quiet(1);
+    }
+}
+
+void WideView_EndNear(void) {
+    native_quiet(0);
 }
 
 void WideView_BeginStage(void) {

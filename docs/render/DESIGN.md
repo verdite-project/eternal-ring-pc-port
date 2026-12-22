@@ -156,6 +156,15 @@ not needed: the next frame draws all of it.
   it says "out" is the model tried again with the limits widened by `render_view_widening()` and `_heightening()`, and then
   drawn with everything the drawing writes put back after it. So the game's memory is the same whatever the settings.
   Shadows such models throw or take are kept in a list of their own. With `--compare` nothing is widened.
+- **Draw distance** (`draw_distance`): the game leaves out pieces of a stage beyond a distance of the stage's own (3,000 to
+  12,000 units), measured from the eye in all directions, while its fog goes by depth. In most stages the fog is whole before
+  that; in 2, 11, 12, 13, 15, 16, 18, 50, 51 and 82 it is not, and at the sides of a wide picture, where things are far but
+  not deep, black holes show in many more. So 2x is the default: seen while turning on the spot in 19 stages it closes the
+  holes and shows no edge of the world. 4x differed from 2x by 7 pixels in one picture of all those, so there is no more
+  than 2x. The fog and the light are not touched. The game's own test, whose flag the collision code reads, runs as before.
+  - People further than 4,096 units are drawn by the game as stiff pieces with gaps at the joints. At 2x they are whole up to
+    twice that (`WideView_DrawNear`).
+  - The game drops people's shadows beyond 3,600 units; that is left as it is.
 - **Scenes with a led camera** show the game's black bars above and below (`Screen_DrawLetterbox`). Their sets are built for
   4:3; 16:9 still looks whole, wider shows where sea and cliffs end and the backs of the painted scenery. So such a scene is
   no wider than 16:9, with black at the sides that comes in and goes as the game's bars do, and has the game's own field of
