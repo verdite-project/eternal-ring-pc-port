@@ -1,6 +1,7 @@
 /* The sound's two clocks (sound_clock.h) */
 #include "sound_clock.h"
 
+#include <math.h>
 #include <string.h>
 #include <time.h>
 
@@ -97,6 +98,53 @@ void sound_clock_hold(int on) {
     sound_unlock(&lock);
 }
 
+/* ---- The volumes' sample: a fifth, made here ------------------------------------------------------------------------- */
+#define TONE_LEVEL 0.16f        /* of full scale at gain 1, about as loud as the game's effects */
+#define TONE_RISE (1.0f / 240)  /* 5 ms */
+#define TONE_FALL 0.99965f      /* a frame: to a hundredth in 0.27 s */
+#define TONE_END 0.003f
+static struct {
+    int rising;
+    float loud, gain, gain_wanted;
+    float phase; /* of the note an octave under the lower one, whole turns: 0 to 1 */
+} tone;
+
+void sound_clock_sample(float gain) {
+    sound_lock(&lock);
+    if (held) {
+        tone.rising = 1;
+        tone.gain_wanted = gain;
+        if (tone.loud <= 0.0f) {
+            tone.gain = gain;
+            tone.phase = 0.0f;
+        }
+    }
+    sound_unlock(&lock);
+}
+
+static void add_tone(int16_t *out, int frames) {
+    for (int i = 0; i < frames && (tone.rising || tone.loud > 0.0f); i++) {
+        float turn = 6.2831853f * tone.phase, value;
+
+        if (tone.rising) {
+            tone.loud += TONE_RISE;
+            tone.rising = tone.loud < 1.0f;
+        } else {
+            tone.loud = tone.loud > TONE_END ? tone.loud * TONE_FALL : 0.0f;
+        }
+        tone.gain += (tone.gain_wanted - tone.gain) * 0.01f;
+        value = (sinf(2.0f * turn) + 0.5f * sinf(3.0f * turn) + 0.2f * sinf(4.0f * turn)) * tone.loud * tone.gain *
+                TONE_LEVEL * 32767.0f;
+        for (int side = 0; side < 2; side++) {
+            float all = (float)out[2 * i + side] + value;
+
+            out[2 * i + side] = (int16_t)(all > 32767.0f ? 32767.0f : all < -32768.0f ? -32768.0f : all);
+        }
+        tone.phase += 220.0f / (float)SOUND_RATE;
+        tone.phase -= tone.phase >= 1.0f ? 1.0f : 0.0f;
+    }
+}
+
 /* The next frames of the sound, or of the fade to silence, or silence. How many were made. */
 static int render(int16_t *out, int frames) {
     if (held && fade == 0) {
@@ -129,6 +177,7 @@ void sound_clock_pull(int16_t *out, int frames) {
         last_pull = start;
         device_clock = has_device;
         n = render(out, n);
+        add_tone(out, n);
         sound_unlock(&lock);
         out += n * 2;
         frames -= n;

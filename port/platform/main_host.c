@@ -9,6 +9,8 @@
 
 #include "port/crash_note.h"
 #include "port/dev_options.h"
+#include "port/disc_check.h"
+#include "port/disc_page.h"
 #include "port/game_data.h"
 #include "port/host.h"
 #include "port/host_keys.h"
@@ -61,8 +63,9 @@ void port_log(const char *fmt, ...) {
 
 static void usage(FILE *out) {
     fputs(
-        "usage: eternal-ring --disc PATH [options]\n"
-        "  --disc PATH        your Eternal Ring disc (USA, SLUS-20015) as an .iso or .chd\n"
+        "usage: eternal-ring [--disc PATH] [options]\n"
+        "  --disc PATH        your Eternal Ring disc (USA, SLUS-20015) as an .iso or .chd; without it the one chosen at\n"
+        "                     the first start\n"
         "  --frames N         stop after N vblanks\n"
         "  --fast             do not hold the game to 59.94 vblanks a second\n"
         "  --headless         no window, and no sound device\n"
@@ -395,6 +398,35 @@ static int read_disc(void *disc, uint32_t lsn, uint32_t sectors, void *buffer) {
     return port_disc_read(lsn, sectors, buffer);
 }
 
+/* The disc: the command line's, the one kept in the settings, or in a run a person plays the one they choose now */
+static void choose_disc(void) {
+    static char path[4096];
+    char problem[4096 + 256] = "";
+    const char *why = port_options.disc != NULL ? port_disc_check(port_options.disc) : NULL;
+
+    if (why != NULL) {
+        snprintf(problem, sizeof(problem), "%s: %s", port_options.disc, why);
+    }
+    if (port_options.disc != NULL && why == NULL) {
+        return;
+    }
+    if (port_run_is_played()) {
+        int chosen = port_disc_page(problem, path, sizeof(path));
+
+        if (chosen == 0) {
+            exit(0); /* (the page was closed) */
+        }
+        if (chosen > 0) {
+            port_options.disc = path;
+            port_setting_choose_text(SETTING_DISC, path);
+            return;
+        }
+    }
+    if (why != NULL) {
+        PORT_FATAL("%s", problem);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *bad_set;
 
@@ -424,6 +456,7 @@ int main(int argc, char **argv) {
     port_memory_init();
     port_address_init();
     port_int_divide_init();
+    choose_disc();
     port_disc_open(port_options.disc);
     if (!port_data_init(read_disc, NULL)) {
         PORT_FATAL("the game's data: %s", port_data_error());
@@ -446,6 +479,7 @@ int main(int argc, char **argv) {
         port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
         port_window_close();
         port_options.renderer = "soft";
+        port_settings_renderer_is("soft");
         port_gs_init();
         if (!port_options.headless && !port_window_open(0)) {
             PORT_FATAL("no window");
