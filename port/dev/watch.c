@@ -8,6 +8,7 @@
 #include "game_work.h"
 #include "game/core.h"
 #include "game/entity.h"
+#include "game/libdev.h"
 #include "port/dev_options.h"
 #include "port/platform.h"
 
@@ -78,6 +79,25 @@ static void watch_spells(long long now) {
     }
 }
 
+/* What the last blow at the player was made of (Damage_CalcAgainstPlayer), to work it out by hand. A blow that weakens
+   the player (status 3) is told with what is left after it. */
+static void watch_blow(int lost) {
+    const ActorAttack *attack = spell_damage_attacker_buf.attack;
+    const s16 *power = attack == NULL ? NULL : attack->elements.power;
+    const s16 *stats = spell_damage_attacker_buf.resist_table;
+    const s16 *guard = game_work_state.elem_power;
+
+    if (power == NULL || stats == NULL || craft_preview_result.damage <= 0 ||
+            (lost < craft_preview_result.damage && game_work_state.cur_hp > 0)) {
+        return; /* (poison, a fall) */
+    }
+    port_log("watch: a blow of %d at hour %d: power %d %d %d %d %d %d %d, stats %d %d %d %d %d %d %d %d, against %d %d %d "
+             "%d %d %d %d %d",
+             craft_preview_result.damage, game_clock_state.hour, power[0], power[1], power[2], power[3], power[4], power[5],
+             power[6], stats[0], stats[1], stats[2], stats[3], stats[4], stats[5], stats[6], stats[7], guard[0], guard[1],
+             guard[2], guard[3], guard[4], guard[5], guard[6], guard[7]);
+}
+
 void port_dev_watch(void) {
     static s16 health;
     long long now = (long long)port_vblank_count();
@@ -91,6 +111,7 @@ void port_dev_watch(void) {
     watch_spells(now);
     if (game_work_state.cur_hp < health) {
         port_log("watch: %lld: the player's health %d to %d", now, health, game_work_state.cur_hp);
+        watch_blow(health - game_work_state.cur_hp);
     }
     health = game_work_state.cur_hp;
 }

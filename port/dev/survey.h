@@ -30,6 +30,7 @@ void dev_route_frame(void);
 int dev_route_steer(const float *target, int go, int look);
 int dev_route_in_the_way(const ModelInstance *wanted);
 void dev_route_back(void);
+void dev_route_aside(int side);
 int dev_route_go(float x, float z, float near);
 int dev_route_tap(const char *button);
 /* A line of the file whose word route.c does not know: 1 done, 0 not yet, -1 not a word of the story's either */
