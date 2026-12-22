@@ -52,3 +52,4 @@ Kept current by each pull request.
 | part | state |
 | --- | --- |
 | Foundation | build, CI, patch tooling, platform layer, SDK stand-ins in place; the game's code comes next |
+| Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
