@@ -23,12 +23,30 @@ Unlike the game's save points it works anywhere, so not at every moment:
 | in the game's menu or a shop | ... a menu is open |
 | with a message on the screen | ... a message is on the screen |
 | while a scene plays, or someone or something the player turned to has its script running | ... an event is under way |
+| in a fight that a script leads (the bosses), until what follows the boss's death is over | ... this fight must end first |
 | while an item is picked up | ... you are picking something up |
 | while dying | ... you are dying |
 | in the first moments of a stage, while the picture fades, in a fall, in the swing of a weapon, while the player is held | the save waits for it to end, up to a second; then ... the reason |
 
 An event is refused because its script would not go on after the load. The scripts that a stage runs all the time are no
-event: the stage starts them again.
+event: the stage starts them again. (A door's script waits by it to close it, so near a door just opened a save is refused
+too: loaded, that door would stand open and turn on from there.)
+
+A boss sleeps until a script wakes it, and that script or one it starts then waits for its death, to open the doors, show the
+key, move the lift. A load starts neither: the player stood before a boss that slept, in an arena that stayed shut. So the
+patched script VM marks the script that switches an actor on and all that it starts from then on; while one of them runs, or
+the boss lives, the save is refused (`port_script_fight`). That covers stages 1, 11, 13, 18, 22, 23 and 73, the only ones whose
+scripts do this in play; enemies that wake by themselves do not count. Before the fight a save is as good as anywhere: the
+trigger waits again. In stage 12 a script wakes the drake that hunts the player, but the stage's start does it again after a
+load, so there saving stays allowed.
+
+Some stages have two layers with their own models, enemies and textures: the town's houses, the hall of stage 11's boss. A
+stage starts in the first and its doors change it, so a load puts the saved layer back (`port_quick_stage_loaded`).
+
+A load moves the player where it would shut them in: from the two upper floors of stage 15 to the foot of their lifts, which
+a script moves that first waits for the player below. The same for a save made in a boss's arena before those were refused,
+in the two stages where there was no way out: in stage 18 the player stands at the foot of the lift to the boss, in stage 13
+the door starts the fight again. The player is told that they do not stand exactly where they saved.
 
 A load is refused in the game's menus and shops, and waits while the stage changes. It is not refused in an event, with
 a message on the screen or while dying.

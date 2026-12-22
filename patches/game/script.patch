@@ -10,10 +10,10 @@ index a75ac93c01574a447b8fe60a22079b496b74f8c0..9d0f26680b581fcb14ae50350c888352
 +    return NULL; /* PC: retail set no value for a kind that does not exist */
  }
 diff --git a/src/game/script/script_vm.c b/src/game/script/script_vm.c
-index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..3f9e4eecd8212774b57184560614eaedafa5628c 100644
+index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..dc4162812267099b3715d3319056007ff67be4e9 100644
 --- a/src/game/script/script_vm.c
 +++ b/src/game/script/script_vm.c
-@@ -1,6 +1,7 @@
+@@ -1,10 +1,53 @@
  /* The script VM: starting and stepping the VMs, the bytecode loop, operand and variable access
     and the first command handlers. */
  #include "common.h"
@@ -21,7 +21,70 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..3f9e4eecd8212774b57184560614eaed
  #include "game/libdev.h"
  #include "game/script.h"
  #include "game/effect.h"
-@@ -60,6 +61,13 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
+ #include "game/ui.h"
++#include <string.h>          /* PC */
++#include "actor.h"           /* PC */
++#include "game/core.h"       /* PC */
++#include "port/quick_game.h" /* PC */
++
++/* PC: the fights that a script leads: it wakes its boss (the only actors a script switches on), waits for its death and then
++   does what follows. A quick save's load starts the stage's scripts anew, so none of that would come: port_script_fight
++   tells the quick save. (Here, not in port/, so that save states keep it.) */
++static u8 port_fight_scripts[24]; /* the VMs of the waking script and of those it started since */
++static u8 port_fight_actors[0x100];
++
++static void port_script_wakes(void *addr) {
++    ptrdiff_t offset = (u8 *)addr - (u8 *)active_actor_slots;
++    s32 i = (s32)(offset / (ptrdiff_t)sizeof(ActorCtrl));
++
++    if (current_stage_id == 12) {
++        return; /* the drake that hunts the player: the stage's start script wakes it again (flag 12.20) */
++    }
++
++    if (offset >= 0 && i < 0x100 && addr == &active_actor_slots[i].active) {
++        port_fight_actors[i] = active_actor_slots[i].active != 0;
++        if (port_fight_actors[i]) {
++            port_fight_scripts[script_vm_current - script_vm_contexts] = 1;
++        }
++    }
++}
++
++int port_script_fight(void) {
++    s32 i;
++
++    for (i = 0; i < 24; i++) {
++        if (script_vm_contexts[i].script_id != 0 && port_fight_scripts[i]) {
++            return 1;
++        }
++    }
++    for (i = 0; i < stage_control->active_slots; i++) {
++        if (port_fight_actors[i] && active_actor_slots[i].active && active_actor_slots[i].health > 0) {
++            return 1;
++        }
++    }
++    return 0;
++}
+ 
+ static void Script_FillWords(void *dst, s32 count, s32 value) {
+     s32 *word = dst;
+@@ -20,6 +63,8 @@ void Script_InitVms(u32 *code) {
+ 
+     D_0035C550 = code;
+     D_0035C54C = 0;
++    memset(port_fight_scripts, 0, sizeof(port_fight_scripts)); /* PC */
++    memset(port_fight_actors, 0, sizeof(port_fight_actors));   /* PC */
+     for (i = 0; i < 24; i++) {
+         script_vm_contexts[i].code = D_0035C550;
+         Script_FillWords(script_vm_contexts[i].cmds, sizeof(ScriptCmd) / sizeof(s32), 0);
+@@ -53,6 +98,7 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
+ 
+     vm->target = target;
+     vm->script_id = script_id;
++    port_fight_scripts[i] = 0; /* PC */
+     vm->code = D_0035C550;
+     while (1) {
+         word = *vm->code;
+@@ -60,6 +106,13 @@ s32 Script_StartVm(s32 script_id, ModelInstance *target) {
          if ((word >> 16) == 0x190 && arg == script_id) {
              break;
          }
@@ -35,7 +98,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..3f9e4eecd8212774b57184560614eaed
  
          vm->code = script_vm_skip_op(vm->code);
      }
-@@ -561,7 +569,15 @@ void Script_ReadOperand(ScriptVm *vm, u32 *operand, ScriptArg *out) {
+@@ -561,7 +614,15 @@ void Script_ReadOperand(ScriptVm *vm, u32 *operand, ScriptArg *out) {
  void save_w41_a_read_table_var(ScriptArg *out, u32 packed, s32 offset) {
      u32 type = (packed >> 8) & 0xFFFF;
      u8 *table = script_var_tables[packed & 0xFF];
@@ -52,7 +115,7 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..3f9e4eecd8212774b57184560614eaed
  
      switch (type) {
      case 0:
-@@ -651,7 +667,12 @@ void save_w41_a_read_local_var(ScriptArg *out, ScriptVm *script, u32 packed, s32
+@@ -651,12 +712,18 @@ void save_w41_a_read_local_var(ScriptArg *out, ScriptVm *script, u32 packed, s32
  void save_w41_a_write_table_var(ScriptArg *src, u32 packed, s32 offset) {
      u32 type = (packed >> 8) & 0xFFFF;
      u8 *table = script_var_tables[packed & 0xFF];
@@ -66,6 +129,23 @@ index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..3f9e4eecd8212774b57184560614eaed
  
      switch (type) {
      case 0:
+     case 1:
+         SCRIPT_VAR(addr, u8) = src->value.as_s32;
++        port_script_wakes(addr); /* PC */
+         break;
+     case 2:
+     case 3:
+@@ -857,6 +924,10 @@ void script_op_run_async_task(ScriptCmd *cmd) {
+     if (cmd->step == 0) {
+         cmd->step = 1;
+         cmd->state = Script_StartVm(cmd->args[0].value.as_s32, 0);
++        if (script_vm_contexts[cmd->state].script_id == cmd->args[0].value.as_s32) { /* PC */
++            port_fight_scripts[cmd->state] |= port_fight_scripts[script_vm_current - script_vm_contexts];
++        }
++
+         if (cmd->args[1].value.as_s32 == 1) {
+             cmd->opcode = 0;
+         }
 diff --git a/src/game/script/view_ops.c b/src/game/script/view_ops.c
 index 9b07633077bcd1d6ad1c5edefe06270db58e8203..41bc02f433b7933e3162d0efefd49d0b396ab08e 100644
 --- a/src/game/script/view_ops.c
