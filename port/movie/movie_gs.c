@@ -33,6 +33,10 @@ enum {
 #define SECOND_BUFFER_PAGE 70u
 #define PICTURE_PAGE 140u /* where the game's player had the picture as a texture */
 
+#define PALETTED (0x13ull << 20 | 1ull << 14) /* 8 bits a pixel, the palette at 0 */
+#define LOAD_AND_KEEP_0 2ull                   /* CLD: load it, and keep its address as CBP0; 3: as CBP1 */
+#define LOAD_AND_KEEP_1 3ull
+
 static uint8_t *put(uint8_t *out, uint64_t low, uint64_t high) {
     memcpy(out, &low, 8);
     memcpy(out + 8, &high, 8);
@@ -83,8 +87,13 @@ static void upload(uint8_t *packet, const uint32_t *rgba, int width, int height,
 }
 
 void movie_gs_begin(uint8_t *packet) {
-    uint8_t *out = put_tag(packet, 9, 1, 0, GIF_AD);
+    uint8_t *out = put_tag(packet, 11, 1, 0, GIF_AD);
 
+    /* The game's player began with a reset of the GS (sceGsResetGraph), which no packet can ask for. What the game needs
+       of it is that the last palettes' addresses are forgotten: the logo after AGETEC loads its palette only when it is
+       at another address than the last one loaded that way (TEX0's CLD 4), and the title draws with its own there. */
+    out = put(out, PALETTED | LOAD_AND_KEEP_0 << 61, GS_TEX0_1);
+    out = put(out, PALETTED | LOAD_AND_KEEP_1 << 61, GS_TEX0_1);
     /* (MovieDisplay_Init, MovieDisplay_Clear and MovieDisplay_BuildFieldPackets) */
     out = put(out, 1, GS_PRMODECONT);
     out = put(out, 0, GS_XYOFFSET_1);

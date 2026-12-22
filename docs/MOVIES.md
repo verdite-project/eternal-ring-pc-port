@@ -75,7 +75,9 @@ lines and are of both fields at once in the file, so a fast bright thing can lea
 
 **The picture for the GS's renderers.** The whole 640x448 picture goes to address 0 and the display reads every line of
 it, so no field is shown alone. Afterwards the memory holds what retail leaves: the even lines in the first frame buffer
-and the odd ones in the second. The colours are the IPU's to the bit.
+and the odd ones in the second. The colours are the IPU's to the bit. The player also makes the GS forget which palettes
+it loaded last, as the GS's reset at the start of retail's player is taken to do: without that the FromSoftware logo is
+drawn with the title's palette, black on white, each time the title was shown before it.
 
 **The picture for the native renderer.** `port_native_movie_picture` draws it over the 4:3 screen as a texture of its
 own kind (`render_texture_picture`), with Catmull-Rom weights when it is larger, and with the colours made between the
