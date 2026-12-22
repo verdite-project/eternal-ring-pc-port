@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "port/copies.h"
 #include "port/crash.h"
@@ -401,10 +402,15 @@ static void say_fatal(const char *text) {
 
 /* A played run's log, with what was said so far */
 static void start_log_file(void) {
+    const time_t now = time(NULL);
+    char date[64] = "";
+
     if (!port_log_file_start(port_data_dir())) {
         port_log("log: " PORT_LOG_FILE " cannot be written in the data folder");
         return;
     }
+    strftime(date, sizeof(date), "[port] started %Y-%m-%d %H:%M:%S", localtime(&now));
+    port_log_file_add(date);
     for (size_t i = 0; i < log_ring_count(); i++) {
         port_log_file_add(log_ring_line(i));
     }
@@ -443,7 +449,9 @@ int main(int argc, char **argv) {
     }
     if (port_run_is_played() && !hidden_window) {
         port_fatal_says = say_fatal;
-        port_crash_page_on();
+        if (!port_window_unseen()) {
+            port_crash_page_on();
+        }
         if (port_copies_number() == 0) { /* (a second copy would write into the first one's) */
             start_log_file();
         }

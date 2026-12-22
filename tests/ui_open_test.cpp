@@ -181,7 +181,8 @@ void drawn() {
 }
 
 void names() {
-    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("click.10.20"));
+    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("page.quit") &&
+          port_ui_input_known("click.10.20"));
     CHECK(!port_ui_input_known("page.nothing") && !port_ui_input_known("jump") && !port_ui_input_known("click.10"));
 }
 

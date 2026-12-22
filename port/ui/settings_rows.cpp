@@ -655,6 +655,13 @@ const SettingRow gameplay_rows[] = {
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
 };
 
+// ---- Quit -----------------------------------------------------------------------------------------------------------
+
+const SettingRow quit_rows[] = {
+    {"Quit to Desktop", "Closes Eternal Ring. What you did since your last save or quick save is lost.", RowKind::action,
+     {}, {}, nullptr, nullptr, port_window_quit, nullptr, nullptr, [] { return port_window_is_open() != 0; }},
+};
+
 void know_gpus() {
     for (SettingRow &row : graphics_rows) {
         if (row.get == get_gpu) {
@@ -667,7 +674,7 @@ void know_gpus() {
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
 };
 
 } // namespace
