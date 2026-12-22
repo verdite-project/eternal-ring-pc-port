@@ -1,3 +1,16 @@
+diff --git a/src/game/save/mc_save_load.c b/src/game/save/mc_save_load.c
+index 7ad5d035daf8baba2b8540c9fe4d046dc2e04ea8..217d684c70f649b5633cdf84c6264f3ff537808c 100644
+--- a/src/game/save/mc_save_load.c
++++ b/src/game/save/mc_save_load.c
+@@ -16,7 +16,7 @@
+ #include "sdk/string.h"
+ 
+ /* retail calls it with the text alone and no prototype in scope (implicit int) */
+-extern s32 item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
++extern void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
+ 
+ /* retail called the memory helpers without a prototype in scope (implicit int) */
+ #define COPY_WORDS CALL_UNPROTOTYPED(s32, Memory_CopyWords, (void *, const void *, s32))
 diff --git a/src/game/save/save_card_b2.c b/src/game/save/save_card_b2.c
 index 86b6953727d1e77cdd4a8bb31ba9e23772de11bb..e8a2428f239a884c6e1ce442cf216d4591b3c36b 100644
 --- a/src/game/save/save_card_b2.c

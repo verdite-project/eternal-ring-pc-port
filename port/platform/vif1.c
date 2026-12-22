@@ -47,6 +47,8 @@ void port_vif1_reset(void) {
 /* ---- PATH1: XGKICK ----------------------------------------------------------------------------- */
 static uint8_t path1_buffer[VU1_QWORDS * 16 * 2];
 
+int port_vu1_programs_off;
+
 size_t port_gif_path1_read(uint32_t address, uint8_t *out) {
     uint8_t *vu_data = port_vu1_data();
     uint32_t qwords = 0;
@@ -225,6 +227,9 @@ static void start_vu1(int cont) {
     } else {
         vif.dbf = 1;
         vif.tops = (vif.base + vif.ofst) & 0x3FF;
+    }
+    if (port_vu1_programs_off) {
+        return;
     }
     if (cont) {
         port_vu1_continue(vif.top, vif.itop);

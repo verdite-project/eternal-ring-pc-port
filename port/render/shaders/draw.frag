@@ -78,7 +78,11 @@ void main() {
                      ? smooth_texture(uv, float(layer)) * 255.0
                      : texture(sampler2DArray(textures[texture_index], samplers[sampler_index]),
                                vec3(uv, float(layer))) * 255.0;
+        vec3 plain = t.rgb;
         c = min(t * c / 128.0, vec4(255.0));
+        if ((flags & FLAG_DECAL) != 0u) {
+            c.rgb = plain;
+        }
 #if STRICT
         c = floor(c + 1.0 / 512.0);
 #endif
@@ -95,12 +99,22 @@ void main() {
             discard;
         }
     }
-    if (inst.fogged != 0u) {
-        float f = STRICT != 0 ? floor(v_fog) : clamp(inst.fog.x + inst.fog.y * gl_FragCoord.w, 0.0, 255.0);
+    if (inst.fogged != FOG_NONE) {
+        float f = STRICT != 0                  ? floor(v_fog)
+                  : inst.fogged == FOG_VERTEX ? v_fog
+                                              : clamp(inst.fog.x + inst.fog.y * gl_FragCoord.w, 0.0, 255.0);
         c.rgb = mix(inst.fog_colour.rgb, c.rgb, f / 255.0);
     }
     c.rgb /= 255.0;
     float a = c.a / 128.0;
+    if (inst.eye.w > 0.0) {
+        // The tag's colour, darker where the draw is; what blends is half seen through.
+        uint tag = uint(inst.eye.w);
+        float light = dot(c.rgb, vec3(0.3, 0.6, 0.1));
+        float seen = inst.blend == BLEND_OPAQUE ? 1.0 : inst.blend == BLEND_OVER ? 0.7 * min(a, 1.0) : 0.7 * light;
+        o_colour = vec4(vec3(tag & 255u, (tag >> 8) & 255u, tag >> 16) / 255.0 * (0.4 + 0.6 * light) * seen, seen);
+        return;
+    }
     switch (inst.blend) {
     case BLEND_OVER:
         o_colour = vec4(c.rgb * a, min(a, 1.0));

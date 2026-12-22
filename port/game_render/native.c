@@ -5,6 +5,7 @@
 
 #include "port/gs_backend.h"
 #include "port/host.h"
+#include "port/native_draw.h"
 #include "port/platform.h"
 #include "render.h"
 
@@ -13,6 +14,17 @@ static RenderSettings settings;
 
 static void say(const char *line) {
     port_log("%s", line);
+}
+
+/* Which colour is which draw's, for the last picture. */
+static void say_tags(void) {
+    RenderTag tags[64];
+    uint32_t n = render_tags(tags, 64);
+
+    for (uint32_t i = 0; i < n && i < 64; i++) {
+        port_log("tag #%02X%02X%02X %4u draws: %s", tags[i].colour[0], tags[i].colour[1], tags[i].colour[2],
+                 (unsigned)tags[i].draws, tags[i].tag);
+    }
 }
 
 int port_native_open(void *sdl_window) {
@@ -28,6 +40,9 @@ int port_native_open(void *sdl_window) {
     if (atexit(port_native_close) != 0) {
         PORT_FATAL("atexit");
     }
+    /* (developers: each draw in its tag's colour; and the checks of native_draw.h, whose list is said at the end) */
+    settings.tags = getenv("ER_NATIVE_TAGS") != NULL;
+    native_checks(getenv("ER_NATIVE_CHECKS") != NULL);
     settings.vsync = false; /* (the game's own clock paces it) */
     render_set_settings(&settings);
     started = 1;
@@ -37,6 +52,10 @@ int port_native_open(void *sdl_window) {
 void port_native_close(void) {
     if (started) {
         started = 0;
+        if (settings.tags) {
+            say_tags();
+        }
+        native_say_changes();
         render_shutdown();
     }
 }

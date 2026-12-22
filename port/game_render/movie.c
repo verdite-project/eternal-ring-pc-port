@@ -1,5 +1,6 @@
 /* A movie's picture shown by the native renderer (port/include/port/native.h). */
 #include "port/native.h"
+#include "port/native_draw.h"
 #include "render.h"
 
 void port_native_movie_picture(const uint32_t *rgba, int width, int height) {
@@ -8,6 +9,7 @@ void port_native_movie_picture(const uint32_t *rgba, int width, int height) {
     RenderPoint2d corners[2] = {{0, 0, 0, 0, 1, {128, 128, 128, 128}},
                                 {RENDER_SCREEN_W, RENDER_SCREEN_H, 1, 1, 1, {128, 128, 128, 128}}};
 
+    native_frame_end(); /* (one the game began before it called the player) */
     render_frame_begin(&black);
     style.texture = render_texture_picture(rgba, width, height);
     style.clamp_texture = true;

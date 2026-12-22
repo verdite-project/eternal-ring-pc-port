@@ -21,8 +21,8 @@ void port_native_present(void);
    PORT_GS_FRAME_PIXELS. */
 int port_native_picture(int strict, int field, uint32_t *rgba, uint32_t *width, uint32_t *height);
 
-/* A movie's picture as the newest frame, over the whole 4:3 screen (port/movie): RGBA, alpha 128, rows without gaps. No
-   frame of the game's may be open. */
+/* A movie's picture as the newest frame, over the whole 4:3 screen (port/movie): RGBA, alpha 128, rows without gaps. A
+   frame the game has open ends before it. */
 void port_native_movie_picture(const uint32_t *rgba, int width, int height);
 
 #endif

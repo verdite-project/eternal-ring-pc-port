@@ -111,6 +111,15 @@ static uint32_t *alloc_picture(void) {
     return p;
 }
 
+int port_gs_has_renderer(const char *name) {
+    for (size_t i = 0; i < RENDERER_COUNT; i++) {
+        if (strcmp(renderers[i].name, name) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 static const PortGsRenderer *renderer_named(const char *name) {
     for (size_t i = 0; i < RENDERER_COUNT; i++) {
         if (strcmp(renderers[i].name, name) == 0) {
@@ -134,8 +143,11 @@ void port_gs_init(void) {
         PORT_FATAL("--compare %s: that needs two renderers that draw (--renderer and --compare)", port_options.compare);
     }
     port_native_packets_too = port_native_on && reference != NULL;
+    /* nobody looks at what VU1 would draw */
+    port_vu1_programs_off = renderer == NULL && reference == NULL && port_options.record_gs == NULL;
     if (renderer == NULL && !port_native_on) {
-        port_log("renderer: none (the GS's packets are dropped)");
+        port_log("renderer: none (the GS's packets are dropped%s)",
+                 port_vu1_programs_off ? ", VU1's programs do not run" : "");
         return;
     }
     /* compared pictures must be the same vblank's */

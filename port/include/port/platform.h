@@ -27,6 +27,7 @@ typedef struct {
     long long dump_from;     /* --dump-from V: none before vblank V (0) */
     const char *dump_at;     /* --dump-at V,V,...: only these vblanks' pictures dumped (with --dump-frames) */
     const char *saves;       /* --saves DIR: where the memory card's folder is (the data folder's saves) */
+    const char *settings;    /* --settings FILE: this run's settings.json, in place of the data folder's */
     const char *record_gs;   /* --record-gs FILE: what the GS is given, recorded (port/include/port/gs_stream.h) */
     long long record_from;   /* --record-from V: from vblank V (0) */
     int clock_fixed;         /* --clock: the drive's clock starts at clock_fields and runs with the EE's time */
@@ -135,6 +136,9 @@ uint32_t port_dmac_ends(uint32_t wanted);
 /* Resets VIF1 (its registers and FIFO) and VU1 (stops it), as VIF1_FBRST and VU1's FBRST bit do. */
 void port_vif1_reset(void);
 void port_vu1_reset(void);
+/* 1: VIF1 takes its packets but starts no program. A program's only output is PATH1, so with nobody to draw it (no
+   renderer, no recording: port/platform/gs.c) it need not run; it is most of the time of a run without a renderer. */
+extern int port_vu1_programs_off;
 /* VIF1 and VU1 (port/platform/vif1.c, vu1.c), run as DMA channel 1 feeds them */
 /* Takes VIF codes and their data, in 32-bit words (any split: a command may span two calls). */
 void port_vif1_feed(const uint32_t *words, size_t count);
@@ -158,6 +162,8 @@ void port_gs_read_back(void *data, size_t bytes);
 
 /* Starts the renderer --renderer names (after the disc and before the game). */
 void port_gs_init(void);
+/* 1 when this build has the renderer of that name. */
+int port_gs_has_renderer(const char *name);
 /* The window and the renderers closed, before the program exits. Again later does nothing. */
 void port_gs_shutdown(void);
 void port_gs_vblank(void);            /* port/platform/gs.c: the field turns over, the picture is shown */

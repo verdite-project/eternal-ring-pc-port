@@ -27,6 +27,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "The build type (the presets': RelWithDebInfo)" FORCE)
 endif()
 project(eternal-ring C CXX)
+if(WIN32)
+    # Every program goes in one folder, beside the SDL3.dll copied there, and has the compiler's runtime (libc++,
+    # winpthread) in itself: it starts where neither is on the PATH.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(MINGW)
+        add_link_options(-static)
+    endif()
+endif()
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_EXTENSIONS ON)
@@ -53,7 +61,7 @@ if(WIN32)
     list(APPEND ER_GAME_FLAGS -mno-ms-bitfields)
 endif()
 # The 64-bit rules as errors: nothing may squeeze a 64-bit pointer into 32 bits or call a function it has
-# not declared (tools/port_abi_check.py checks what the compiler cannot: declarations against definitions).
+# not declared (tools/decl_check.py checks what the compiler cannot: declarations against definitions).
 set(ER_GAME_ERRORS
     -Werror=pointer-to-int-cast -Werror=int-to-pointer-cast -Werror=implicit-function-declaration
     -Werror=implicit-int -Werror=int-conversion -Werror=return-type)
@@ -216,6 +224,7 @@ set_source_files_properties(port/platform/vu1.c PROPERTIES COMPILE_OPTIONS "-fro
 add_library(er_port STATIC
     port/platform/crash_note.c
     port/platform/data_dir.c
+    port/platform/data_folder.c
     port/platform/disc.c
     port/platform/disc_image.c
     port/platform/dmac.c
@@ -232,6 +241,9 @@ add_library(er_port STATIC
     port/platform/memory.c
     port/platform/pacing.c
     port/platform/png.c
+    port/platform/settings.c
+    port/platform/settings_apply.c
+    port/platform/settings_table.c
     port/platform/vblank_list.c
     port/platform/vif1.c
     port/platform/vu1.c
@@ -280,19 +292,28 @@ target_compile_options(er_gs_stream PRIVATE -Wall -Wextra -Wshadow)
 
 include(cmake/libchdr.cmake) # CHD disc images (port/platform/disc_image.c)
 er_add_libchdr(${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(er_port PUBLIC er_profile PRIVATE er_gs_stream er_chdr m)
+
+# settings.json's text (third_party/cjson)
+add_library(er_cjson STATIC third_party/cjson/cJSON.c)
+target_include_directories(er_cjson SYSTEM PUBLIC third_party/cjson)
+target_compile_options(er_cjson PRIVATE -w)
+
+target_link_libraries(er_port PUBLIC er_profile er_cjson PRIVATE er_gs_stream er_chdr m)
 if(WIN32)
     target_link_libraries(er_port PRIVATE winmm) # timeBeginPeriod (host_time.c)
 endif()
 
+# the controls' table (port/include/port/controls.h) and its part of settings.json
+target_sources(er_port PRIVATE port/platform/controls_json.c port/platform/play_controls.c)
+
 # the window, keyboard and gamepad on SDL3 (without it: headless only)
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
-    target_sources(er_port PRIVATE port/platform/window_sdl.c)
+    target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/controls_sdl.c)
     target_link_libraries(er_port PRIVATE SDL3::SDL3)
 else()
     message(STATUS "SDL3 not found: no window (headless only)")
-    target_sources(er_port PRIVATE port/platform/window_none.c)
+    target_sources(er_port PRIVATE port/platform/window_none.c port/platform/controls_none.c)
 endif()
 
 # ---- The parts in folders of their own (the list at the top) ----------------------------------------
@@ -351,6 +372,11 @@ add_executable(eternal-ring port/platform/main_host.c ${ER_OBJECTS})
 # states and comparing two runs' memory need.
 if(WIN32)
     target_link_options(eternal-ring PRIVATE -Wl,--disable-dynamicbase)
+    enable_language(RC)
+    set(ER_MANIFEST ${CMAKE_SOURCE_DIR}/packaging/windows/eternal-ring.manifest)
+    configure_file(packaging/windows/eternal-ring.rc.in ${CMAKE_BINARY_DIR}/eternal-ring.rc @ONLY)
+    target_sources(eternal-ring PRIVATE ${CMAKE_BINARY_DIR}/eternal-ring.rc)
+    set_source_files_properties(${CMAKE_BINARY_DIR}/eternal-ring.rc PROPERTIES OBJECT_DEPENDS ${ER_MANIFEST})
 else()
     target_link_options(eternal-ring PRIVATE -no-pie)
 endif()
@@ -374,6 +400,10 @@ function(er_test name)
     target_link_libraries(${name}_test PRIVATE ${T_LIBS})
     add_test(NAME ${name} COMMAND ${name}_test ${T_ARGS})
 endfunction()
+if(SDL3_FOUND)
+    er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
+        LIBS er_cjson SDL3::SDL3 m)
+endif()
 er_test(data_dir port/platform/data_dir.c)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
@@ -385,6 +415,8 @@ er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/
 er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
+er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
+    port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)
 er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
@@ -392,3 +424,32 @@ er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)
 er_test(vu1_disc port/platform/vu1.c port/platform/vif1.c port/platform/dmac.c port/data/sha1.c
     LIBS er_profile m ARGS ${ER_TEST_DISC})
 set_tests_properties(vu1_disc PROPERTIES SKIP_RETURN_CODE 77)
+if(ER_BUILD_GAME)
+    # the whole game with the test's main: its functions from the decomp's drafts, in a world of the test's own
+    add_executable(drafts_test tests/drafts_test.c ${ER_OBJECTS})
+    target_compile_options(drafts_test PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(drafts_test PRIVATE port/include ${ER_SRC}/include ${ER_SRC}/src/game)
+    target_link_options(drafts_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
+    target_link_libraries(drafts_test PRIVATE er_port m)
+    add_test(NAME drafts COMMAND drafts_test)
+endif()
+
+# ---- No error boxes on Windows (port/platform/no_error_boxes.c) ---------------------------------------
+function(er_no_error_boxes folder)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${targets})
+        get_target_property(type ${target} TYPE)
+        if(type STREQUAL "EXECUTABLE" AND NOT target STREQUAL "eternal-ring")
+            target_sources(${target} PRIVATE $<TARGET_OBJECTS:er_no_error_boxes>)
+        endif()
+    endforeach()
+    get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+    foreach(sub ${folders})
+        er_no_error_boxes(${sub})
+    endforeach()
+endfunction()
+if(WIN32)
+    add_library(er_no_error_boxes OBJECT port/platform/no_error_boxes.c)
+    er_no_error_boxes(${CMAKE_CURRENT_SOURCE_DIR})
+endif()
