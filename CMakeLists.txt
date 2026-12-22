@@ -205,8 +205,8 @@ if(ER_BUILD_GAME)
     endforeach()
     # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game, and the
     # checks of its save data (port/include/port/save_data.h): the port's, on the game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/dev/survey.c port/dev/route.c port/dev/story.c
-        port/game/quick_game.c port/game/save_data.c port/game/wide_view.c)
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/dev_sound.c port/dev/stage_list.c port/dev/survey.c
+        port/dev/route.c port/dev/story.c port/game/quick_game.c port/game/save_data.c port/game/wide_view.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
@@ -475,6 +475,8 @@ er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
 er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
     ARGS ${CMAKE_BINARY_DIR}/disc_check_test.iso)
+er_test(disc port/platform/disc.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
+    ARGS ${CMAKE_BINARY_DIR}/disc_test.iso)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
@@ -540,6 +542,13 @@ if(ER_BUILD_GAME)
     target_link_options(drafts_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
     target_link_libraries(drafts_test PRIVATE er_port m)
     add_test(NAME drafts COMMAND drafts_test)
+    add_executable(game_sound_test tests/game_sound_test.c ${ER_OBJECTS})
+    target_compile_options(game_sound_test PRIVATE ${ER_GAME_FLAGS}
+        -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
+    target_include_directories(game_sound_test PRIVATE port/include ${ER_SRC}/include ${ER_SRC}/src/game)
+    target_link_options(game_sound_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
+    target_link_libraries(game_sound_test PRIVATE er_port m)
+    add_test(NAME game_sound COMMAND game_sound_test)
 endif()
 
 # ---- No error boxes on Windows (port/platform/no_error_boxes.c) ---------------------------------------

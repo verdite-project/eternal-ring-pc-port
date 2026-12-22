@@ -211,5 +211,12 @@ int sceHSyn_SetVoiceStatBuffer(HSynVoiceStat *buffer);
 int sceHSyn_SetOutputMode(int mode);
 /* The port whose note a voice plays or last played (-1: none yet) */
 int modhsyn_voice_port(int core, int voice);
+/* What a voice was given to play, for the tools: 0 when it has played nothing yet */
+typedef struct {
+    int port, key, id, program_volume; /* id: the effect's slot, 0xFF for music */
+    int waiting, held;                 /* it waits for its voice's old sound to end; its key is down */
+    int velocity, loops;
+} ModhsynVoice;
+int modhsyn_voice(int core, int voice, ModhsynVoice *out);
 
 #endif

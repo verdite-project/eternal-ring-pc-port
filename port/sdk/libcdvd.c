@@ -64,7 +64,8 @@ int sceCdSearchFile(sceCdlFILE *fp, const char *name) {
 int sceCdRead(int lsn, int sectors, void *buf, sceCdRMode *mode) {
     (void)mode;
     if (lsn < 0 || sectors < 0 || !port_disc_read((uint32_t)lsn, (uint32_t)sectors, buf)) {
-        PORT_FATAL("sceCdRead: sectors %d..%d are not on the disc", lsn, lsn + sectors - 1);
+        PORT_FATAL("the disc image cannot be read (sectors %d to %d): its disk may be gone, or the image damaged", lsn,
+                   lsn + sectors - 1);
     }
     return 1;
 }

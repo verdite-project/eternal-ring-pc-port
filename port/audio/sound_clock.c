@@ -22,6 +22,8 @@ static double last_pull;
 static int64_t offset; /* the sound's frame at the game's frame 0 */
 static SoundClockStats counts;
 #define FADE 480 /* frames: 10 ms */
+static int16_t tail[FADE * 2]; /* what the sound before a load would have gone on with */
+static int tail_left;
 static int held;
 static int fade = FADE; /* FADE: as loud as it is; 0: silent */
 
@@ -41,6 +43,18 @@ static double now_seconds(void) {
 #endif
 }
 
+/* The sound's next frames; after a save state was loaded the sound before it runs out over the first of them */
+static void make(int16_t *out, int frames) {
+    sound_render(out, frames);
+    for (int i = 0; i < frames && tail_left > 0; i++, tail_left--) {
+        const int16_t *old = tail + (FADE - tail_left) * 2;
+
+        for (int side = 0; side < 2; side++) {
+            out[2 * i + side] = (int16_t)((old[side] * tail_left + out[2 * i + side] * (FADE - tail_left)) / FADE);
+        }
+    }
+}
+
 /* On the game's clock: makes the sound up to its present time */
 static void catch_up(uint64_t game_frame) {
     static int16_t chunk[CHUNK * 2];
@@ -49,7 +63,7 @@ static void catch_up(uint64_t game_frame) {
     while (left > 0) {
         int n = left < CHUNK ? (int)left : CHUNK;
 
-        sound_render(chunk, n);
+        make(chunk, n);
         if (sink != NULL) {
             sink(chunk, n);
         }
@@ -64,7 +78,14 @@ void sound_clock_start(int with_device, SoundSink to) {
     silent_vblanks = 0;
     last_pull = now_seconds();
     offset = 0;
+    tail_left = 0;
     memset(&counts, 0, sizeof(counts));
+    sound_unlock(&lock);
+}
+
+void sound_clock_device(void) {
+    sound_lock(&lock);
+    has_device = 1;
     sound_unlock(&lock);
 }
 
@@ -154,7 +175,7 @@ static int render(int16_t *out, int frames) {
     if (held && frames > fade) {
         frames = fade; /* (the sound after it is kept for later) */
     }
-    sound_render(out, frames);
+    make(out, frames);
     for (int i = 0; i < frames && (held || fade < FADE); i++) {
         fade += held ? -1 : 1;
         out[2 * i] = (int16_t)(out[2 * i] * fade / FADE);
@@ -168,6 +189,11 @@ void sound_clock_pull(int16_t *out, int frames) {
     double busy;
     int all = frames;
 
+    sound_lock(&lock);
+    if (counts.pulls > 0 && start - last_pull > counts.longest_gap) {
+        counts.longest_gap = start - last_pull;
+    }
+    sound_unlock(&lock);
     /* a chunk at a time, so that a call of the game's never waits long */
     while (frames > 0) {
         int n = frames < CHUNK ? frames : CHUNK;
@@ -186,6 +212,7 @@ void sound_clock_pull(int16_t *out, int frames) {
     sound_lock(&lock);
     counts.pulls++;
     counts.frames += (uint64_t)all;
+    counts.late += busy > 1.0;
     if (busy > counts.busiest) {
         counts.busiest = busy;
     }
@@ -200,7 +227,12 @@ void sound_clock_stats(SoundClockStats *stats) {
 }
 
 void sound_clock_load_enter(void) {
+    static int16_t next[FADE * 2];
+
     sound_lock(&lock);
+    make(next, FADE);
+    memcpy(tail, next, sizeof(tail));
+    tail_left = held ? 0 : FADE;
 }
 
 void sound_clock_load_leave(uint64_t game_frame) {

@@ -58,6 +58,7 @@ Kept current by each pull request.
 | Window | any size and shape, fullscreen, focus, its size kept ([WINDOW.md](WINDOW.md)); tested hidden only, with a list of what to try by hand |
 | Memory card saves | save points and the title's load screen, two cards, in the game's own format; a save that fails leaves the one before it ([SAVES.md](SAVES.md)) |
 | Quick saves, save states | F2 and F4, anywhere in play, in the game's own save ([QUICK_SAVES.md](QUICK_SAVES.md)); F5 and F7, the exact moment, for the program that made it ([SAVE_STATES.md](SAVE_STATES.md)) |
+| Sound | music, effects and voices in play ([SOUND.md](SOUND.md)); given what the running game asks for, the same samples as the disc's own driver in the first hour, the story to the town's second boss and 23 stages; not judged by ear yet |
 | Movies | done: all six play with picture and sound, in the software reference and the native renderer ([MOVIES.md](MOVIES.md)); the sound not judged by ear yet |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
 | Native renderer | the default: every kind of draw, movies and menus; stages held against the software reference all round and in fights, what differs is named ([BRIDGE.md](render/BRIDGE.md)); seen on NVIDIA only, on a screen by nobody yet |
