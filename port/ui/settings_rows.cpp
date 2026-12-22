@@ -68,7 +68,7 @@ constexpr Choice renderers[] = {{"Modern (Vulkan)", PORT_RENDERER_NATIVE, has_na
 // This run may draw with another than the one chosen: just changed, named on the command line, or it did not start
 bool renderer_waits() { return port_setting_next(SETTING_RENDERER) != port_setting(SETTING_RENDERER); }
 // It did not work on this graphics card (port/game_render/native.c); chosen again, the next start tries it again
-bool native_failed() { return port_setting_text(SETTING_NATIVE_FAILED)[0] != 0; }
+bool native_failed() { return !port_native_on && port_setting_text(SETTING_NATIVE_FAILED)[0] != 0; }
 void set_renderer(int value) {
     if (value == PORT_RENDERER_NATIVE) {
         port_setting_reset(SETTING_NATIVE_FAILED);
@@ -132,6 +132,7 @@ int get_gpu() {
     return 0;
 }
 void set_gpu(int choice) {
+    port_setting_reset(SETTING_NATIVE_FAILED); // (asked for: it is tried again)
     if (choice == 0) {
         port_setting_reset(SETTING_GPU);
     } else if (choice <= gpu_count()) {

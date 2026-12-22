@@ -53,6 +53,9 @@ struct GpuConfig {
     std::function<void(const std::string &)> log;
 };
 
+// Developers: ER_RENDER_FAULT=KIND[:WITH]. That kind of call fails without the driver being asked. Null: another kind or none.
+const char *fault(const char *kind);
+
 class Gpu {
 public:
     static constexpr uint32_t SLOTS = 2;
@@ -70,6 +73,7 @@ public:
 
     // One submission at a time: begin waits for the slot's last work.
     VkCommandBuffer begin();
+    // Without memory: `lost`, memory of the program's own (no buffer), and what is recorded is never submitted.
     Span span(VkDeviceSize size, VkDeviceSize align = 16);
     // `wait` and `signal` are a swapchain's semaphores, or null.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
@@ -97,6 +101,13 @@ public:
     std::atomic<uint32_t> validation_messages{0};
     std::atomic<uint64_t> allocated{0};
     std::atomic<bool> lost{false};
+    enum class Lost { DEVICE, MEMORY, WINDOW };
+    std::atomic<Lost> lost_to{Lost::DEVICE};
+    void lose(Lost to) {
+        if (!lost)
+            lost_to = to;
+        lost = true;
+    }
     std::vector<std::string> usable; // the names of the GPUs that have what is needed
 
 private:
@@ -122,6 +133,7 @@ private:
         std::vector<Buffer> chunks;
         size_t chunk = 0;
         VkDeviceSize used = 0;
+        std::vector<std::vector<uint8_t>> spare;
     };
     struct Later {
         uint64_t serial;

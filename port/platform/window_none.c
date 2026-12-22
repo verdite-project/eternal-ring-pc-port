@@ -77,6 +77,12 @@ PortPadState port_input_host_state(void) {
     return none;
 }
 
+int port_window_test_input(const char *binding, int down) {
+    (void)binding;
+    (void)down;
+    return 0;
+}
+
 int port_input_host_play(float *amounts) {
     port_controls_read_play(0, NULL, amounts);
     return 1;

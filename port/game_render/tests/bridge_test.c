@@ -760,7 +760,7 @@ static void test_save_state(void) {
     state_picture();
     PIXEL(150, 75, 200, 0, 0);
     /* the renderer started again with that kept frame */
-    CHECK(render_restart(), "the renderer starts again");
+    CHECK(render_restart(NULL), "the renderer starts again");
     bridge_models_lost();
     bridge_state_lost();
     state_picture();
@@ -904,6 +904,60 @@ static void test_as_the_game(void) {
     PIXEL(400, 60, 0x10, 0x20, 0x30);
 }
 
+/* A picture twice as wide as the PS2's, whose 640 are in the middle: what waits beside the PS2's screen is not seen there,
+ * and a menu's dimming, textured as it is, covers the sides too. */
+static void test_wide(void) {
+    static const int32_t red[4] = {200, 0, 0, 128}, green[4] = {0, 200, 0, 128}, white[4] = {128, 128, 128, 128};
+    static const float whole[4] = {0.01f, 0.01f, 0.5f, 0.5f};
+    static const float uv[4][2];
+    RenderSettings wide = {0};
+    int32_t v[2][4], q[4][4];
+
+    load_plain(0x2300, 0x80004060);
+    begin();
+    corner(v[0], 0, 100);
+    corner(v[1], 640, 124);
+    native_whole_width(1);
+    native_sprite("dimming", white, (const int32_t(*)[4])v, tex0_of(0x2300, 0, 1, 0), whole,
+                  (PRIM_SPRITE | PRIM_TEXTURED) << 15, 0);
+    native_whole_width(0);
+    corner(v[0], 0, 130);
+    corner(v[1], 640, 150);
+    native_sprite("picture", white, (const int32_t(*)[4])v, tex0_of(0x2300, 0, 1, 0), whole,
+                  (PRIM_SPRITE | PRIM_TEXTURED) << 15, 0);
+    corner(v[0], -128, 50);
+    corner(v[1], -96, 66);
+    native_sprite("cursor", red, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    for (int i = 0; i < 4; i++) {
+        corner(q[i], 640 + (i & 2) * 20, 50 + (i & 1) * 20);
+    }
+    native_polygon("quad", (const int32_t[4][4]){{200, 0, 0, 128}, {200, 0, 0, 128}, {200, 0, 0, 128}, {200, 0, 0, 128}},
+                   (const int32_t(*)[4])q, 4, 0, uv, PRIM_STRIP << 15, 0);
+    corner(v[0], -16, 20);
+    corner(v[1], 16, 36);
+    native_sprite("half out", green, (const int32_t(*)[4])v, 0, NULL, PRIM_SPRITE << 15, 1);
+    native_frame_end();
+    wide.width = 1280;
+    wide.height = 224;
+    wide.aspect = 8.0f / 3.0f;
+    render_set_settings(&wide);
+    CHECK(render_read_picture(1, picture, 1280, 224), "no picture");
+#define WIDE(x, y, colour)                                                                                             \
+    CHECK((picture[(y) * 1280 + (x)] & 0xFFFFFF) == (colour), "%d,%d is %06X, not %06X", x, y,                          \
+          (unsigned)(picture[(y) * 1280 + (x)] & 0xFFFFFF), (unsigned)(colour))
+    WIDE(5, 112, 0x004060);
+    WIDE(640, 112, 0x004060);
+    WIDE(1275, 112, 0x004060);
+    WIDE(300, 140, 0x302010);
+    WIDE(640, 140, 0x004060);
+    WIDE(980, 140, 0x302010);
+    WIDE(208, 58, 0x302010); /* the cursor at -112 */
+    WIDE(980, 60, 0x302010); /* the quad at 660 */
+    WIDE(310, 28, 0x00C800);
+    WIDE(330, 28, 0x00C800);
+#undef WIDE
+}
+
 int main(void) {
     RenderStats stats;
 
@@ -925,6 +979,7 @@ int main(void) {
     test_as_the_game();
     test_save_state();
     test_tags();
+    test_wide();
     render_stats(&stats);
     CHECK(stats.validation_messages == 0, "%u messages of the validation layer", stats.validation_messages);
     port_native_close();

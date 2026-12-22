@@ -156,7 +156,7 @@ bool Gpu::pick_device() {
                     : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
                                                                              : 1;
         if (config_.gpu && *config_.gpu && strstr(p.deviceName, config_.gpu))
-            score += 10;
+            score += strcmp(p.deviceName, config_.gpu) ? 10 : 20;
         if (score > best) {
             best = score;
             physical = d;
@@ -170,6 +170,9 @@ bool Gpu::pick_device() {
     }
     vkGetPhysicalDeviceMemoryProperties(physical, &memory_);
     log(std::string("render: ") + properties.deviceName);
+    for (const std::string &other : usable)
+        if (other != properties.deviceName)
+            log("render: also here: " + other);
     return true;
 }
 
@@ -492,8 +495,11 @@ VkCommandBuffer Gpu::begin() {
     wait.semaphoreCount = 1;
     wait.pSemaphores = &timeline_;
     wait.pValues = &s.serial;
-    if (!lost)
+    if (lost)
+        vkDeviceWaitIdle(device); // (one that ran out of memory may still be at work)
+    else
         ok(vkWaitSemaphores(device, &wait, UINT64_MAX), "waiting for the GPU");
+    s.spare.clear();
     uint64_t done = 0;
     vkGetSemaphoreCounterValue(device, timeline_, &done);
     collect(done);
@@ -527,9 +533,20 @@ void Gpu::picture_drawn() {
     s.timed = true;
 }
 
+const char *fault(const char *kind) {
+    const char *asked = getenv("ER_RENDER_FAULT");
+    const size_t n = strlen(kind);
+    return !asked || strncmp(asked, kind, n) ? nullptr : asked[n] == ':' ? asked + n + 1 : asked[n] ? nullptr : asked + n;
+}
+
 Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {
     Slot &s = slots_[slot_];
-    for (;;) {
+    static int until_fault = fault("memory") ? atoi(fault("memory")) : -1;
+    if (until_fault >= 0 && until_fault-- == 0) {
+        log("render: a memory fault as asked for");
+        lose(Lost::MEMORY);
+    }
+    while (!lost) {
         if (s.chunk < s.chunks.size()) {
             Buffer &c = s.chunks[s.chunk];
             VkDeviceSize at = up(s.used, align);
@@ -547,9 +564,13 @@ Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {
                                        true));
         if (!s.chunks.back().buffer) {
             log("render: no memory for a frame's data");
-            abort();
+            s.chunks.pop_back();
+            lose(Lost::MEMORY);
         }
     }
+    s.spare.emplace_back(size_t(size) + 16);
+    uint8_t *data = s.spare.back().data();
+    return {VK_NULL_HANDLE, 0, 0, data + (16 - (reinterpret_cast<uintptr_t>(data) & 15))};
 }
 
 void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
@@ -580,8 +601,8 @@ void Gpu::submit(VkSemaphore wait, VkSemaphore signal) {
     info.pCommandBufferInfos = &cb;
     info.signalSemaphoreInfoCount = signal ? 2 : 1;
     info.pSignalSemaphoreInfos = done;
-    if (!ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2"))
-        lost = true; // (whatever the reason: its serial never comes, and the next to wait for it would wait for ever)
+    if (!lost && !ok(vkQueueSubmit2(queue, 1, &info, VK_NULL_HANDLE), "vkQueueSubmit2"))
+        lose(Lost::DEVICE); // (whatever the reason: its serial never comes, and the next to wait for it would wait for ever)
     slot_ = (slot_ + 1) % SLOTS;
 }
 
