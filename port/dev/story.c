@@ -128,10 +128,15 @@ static int use_kind(const u8 *kinds, size_t count) {
 
 void dev_story_heal(void) {
     static const u8 health[] = {0x33, 0x34, 0x35, 0x39, 0x3A}, cures[4] = {0x3D, 0x3E, 0x3B, 0x3C};
+    static const u8 magic[] = {0x36, 0x37, 0x38};
+    const RingDef *ring = &spell_entry_table[game_work_state.equipped_rings[game_work_state.ring_slot]];
     const s16 *ills[4] = {D_001FFB02, D_001FFB04, D_001FFB06, D_001FFB08}; /* what Item_Use ends with those cures */
 
     if (game_work_state.cur_hp < (s32)(HEAL_BELOW * game_work_state.max_hp)) {
         bout.healed += use_kind(health, sizeof(health));
+    }
+    if (game_work_state.cur_mp < ring->mp_cost && game_work_state.max_mp >= ring->mp_cost) {
+        bout.healed += use_kind(magic, sizeof(magic));
     }
     for (int i = 0; i < 4; i++) {
         if (ills[i][0] != 0) {
