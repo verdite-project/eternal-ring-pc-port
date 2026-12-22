@@ -2,6 +2,8 @@
 #include "port/hold.h"
 
 #include "port/host_keys.h"
+#include "port/pacing.h"
+#include "port/pictures.h"
 #include "port/platform.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
@@ -36,6 +38,8 @@ int port_hold_while_open(void) {
         } else if (!port_host_keys_left()) {
             port_log("menu: nobody is there to close it: closed, and the game goes on");
             port_ui_toggle();
+        } else if (port_pictures_running()) { /* (--pictures: as long as a hold in a window) */
+            port_sleep(1.0 / PORT_STEPS_PER_SECOND);
         }
     }
     port_sound_hold(0);
