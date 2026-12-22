@@ -114,7 +114,7 @@ int dev_option_give(const char *text) {
 int dev_option_action(const char *text, DevAction *action) {
     static const char *const verbs[DEV_VERBS] = {
         "stage", "home", "cast", "wear", "use", "give", "weapon", "script", "touch", "goto", "near", "kill", "hurt",
-        "gain", "press", "flag", "look", "survey", "save", "report",
+        "gain", "press", "flag", "look", "survey", "save", "enemycast", "report",
     };
     char *end;
     size_t length;
@@ -166,6 +166,10 @@ int dev_option_action(const char *text, DevAction *action) {
     case DEV_GAIN:
     case DEV_SAVE:
         return read_number(&text, &action->number) && *text == 0;
+    case DEV_ENEMY:
+        action->number = -1;
+        return *text == 0 || (read_number(&text, &action->number) && action->number >= 0 &&
+                              read_number(&text, &action->count) && action->count >= 0 && *text == 0);
     case DEV_KILL:
         action->number = -1;
         return *text == 0 || (read_number(&text, &action->number) && *text == 0);

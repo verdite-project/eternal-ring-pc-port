@@ -60,3 +60,11 @@ int port_save_title_good(const char *title, int bytes) {
     return bytes == TITLE_READ && number >= 1 && number <= 8 && tens >= 0 && tens <= 9 && ones >= 0 && ones <= 9 &&
            area >= 0 && area < AREA_NAMES;
 }
+
+int port_save_whole(const void *image, const void *icon_sys) {
+    return port_save_intact(image) && port_save_title_good((const char *)icon_sys + offsetof(sceMcIconSys, TitleName), TITLE_READ);
+}
+
+const char *port_save_place(int area) {
+    return area >= 0 && area < AREA_NAMES ? area_names[area] : "";
+}

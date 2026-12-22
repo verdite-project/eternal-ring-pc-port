@@ -33,6 +33,13 @@ void port_quick_request_load(int slot);
 /* The same from a file (the history's); path is copied. */
 void port_quick_request_load_file(const char *path);
 
+/* A quick save to a file, for a problem report: not in the history, and the player is told nothing. _waits: 1 until it is
+   done; then _refused says why there is none ("a menu is open"), or NULL when the file is written. */
+void port_quick_request_save_file(const char *path);
+int port_quick_file_waits(void);
+const char *port_quick_file_refused(void);
+#define PORT_QUICK_ONLY_IN_PLAY "only in play"
+
 /* 1 and what the slot, or the file, holds; 0 when it is empty or not a quick save */
 int port_quick_info(int slot, PortQuickInfo *info);
 int port_quick_file_info(const char *path, PortQuickInfo *info);

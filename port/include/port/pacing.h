@@ -17,10 +17,14 @@ typedef struct {
     double start;             /* when step 0 was due, in host seconds */
     unsigned long long steps; /* run since */
     double dropped;           /* seconds lost to stalls, in all */
+    double step;              /* how long one is: PORT_STEP_SECONDS, or less with Game Speed (port/include/port/game_speed.h) */
 } PortPacing;
 
-/* Starts the clock at now. */
+/* Starts the clock at now, at speed 1. */
 void port_pacing_start(PortPacing *pacing, double now);
+/* The steps from here on come this many times as fast; 1 is exactly PORT_STEP_SECONDS. The clock goes on from the last step:
+   the same speed again changes nothing. */
+void port_pacing_speed(PortPacing *pacing, double speed);
 /* A step is about to run: how many seconds to wait first (0: it is due, or late). */
 double port_pacing_step(PortPacing *pacing, double now);
 /* When the step that ran last was due */

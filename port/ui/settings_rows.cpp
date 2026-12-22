@@ -13,6 +13,7 @@
 #include <iterator>
 #include <optional>
 
+#include "card_saves.hpp"
 #include "key_glyphs.hpp"
 
 extern "C" {
@@ -21,6 +22,7 @@ extern "C" {
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
+#include "port/problem_report.h"
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
@@ -936,7 +938,22 @@ void state_load() {
     port_ui_toggle();
 }
 
+constexpr Choice game_speeds[] = {{"1x", 100}, {"1.25x", 125}, {"1.5x", 150}, {"1.75x", 175}, {"2x", 200}};
+
+// Saves from an emulator's memory card (card_saves.hpp): a row for each that is on it
+constexpr Choice card_choices[] = {{"Memory Card 1", 0}, {"Memory Card 2", 1}};
+template <int Save> SettingRow card_save_row() {
+    static_assert(Save < CARD_SAVES);
+    return {card_save_label(Save), card_save_help(Save), RowKind::action, {}, {}, nullptr, nullptr,
+            [] { card_save_import(Save); }, [](int, char *out, size_t size) { card_save_state(Save, out, size); },
+            [] { return card_save_listed(Save); }, [] { return card_save_importable(Save); }, card_save_note};
+}
+
 const SettingRow gameplay_rows[] = {
+    {"Game Speed",
+     "How fast the game goes while you play. Everything is faster alike: you, the creatures and the time of day.\nMessages, "
+     "menus, scenes, music and sounds are as before.",
+     RowKind::choice, game_speeds, {}, get<SETTING_GAME_SPEED>, set<SETTING_GAME_SPEED>},
     {"Quick Saves", "", RowKind::heading},
     {"Slot",
      "The slot that the quick save keys and the rows below use.\nA quick save is the game's own save, made where you "
@@ -961,11 +978,40 @@ const SettingRow gameplay_rows[] = {
      RowKind::action, {}, {}, nullptr, nullptr, state_save, nullptr, nullptr, nullptr, state_note},
     {"Load State", "Closes this menu and goes back to that very moment.", RowKind::action, {}, {}, nullptr, nullptr,
      state_load, nullptr, state_there, nullptr, state_note},
+    {"Saves from an Emulator", "", RowKind::heading},
+    {"Choose a Card File",
+     "Opens a file chooser to pick a memory card (.ps2) from PCSX2, RetroArch or another PS2 emulator. Its saves of this "
+     "game are listed here.\nThe card is only read, never changed.",
+     RowKind::action, {}, {}, nullptr, nullptr, card_saves_choose_file, nullptr, nullptr, nullptr, card_saves_note},
+    {"Choose a Card Folder",
+     "The same for a folder card of PCSX2: a folder with a name like Mcd001.ps2.\nThe card is only read, never changed.",
+     RowKind::action, {}, {}, nullptr, nullptr, card_saves_choose_folder, nullptr, nullptr, nullptr, card_saves_note},
+    {"Import To", "The memory card that the saves below go to, as the game's own menus count them.", RowKind::choice,
+     card_choices, {}, card_saves_target, card_saves_set_target, nullptr, nullptr, card_saves_any},
+    card_save_row<0>(), card_save_row<1>(), card_save_row<2>(), card_save_row<3>(),
+    card_save_row<4>(), card_save_row<5>(), card_save_row<6>(), card_save_row<7>(),
     {"This Menu", "", RowKind::heading},
     {"Pause While Open",
      "The game holds still while this menu is open, its sound too.\nOff: it goes on behind the menu, and you cannot "
      "move.",
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
+};
+
+// ---- Report a Problem (port/include/port/problem_report.h) -----------------------------------------------------------
+
+void make_report() {
+    port_report_start();
+    port_ui_toggle(); // (the quick save is made in play, and the browser gets the screen)
+}
+
+const SettingRow report_rows[] = {
+    {"Make a Report",
+     "Closes this menu, saves a report as one file and opens a form for it in your browser. Nothing is sent by the game: "
+     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read it.\n"
+     "In the file: the log, your PC's system, processor, memory, graphics card, screens and controllers, these settings, "
+     "the game's last picture, your saves, and a quick save of this moment.\n"
+     "Your name, your home folder's, your computer's and e-mail addresses are taken out of the texts.",
+     RowKind::action, {}, {}, nullptr, nullptr, make_report, nullptr, nullptr, nullptr, port_report_message},
 };
 
 // ---- Quit -----------------------------------------------------------------------------------------------------------
@@ -1005,7 +1051,8 @@ void know_gpus() {
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"report", "Report", report_rows},
+    {"quit", "Quit", quit_rows},
 };
 
 } // namespace

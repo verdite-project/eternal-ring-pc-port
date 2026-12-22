@@ -98,6 +98,30 @@ static void put_picture(const PortGsFrame *frame, uint32_t *out, int width, int 
     }
 }
 
+int port_shots_newest(const char *path) {
+    const int most = 720;
+    int width = most * 4 / 3, height = most, written = 0;
+    uint32_t *pixels;
+
+    if (port_native_on && !port_native_picture_within(most, NULL, &width, &height)) {
+        return 0;
+    }
+    pixels = malloc((size_t)width * (size_t)height * sizeof(uint32_t));
+    if (pixels != NULL) {
+        PortGsFrame frame = port_gs_last_picture();
+
+        if (port_native_on) {
+            written = port_native_picture_within(most, pixels, &width, &height);
+        } else if (frame.width != 0) {
+            put_picture(&frame, pixels, width, height);
+            written = 1;
+        }
+    }
+    written = written && port_png_write(path, pixels, (uint32_t)width, (uint32_t)height);
+    free(pixels);
+    return written;
+}
+
 void port_shots_take(const char *name) {
     if (folder == NULL || port_window_is_open()) { /* (the window's own renderer has the menu's textures) */
         port_log("shots: %s: there is no --shots folder, or there is a window", name);

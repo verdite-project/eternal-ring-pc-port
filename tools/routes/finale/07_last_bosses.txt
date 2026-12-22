@@ -1,4 +1,4 @@
-#! --frames 27000
+#! --frames 40000
 #> STAFF.PSS
 # Through the door of 22 to 23 with 23.1: the scene, the last boss and the four about it, the scene after it, stage 21
 # with the ending, the two movies and the title

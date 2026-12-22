@@ -31,10 +31,10 @@ was **missing or worse here**. "Now" is kept current.
 | --- | --- | --- |
 | H: Quit to Desktop (asked for twice by players) | only by closing the window, so not with a controller | done |
 | H, C: the game's own sounds in the port's menu | silent | done |
-| H: saves brought in from PCSX2's and RetroArch's memory cards | none: only a PCSX2 *folder* card's files could be copied by hand (not tried) | to do, 5 |
+| H: saves brought in from PCSX2's and RetroArch's memory cards | none: only a PCSX2 *folder* card's files could be copied by hand (not tried) | done: Gameplay, Saves from an Emulator; `--import-card`. The player picks the card: unlike Holyland's, nothing is looked for by itself |
 | H: `game.log` and the log before it, kept by the launcher; a page when the game crashed | the log goes to the console only and is gone with it | done |
-| H, C: Report a Problem: a zip of log, PC, settings and saves, and the issue form opened | none | to do, 6 |
-| H, C: game speed 1x to 2x, only while playing | none | to do, 7 |
+| H, C: Report a Problem: a zip of log, PC, settings and saves, and the issue form opened | none | done: Report, and the page after a crash |
+| H, C: game speed 1x to 2x, only while playing | none | done: Gameplay |
 | H: cheats (hidden until asked for): invincible, give everything, teleport | the same things exist, for developers on the command line | to do, 8 |
 
 ## Better here

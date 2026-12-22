@@ -239,6 +239,7 @@ add_library(er_port STATIC
     port/dev/float_check.c
     port/dev/state_dump.c
     port/platform/crash_note.c
+    port/platform/card_import.c
     port/platform/copies.c
     port/platform/crash.c
     port/platform/data_dir.c
@@ -254,6 +255,7 @@ add_library(er_port STATIC
     port/platform/hold.c
     port/platform/host_keys.c
     port/platform/fps.c
+    port/platform/game_speed.c
     port/platform/hud.c
     port/platform/host_time.c
     port/platform/input.c
@@ -287,7 +289,12 @@ add_library(er_port STATIC
     port/platform/vif1.c
     port/platform/vu1.c
     port/report/log_file.cpp
+    port/report/pc_facts.cpp
+    port/report/problem_report.cpp
     port/report/redact.cpp
+    port/report/report_bundle.cpp
+    port/report/report_link.cpp
+    port/report/zip_archive.cpp
     port/math/libvu0.c
     port/sdk/libc_ps2.c
     port/sdk/libcdvd.c
@@ -299,11 +306,13 @@ add_library(er_port STATIC
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c
+    port/standin/save_none.c
     port/standin/state_none.c
     ${CMAKE_BINARY_DIR}/version.c)
 target_include_directories(er_port PUBLIC port/include)
 # the port's SDK stand-ins implement the decomp's SDK headers (sdk/libcdvd.h and the rest)
 target_include_directories(er_port PRIVATE ${ER_SRC}/include)
+target_include_directories(er_port SYSTEM PRIVATE third_party/libchdr) # its miniz (port/report/zip_archive.cpp)
 target_compile_options(er_port PRIVATE -Wall -Wextra -Wshadow)
 find_package(Threads REQUIRED)
 
@@ -366,7 +375,8 @@ target_sources(er_port PRIVATE port/platform/controls_json.c port/platform/play_
 # the window, keyboard and gamepad on SDL3 (without it: headless only)
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
-    target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/controls_sdl.c)
+    target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/window_facts.c
+        port/platform/controls_sdl.c)
     target_link_libraries(er_port PRIVATE SDL3::SDL3)
     include(cmake/ui.cmake) # the player menu (port/ui)
 else()
@@ -479,6 +489,7 @@ if(SDL3_FOUND)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
+er_test(card_import port/platform/card_import.c port/platform/file_replace.c ARGS ${CMAKE_BINARY_DIR}/card_import_test_files)
 er_test(copies port/platform/copies.c port/platform/data_dir.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/copies_test_files)
 er_test(data_dir port/platform/data_dir.c)
@@ -504,6 +515,15 @@ foreach(name report crash)
     target_link_libraries(${name}_test PRIVATE Threads::Threads)
     add_test(NAME ${name} COMMAND ${name}_test ${CMAKE_BINARY_DIR}/${name}_test_files)
 endforeach()
+# the problem report's link, zip and files
+add_executable(problem_report_test tests/problem_report_test.cpp port/report/redact.cpp port/report/report_bundle.cpp
+    port/report/report_link.cpp port/report/zip_archive.cpp)
+target_include_directories(problem_report_test PRIVATE port/report)
+target_include_directories(problem_report_test SYSTEM PRIVATE third_party/libchdr)
+target_compile_options(problem_report_test PRIVATE -Wall -Wextra -Wshadow)
+set_target_properties(problem_report_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_link_libraries(problem_report_test PRIVATE er_chdr m)
+add_test(NAME problem_report COMMAND problem_report_test ${CMAKE_BINARY_DIR}/problem_report_test_files)
 er_test(mc_path port/sdk/mc_path.c)
 er_test(memcard port/sdk/libmc.c port/sdk/mc_fault.c port/sdk/mc_path.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/memcard_test.cards)
@@ -511,6 +531,7 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
+er_test(game_speed port/platform/game_speed.c)
 er_test(play_input port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c
     LIBS ${ER_CLOCK_LIBS} m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
