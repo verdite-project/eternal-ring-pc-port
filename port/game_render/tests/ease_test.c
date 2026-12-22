@@ -44,7 +44,7 @@ int main(void) {
 
     CHECK(see(&e, 1000, 12) == 0);
     CHECK(see(&e, 40, 35) == 0 && see(&e, 140, 12) == 0); /* one heavy spell */
-    CHECK(see(&e, 180, 28) == 2);
+    CHECK(see(&e, 180, 28) == 2 * EASE_SLOW);
     CHECK(!ease_see(&e, picture, 1, 60)); /* (nothing new) */
     CHECK(see(&e, 1000, 0) == 0);     /* a GPU that cannot say */
     e = (Ease){0};
@@ -72,6 +72,25 @@ int main(void) {
     CHECK(ease_down(&e, &small, 1, 1));
     ease_apply(&e, (s = small, &s), 1, 1);
     CHECK(s.width == 853 && s.height == 640 && s.samples == 1);
+
+    /* up again: after a minute with room for it, one level, and twice */
+    e = (Ease){0};
+    CHECK(ease_down(&e, &k4, 1, 1) && ease_down(&e, &k4, 1, 1));
+    CHECK(see(&e, 90 * 80, 9) == 0);  /* well in time, but 1440 lines would take 16 */
+    CHECK(see(&e, 90 * 39, 5) == 0 && see(&e, 90, 9) == 0 && see(&e, 90 * 39, 5) == 0); /* not a whole minute */
+    CHECK(see(&e, 90, 5) == EASE_ROOM && ease_up(&e, &k4, 1, 1));
+    ease_apply(&e, (s = k4, &s), 1, 1);
+    CHECK(s.height == 1440 && s.samples == 4);
+    CHECK(see(&e, 90, 20) == EASE_SLOW && ease_down(&e, &k4, 1, 1));
+    CHECK(see(&e, 90 * 40, 5) == EASE_ROOM && ease_up(&e, &k4, 1, 1));
+    CHECK(see(&e, 90 * 200, 2) == 0 && ease_down(&e, &k4, 1, 1) && see(&e, 90 * 200, 2) == 0);
+    e = (Ease){0};
+    CHECK(ease_down(&e, &hd, 1, 1) && see(&e, 90 * 40, 5) == EASE_ROOM && ease_up(&e, &hd, 1, 1));
+    ease_apply(&e, (s = hd, &s), 1, 1);
+    CHECK(e.level == 0 && s.height == 1080 && s.samples == 4);
+    CHECK(see(&e, 90 * 80, 1) == 0); /* (nothing above) */
+    e = (Ease){0};
+    CHECK(ease_down(&e, &k4, 1, 1) && see_at(&e, 90 * 19, 5, 30) == 0 && see_at(&e, 90, 5, 30) == EASE_ROOM);
 
     /* what the player chose stays */
     e.level = 0;

@@ -18,6 +18,7 @@
 #include <io.h>
 #else
 #include <fcntl.h>
+#include <poll.h>
 #include <unistd.h>
 #endif
 
@@ -34,6 +35,7 @@ constexpr char END = '\0';               // written to the pipe: no text has one
 
 #ifdef _WIN32
 int make_pipe(int ends[2]) { return _pipe(ends, 1 << 16, _O_BINARY | _O_NOINHERIT); }
+bool has_room() { return true; } // (crash.c has a limit for all of it)
 #else
 int make_pipe(int ends[2]) {
     if (pipe(ends) != 0) {
@@ -42,6 +44,11 @@ int make_pipe(int ends[2]) {
     fcntl(ends[0], F_SETFD, FD_CLOEXEC);
     fcntl(ends[1], F_SETFD, FD_CLOEXEC);
     return 0;
+}
+// (nobody empties the pipe any more when it was the copying thread that crashed)
+bool has_room() {
+    pollfd p{STDERR, POLLOUT, 0};
+    return poll(&p, 1, 500) == 1;
 }
 #endif
 
@@ -52,11 +59,11 @@ std::vector<report::Redaction> words;
 std::chrono::steady_clock::time_point began;
 
 int stderr_before = -1;
-std::atomic<bool> running{false}, done{false};
+std::atomic<bool> running{false}, done{false}, last_words{false};
 
 void write_line(const std::string &line, bool with_time) {
     std::lock_guard<std::mutex> hold(lock);
-    if (file == nullptr || written > MOST_BYTES) {
+    if (file == nullptr || (written > MOST_BYTES && !last_words)) {
         return;
     }
     char time[32] = "         ";
@@ -102,7 +109,7 @@ void copy(int from, int to) {
     if (!line.empty()) {
         write_line(line, true);
     }
-    close(from);
+    // (`from` stays open: another thread may be writing to the pipe still, and that must not be a SIGPIPE)
     {
         std::lock_guard<std::mutex> hold(lock);
         std::fclose(file);
@@ -129,6 +136,11 @@ extern "C" int port_log_file_start(const char *folder) {
     written = 0;
     std::fflush(stderr);
     stderr_before = dup(STDERR); // (-1: a program without a console)
+#ifndef _WIN32
+    if (stderr_before < 0) {
+        stderr_before = open("/dev/null", O_WRONLY); // (what is said after the log's end must not be a SIGPIPE)
+    }
+#endif
     if (make_pipe(ends) != 0) {
         std::fclose(file);
         file = nullptr;
@@ -150,13 +162,15 @@ extern "C" int port_log_file_start(const char *folder) {
 
 extern "C" void port_log_file_add(const char *line) { write_line(line, false); }
 
+extern "C" void port_log_file_last_words(void) { last_words = true; }
+
 extern "C" void port_log_file_end(void) {
     if (!running.exchange(false)) {
         return;
     }
-    std::fflush(stderr);
+    // (stderr has no buffer to flush, and stdio's lock may be another thread's)
     const char end = END;
-    const bool said = write(STDERR, &end, 1) == 1;
+    const bool said = has_room() && write(STDERR, &end, 1) == 1;
     if (stderr_before >= 0) {
         dup2(stderr_before, STDERR);
     }

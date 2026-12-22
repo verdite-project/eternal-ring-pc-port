@@ -14,6 +14,28 @@ import subprocess
 import threading
 
 
+# A pad's buttons on the devices of a player, as port/platform/controls_sdl.c has them, in the menus and in play alike
+DEVICES = {
+    "keys": {"up": "key:W", "down": "key:S", "left": "key:A", "right": "key:D", "cross": "key:F", "circle": "key:Escape",
+             "square": "key:E", "triangle": "key:Q", "l1": "key:Z", "r1": "key:C", "l2": "key:PageUp",
+             "r2": "key:PageDown", "start": "key:Tab", "select": "key:R"},
+    "arrows": {"up": "key:Up", "down": "key:Down", "left": "key:Left", "right": "key:Right", "cross": "key:Return",
+               "circle": "key:Backspace", "start": "key:Escape"},
+    "pad": {"up": "pad:dpup", "down": "pad:dpdown", "left": "pad:dpleft", "right": "pad:dpright", "cross": "pad:a",
+            "circle": "pad:b", "square": "pad:x", "triangle": "pad:y", "l1": "pad:leftshoulder",
+            "r1": "pad:rightshoulder", "l2": "trigger:lefttrigger", "r2": "trigger:righttrigger", "start": "pad:start",
+            "select": "pad:back"},
+    "stick": {"up": "stick:left_up", "down": "stick:left_down", "left": "stick:left_left", "right": "stick:left_right"},
+}
+DEVICES["arrows"] = {**DEVICES["keys"], **DEVICES["arrows"]}
+DEVICES["stick"] = {**DEVICES["pad"], **DEVICES["stick"]}
+
+# SDL's dummy driver shows no window; and none of the machine's controllers
+UNSEEN = {"SDL_VIDEO_DRIVER": "dummy", "SDL_VIDEODRIVER": "dummy", "SDL_JOYSTICK_HIDAPI": "0", "SDL_XINPUT_ENABLED": "0",
+          "SDL_JOYSTICK_RAWINPUT": "0", "SDL_JOYSTICK_DIRECTINPUT": "0", "SDL_JOYSTICK_WGI": "0",
+          "SDL_JOYSTICK_GAMEINPUT": "0", "SDL_JOYSTICK_DEVICE": "/nowhere"}
+
+
 class Ended(Exception):
     """the game ended, or did not answer"""
 
@@ -48,7 +70,8 @@ def plain(raw):
 
 
 class Game:
-    def __init__(self, exe, disc, folder, *options, renderer="none", timeout=60, data=None, clean=True, env=None):
+    def __init__(self, exe, disc, folder, *options, renderer="none", timeout=60, data=None, clean=True, env=None,
+                 devices=None):
         self.folder = pathlib.Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
         self.timeout, self.log, self.answers = timeout, [], queue.Queue()
@@ -61,6 +84,10 @@ class Game:
         command += [str(o) for o in options]
         if "--headless" in command and "--window-sizes" in command:
             command.remove("--headless")
+        self.devices = DEVICES[devices] if devices else None
+        if self.devices:
+            command.remove("--headless")
+            env = {**UNSEEN, **(env or {})}
         env = dict(os.environ, ER_DATA_DIR=str(data or self.folder / "data"), **(env or {}))
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         env=env)
@@ -120,10 +147,28 @@ class Game:
 
     def press(self, buttons, times=1, hold=4, then=6):
         for _ in range(times):
-            self.tell(f"hold {buttons}")
+            self.hold(buttons, True)
             self.run(hold)
-            self.tell("hold")
+            self.hold(buttons, False)
             self.run(then)
+
+    def walk(self, hold, then=6):
+        """ahead, in play"""
+        ahead = self.devices and {"key:Up": "key:W", "pad:dpup": "stick:left_up"}.get(self.devices["up"])
+        if ahead:
+            self.tell(f"device 1 {ahead}")
+            self.run(hold)
+            self.tell(f"device 0 {ahead}")
+            self.run(then)
+        else:
+            self.press("up", hold=hold, then=then)
+
+    def hold(self, buttons, down):
+        if self.devices:
+            for button in buttons.split("+"):
+                self.tell(f"device {int(down)} {self.devices[button]}")
+        else:
+            self.tell(f"hold {buttons}" if down else "hold")
 
     def do(self, verb, then=4):
         self.tell(f"do {verb}")

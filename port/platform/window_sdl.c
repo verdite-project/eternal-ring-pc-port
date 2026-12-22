@@ -517,6 +517,66 @@ void port_window_present(const PortGsFrame *frame) {
     }
 }
 
+/* ---- A test's devices --------------------------------------------------------------------------- */
+static SDL_Joystick *made_up_pad(void) {
+    static SDL_Joystick *made_up;
+    SDL_VirtualJoystickDesc desc;
+
+    if (made_up == NULL) {
+        SDL_INIT_INTERFACE(&desc);
+        desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+        desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+        desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
+        desc.name = "made up";
+        made_up = SDL_OpenJoystick(SDL_AttachVirtualJoystick(&desc));
+        if (made_up != NULL) { /* (its triggers rest at the low end) */
+            SDL_SetJoystickVirtualAxis(made_up, SDL_GAMEPAD_AXIS_LEFT_TRIGGER, SDL_MIN_SINT16);
+            SDL_SetJoystickVirtualAxis(made_up, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_MIN_SINT16);
+        }
+    }
+    return made_up;
+}
+
+int port_window_test_input(const char *text, int down) {
+    const char *driver = window != NULL ? SDL_GetCurrentVideoDriver() : NULL;
+    SDL_Event event;
+    int binding, code;
+
+    if (driver == NULL || strcmp(driver, "dummy") != 0 || !port_controls_binding_parse(text, &binding)) {
+        return 0;
+    }
+    code = BINDING_CODE(binding);
+    SDL_zero(event);
+    switch (BINDING_KIND(binding)) {
+    case BINDING_KEY:
+        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.scancode = (SDL_Scancode)code;
+        event.key.key = SDL_GetKeyFromScancode((SDL_Scancode)code, SDL_KMOD_NONE, false);
+        event.key.down = down != 0;
+        /* (an event put in the queue does not change what SDL says is held: the array it hands out is the real one) */
+        ((bool *)SDL_GetKeyboardState(NULL))[code] = down != 0;
+        return SDL_PushEvent(&event);
+    case BINDING_MOUSE:
+        if (code != MOUSE_WHEEL_UP && code != MOUSE_WHEEL_DOWN) {
+            return 0; /* (what SDL says of the mouse's buttons cannot be changed from here) */
+        }
+        event.type = SDL_EVENT_MOUSE_WHEEL;
+        event.wheel.y = code == MOUSE_WHEEL_UP ? 1.0f : -1.0f;
+        return !down || SDL_PushEvent(&event);
+    case BINDING_PAD:
+        return made_up_pad() != NULL && SDL_SetJoystickVirtualButton(made_up_pad(), code, down != 0);
+    case BINDING_TRIGGER:
+        return made_up_pad() != NULL &&
+               SDL_SetJoystickVirtualAxis(made_up_pad(), code, down ? SDL_MAX_SINT16 : SDL_MIN_SINT16);
+    case BINDING_STICK: /* STICK_HALF_*: the stick, then up down left right */
+        return made_up_pad() != NULL &&
+               SDL_SetJoystickVirtualAxis(made_up_pad(), code / 4 * 2 + (code % 4 < 2 ? 1 : 0),
+                                          !down ? 0 : code % 2 == 0 ? SDL_MIN_SINT16 : SDL_MAX_SINT16);
+    default:
+        return 0;
+    }
+}
+
 /* ---- The host's devices ------------------------------------------------------------------------- */
 /* The game has the input: the window is in front and the port's menu closed */
 static int has_input(void) {

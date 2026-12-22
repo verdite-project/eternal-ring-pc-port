@@ -18,6 +18,8 @@ int port_log_file_start(const char *folder);
 void port_log_file_add(const char *line);
 /* The last lines are in the file, and stderr is its own again. At the exit by itself; a crash calls it, on any thread. */
 void port_log_file_end(void);
+/* A crash is told of next: its lines are kept in a full log too. (These two take no lock and wait a second at most.) */
+void port_log_file_last_words(void);
 
 #ifdef __cplusplus
 }

@@ -21,6 +21,7 @@ extern "C" {
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -94,6 +95,9 @@ public:
                        log_);
         const char *lose = getenv("ER_LOSE_PICTURE"); // (developers: as if the graphics device went at that picture)
         lose_at_ = lose ? atoi(lose) : 0;
+        const char *on = getenv("ER_LOSE_ON"); // (with it: only on the graphics card of that name)
+        if (on && !std::strstr(render_gpu_name(), on))
+            lose_at_ = 0;
     }
     ~Pictures() {
         if (log_)
