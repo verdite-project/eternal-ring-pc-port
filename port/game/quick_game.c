@@ -115,15 +115,16 @@ void port_quick_stage_loaded(void) {
 #define SCRIPT_STAGE_START 0x7FFF
 #define SCRIPT_ITEM_USED 0x7FFE
 
-/* 1 while a script runs that would not go on after a load: one for an actor or a thing the player turned to, or an
-   item's. A stage's own scripts run all the time, and it starts them again. */
+/* 1 while a script runs that would be missed after a load: one for an actor or a thing the player turned to, or an
+   item's. A stage's own scripts run all the time, and it starts them again. A door just gone through is not missed. */
 static s32 event_runs(void) {
     s32 i;
 
     for (i = 0; i < 24; i++) {
         const ScriptVm *vm = &script_vm_contexts[i];
 
-        if (vm->script_id != 0 && (vm->target != NULL || vm->script_id == SCRIPT_ITEM_USED)) {
+        if (vm->script_id == SCRIPT_ITEM_USED ||
+            (vm->script_id != 0 && vm->target != NULL && !port_script_is_door(vm))) {
             return 1;
         }
     }
