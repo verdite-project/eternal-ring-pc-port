@@ -39,7 +39,7 @@ static uint32_t width, height;
 
 static void take(void) {
     native_frame_end();
-    CHECK(port_native_picture(1, 1, picture, &width, &height) && width == 640 && height == 224, "no picture");
+    CHECK(port_native_picture(1, picture, &width, &height) && width == 640 && height == 224, "no picture");
 }
 
 static int near_to(int x, int y, int r, int g, int b) {
@@ -135,7 +135,7 @@ static const float unit[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0
 static const float no_light[4][4], ambient[4][4] = {{0}, {0}, {0}, {1, 1, 1, 0}};
 
 static void begin(void) {
-    native_frame_begin(0x80302010, 0x70FF5);
+    native_frame_begin(0x80302010, 0x70FF5, 0);
     native_test(1, 0x70FF5);
     native_test(2, 0x70FF5);
     native_alpha(1, 0x44);
@@ -547,6 +547,85 @@ static void test_tags(void) {
     render_set_settings(&tags);
 }
 
+/* What only the game's own frames showed. */
+static void test_as_the_game(void) {
+    static const float square[4][2] = {{-100, -100}, {-100, 100}, {100, -100}, {100, 100}};
+    static const float black[3] = {0, 0, 0};
+    static const uint8_t slots[1][16] = {{[10] = 1}};
+    static const float light[4] = {0, 0, 0, 1000}, light_colour[4] = {200, 0, 0, 0};
+    static const float verts[4][4] = {{-200, -100, 0, 1}, {-200, 100, 0, 1}, {400, -200, 512, 1}, {400, 200, 512, 1}};
+    static const float norms[1][4] = {{0, 0, -1, 0}};
+    static const float white[4] = {128, 128, 128, 128};
+    static const int32_t green[4] = {0, 200, 0, 128};
+    static uint32_t halves[64];
+    const float *bones[1] = {&unit[0][0]};
+    NativeModel m = model_of("as the game", slots, 1, bones);
+    Strip5 strip = strip_of(PRIM_STRIP | PRIM_SMOOTH | PRIM_TEXTURED, tex0_of(0x2330, 0, 0, 0), 4);
+    NativePart part = {&strip, 1, verts, 4, norms, 1, 0, 0, NULL};
+    int32_t line[2][4] = {{0}};
+    uint32_t program = 0x14000400;
+
+    /* the point light is handed over with every packet, but only VU1's program 0 has one */
+    used = 0;
+    put_mesh_head();
+    put_strip(PRIM_STRIP | PRIM_SMOOTH, 0, false, square, 4, black, black);
+    m.point_light = light;
+    m.point_colour = light_colour;
+    begin();
+    native_packet(&m, slots, data);
+    take();
+    PIXEL(320, 112, 0, 0, 0);
+    memcpy(data + used - 4, &program, 4);
+    begin();
+    native_packet(&m, slots, data);
+    take();
+    PIXEL(320, 112, 171, 0, 0); /* (the corners are lit, 141 from the light) */
+
+    /* the PS2 lays a strip's texture without regard to depth: its middle is the middle on the screen (a third of the
+       way along, were it right) */
+    for (int i = 0; i < 64; i++) {
+        halves[i] = i % 8 < 4 ? 0x800000FF : 0x80FF0000;
+    }
+    native_upload(0x2330, 1, 0, 0, 0, 8, 8, halves);
+    for (int i = 0; i < 4; i++) {
+        strip.at[i].st[0] = i < 2 ? 0.0f : 1.0f;
+        strip.at[i].st[1] = 0.5f;
+    }
+    m = model_of("as the game", slots, 1, bones);
+    begin();
+    native_strips_colour(&m, &part, white, 0, 0);
+    take();
+    PIXEL(290, 112, 255, 0, 0);
+    PIXEL(350, 112, 0, 0, 255);
+
+    /* half a line high: there in a frame as it is, between the lines in one drawn half a line up */
+    line[0][0] = (2048 - 320 + 100) * 16;
+    line[1][0] = (2048 - 320 + 200) * 16;
+    line[0][1] = (2048 - 112 + 50) * 16;
+    line[1][1] = line[0][1] + 8;
+    begin();
+    native_sprite("line", green, (const int32_t(*)[4])line, 0, NULL, 6 << 15, 1);
+    take();
+    PIXEL(150, 50, 0, 200, 0);
+    native_frame_begin(0x80302010, 0x70FF5, 1);
+    native_sprite("line", green, (const int32_t(*)[4])line, 0, NULL, 6 << 15, 1);
+    take();
+    PIXEL(150, 50, 0x10, 0x20, 0x30);
+    PIXEL(150, 49, 0x10, 0x20, 0x30);
+
+    /* a kept frame comes back whole in a later one */
+    begin();
+    line[1][1] = line[0][1] + 20 * 16;
+    native_sprite("line", green, (const int32_t(*)[4])line, 0, NULL, 6 << 15, 1);
+    native_frame_backup();
+    take();
+    native_frame_begin(0x80000000, 0x70FF5, 0);
+    native_frame_restore();
+    take();
+    PIXEL(150, 60, 0, 200, 0);
+    PIXEL(400, 60, 0x10, 0x20, 0x30);
+}
+
 int main(void) {
     RenderStats stats;
 
@@ -563,6 +642,7 @@ int main(void) {
     test_sky();
     test_shadow();
     test_flat();
+    test_as_the_game();
     test_tags();
     render_stats(&stats);
     CHECK(stats.validation_messages == 0, "%u messages of the validation layer", stats.validation_messages);

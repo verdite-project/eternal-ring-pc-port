@@ -142,7 +142,7 @@ void port_gs_init(void) {
         (reference == NULL || reference == renderer || (renderer == NULL && !port_native_on))) {
         PORT_FATAL("--compare %s: that needs two renderers that draw (--renderer and --compare)", port_options.compare);
     }
-    port_native_packets_too = port_native_on && reference != NULL;
+    port_native_packets_too = port_native_on && (reference != NULL || port_options.record_gs != NULL);
     /* nobody looks at what VU1 would draw */
     port_vu1_programs_off = renderer == NULL && reference == NULL && port_options.record_gs == NULL;
     if (renderer == NULL && !port_native_on) {
@@ -260,15 +260,20 @@ static int dumping_at(long long vblank) {
 #define DRAW_BEFORE_DUMP 12
 
 static void draw_or_skip(void) {
+    const PortGsRenderer *both[2] = {renderer, reference};
     int wanted = 0;
 
-    if (!port_options.draw_for_dumps || renderer->skip_drawing == NULL) {
+    if (!port_options.draw_for_dumps) {
         return;
     }
     for (int i = 1; i <= DRAW_BEFORE_DUMP && !wanted; i++) {
         wanted = dumping_at(vblanks + i);
     }
-    renderer->skip_drawing(!wanted);
+    for (int i = 0; i < 2; i++) {
+        if (both[i] != NULL && both[i]->skip_drawing != NULL) {
+            both[i]->skip_drawing(!wanted);
+        }
+    }
 }
 
 /* The native renderer's vblank: the newest frame shown, and the pictures asked for */
@@ -277,7 +282,7 @@ static void native_vblank(const uint64_t *privileged, int field) {
     int dumping = dumping_at(vblanks);
     /* (a movie is 448 lines on both sides) */
     int strict = reference != NULL && !port_movie_is_playing();
-    int drawn = dumping && port_native_picture(strict, field, frame.rgba, &frame.width, &frame.height);
+    int drawn = dumping && port_native_picture(strict, frame.rgba, &frame.width, &frame.height);
 
     if (reference == NULL) {
         if (drawn) {
@@ -307,6 +312,7 @@ void port_gs_vblank(void) {
     vblanks++;
     if (port_native_on) {
         native_vblank(privileged, field);
+        draw_or_skip();
         port_zone_picture();
         return;
     }

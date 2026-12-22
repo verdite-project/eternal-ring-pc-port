@@ -30,6 +30,7 @@ static int soft_open(PortGsPacing pacing, uint32_t scale_x, uint32_t scale_y) {
         fprintf(stderr, "[soft] no memory for the software renderer\n");
         return 0;
     }
+    gs_soft_no_mipmaps(gs, getenv("ER_SOFT_NO_MIPMAPS") != NULL);
     return 1;
 }
 

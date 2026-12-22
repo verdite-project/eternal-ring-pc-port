@@ -784,6 +784,9 @@ static void set_state(DrawState *st, GsSoft *gs) {
     st->aa1 = (prim & GS_AA1) != 0 && bits(s->prim, 0, 3) != GS_SPRITE && bits(s->prim, 0, 3) != GS_POINT;
     if (st->textured) {
         set_texture(st, s, c, gs->vram);
+        if (gs->no_mipmaps) {
+            st->mxl = 0;
+        }
     }
 }
 

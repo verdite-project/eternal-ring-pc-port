@@ -429,6 +429,21 @@ static Kept *packet_mesh(const NativeModel *m, const uint8_t *slots, const uint8
     return keep_made(key);
 }
 
+/* Which of VU1's programs a packet calls: number 0 has the point light, which the game hands to every packet. */
+static bool packet_point_lit(const NativeModel *m, const uint8_t *slots, const uint8_t *packet) {
+    enum { MSCAL_POINT_LIGHT = 0x14000400 };
+    const uint8_t *p = packet;
+
+    for (uint32_t i = 0; i < m->part_count; i++) {
+        p += PACKET_MESH_HEAD;
+        if (u16_at(slots + i * SLOT_BYTES + SLOT_STRIP_COUNT)) {
+            p += PACKET_STRIP_HEAD + packet_strip_vertices(p) * PACKET_VERTEX;
+            return u32_at(p + 12) == MSCAL_POINT_LIGHT;
+        }
+    }
+    return false;
+}
+
 /* ---- From strips of numbered vertices ---- */
 
 static size_t part_strips_size(const NativePart *part) {
@@ -632,6 +647,9 @@ void native_packet(const NativeModel *m, const void *slots, const void *packet) 
     lights = lights_of(m);
     in.lights = &lights;
     in.shade = RENDER_SHADE_LIT;
+    if (!packet_point_lit(m, slots, packet)) {
+        in.point_light[3] = 0;
+    }
     draw(m, packet_mesh(m, slots, packet), &in);
 }
 
@@ -644,6 +662,7 @@ void native_strips_lit(const NativeModel *m, const NativePart *parts, uint32_t p
         return;
     }
     in = start(m, n);
+    in.flat_texture = true;
     if (!bridge_world_camera(&in.camera)) {
         return;
     }
@@ -698,6 +717,7 @@ void native_strips_environment(const NativeModel *m, const NativePart *parts, ui
         return;
     }
     in = start(m, n);
+    in.flat_texture = true;
     if (!bridge_world_camera(&in.camera)) {
         return;
     }
@@ -733,6 +753,7 @@ void native_strips_colour(const NativeModel *m, const NativePart *parts, const f
         return;
     }
     in = start(m, n);
+    in.flat_texture = true;
     if (!bridge_world_camera(&in.camera)) {
         return;
     }
@@ -752,6 +773,7 @@ void native_strips_sky(const NativeModel *m, const NativePart *parts, NativeMatr
         return;
     }
     in = start(m, n);
+    in.flat_texture = true;
     /* The game puts 65536 where its matrix has the Z row's own number, which comes to a Z of 1 or 2 out of 2^24 all
      * over: behind everything. With W = middle - z the same numbers are a camera's. */
     bridge_camera_numbers(screen, &c);
