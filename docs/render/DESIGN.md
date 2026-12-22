@@ -191,7 +191,8 @@ not needed: the next frame draws all of it.
   title and the movies are 4:3 pictures with black sides.
 - **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
-  themselves. Fades and tints therefore fill any shape.
+  themselves. Fades and tints therefore fill any shape; so does the menus' textured dimming (`native_whole_width`). What
+  has no anchor and lies wholly beside the PS2's screen is not drawn: the menus' cursor and other things wait there.
 
 ## Pictures between game frames
 
