@@ -110,6 +110,7 @@ bool Gpu::pick_device() {
     std::vector<VkPhysicalDevice> all(n);
     vkEnumeratePhysicalDevices(instance, &n, all.data());
     int best = -1;
+    usable.clear();
     for (VkPhysicalDevice d : all) {
         VkPhysicalDeviceProperties p;
         vkGetPhysicalDeviceProperties(d, &p);
@@ -149,10 +150,12 @@ bool Gpu::pick_device() {
             log(std::string("render: not using ") + p.deviceName + ": " + why);
             continue;
         }
+        if (std::find(usable.begin(), usable.end(), p.deviceName) == usable.end())
+            usable.push_back(p.deviceName);
         int score = p.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU     ? 3
                     : p.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU ? 2
                                                                              : 1;
-        if (config_.gpu && strstr(p.deviceName, config_.gpu))
+        if (config_.gpu && *config_.gpu && strstr(p.deviceName, config_.gpu))
             score += 10;
         if (score > best) {
             best = score;
@@ -225,6 +228,17 @@ bool Gpu::make_device() {
     sem.pNext = &type;
     if (!ok(vkCreateSemaphore(device, &sem, nullptr, &timeline_), "vkCreateSemaphore"))
         return false;
+    uint32_t families = family + 1;
+    std::vector<VkQueueFamilyProperties> of(families);
+    vkGetPhysicalDeviceQueueFamilyProperties(physical, &families, of.data());
+    const uint32_t bits = of[family].timestampValidBits;
+    time_mask_ = bits >= 64 ? ~0ull : (1ull << bits) - 1;
+    VkQueryPoolCreateInfo times{};
+    times.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+    times.queryType = VK_QUERY_TYPE_TIMESTAMP;
+    times.queryCount = SLOTS * 2;
+    if (bits && !ok(vkCreateQueryPool(device, &times, nullptr, &times_), "vkCreateQueryPool"))
+        times_ = VK_NULL_HANDLE; // (goes without)
     for (Slot &s : slots_) {
         VkCommandPoolCreateInfo pool{};
         pool.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -256,6 +270,8 @@ void Gpu::shutdown() {
                 vkDestroyCommandPool(device, s.pool, nullptr);
         if (timeline_)
             vkDestroySemaphore(device, timeline_, nullptr);
+        if (times_)
+            vkDestroyQueryPool(device, times_, nullptr);
         for (Pool &p : pools_)
             for (Block &b : p.blocks)
                 if (b.memory)
@@ -488,7 +504,27 @@ VkCommandBuffer Gpu::begin() {
     info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     ok(vkBeginCommandBuffer(s.cmd, &info), "vkBeginCommandBuffer");
+    if (times_) {
+        uint64_t at[2];
+        if (s.timed && !lost &&
+            vkGetQueryPoolResults(device, times_, slot_ * 2, 2, sizeof at, at, 8, VK_QUERY_RESULT_64_BIT) == VK_SUCCESS) {
+            picture_seconds = double((at[1] - at[0]) & time_mask_) * double(properties.limits.timestampPeriod) * 1e-9;
+            pictures_timed++;
+        }
+        s.timed = false;
+        vkCmdResetQueryPool(s.cmd, times_, slot_ * 2, 2);
+        // (all commands: not before the picture under way is done)
+        vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * 2);
+    }
     return s.cmd;
+}
+
+void Gpu::picture_drawn() {
+    Slot &s = slots_[slot_];
+    if (!times_ || s.timed)
+        return;
+    vkCmdWriteTimestamp2(s.cmd, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times_, slot_ * 2 + 1);
+    s.timed = true;
 }
 
 Span Gpu::span(VkDeviceSize size, VkDeviceSize align) {

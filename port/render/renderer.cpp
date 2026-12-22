@@ -276,6 +276,8 @@ public:
         stats.meshes = uint32_t(meshes_.size() - 1 - free_meshes_.size());
         stats.validation_messages = gpu.validation_messages;
         stats.gpu_memory = gpu.allocated;
+        stats.gpu_seconds = gpu.picture_seconds;
+        stats.gpu_pictures = gpu.pictures_timed;
     }
     void picture_size(const RenderSettings &with, int &w, int &h);
     static float shape_of(const RenderSettings &s) { return s.strict ? 1.0f : std::max(1.0f, s.aspect / (4.0f / 3.0f)); }
@@ -1685,6 +1687,7 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
     }
     const double began = config.now ? config.now() : 0;
     record(cmd, shot);
+    gpu.picture_drawn();
 
     if (to) {
         std::lock_guard<std::mutex> hold(menu_lock);
@@ -2054,6 +2057,7 @@ RenderShown render_show(const RenderShow *show) { return self->show(*show); }
 void render_showing(RenderShowing *showing) {
     Hold hold(self->state);
     *showing = self->showing;
+    showing->gpu_seconds = self->gpu.picture_seconds;
 }
 
 void render_gpu(char *out, size_t size) {
@@ -2144,6 +2148,19 @@ void render_stats(RenderStats *stats) {
     Hold hold(self->state);
     self->count();
     *stats = self->stats;
+}
+
+const char *render_gpu_name(void) { return self->gpu.properties.deviceName; }
+
+bool render_gpu_is_the_processors(void) {
+    return self->gpu.properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU;
+}
+
+uint32_t render_gpus(const char **names, uint32_t room) {
+    const auto &all = self->gpu.usable;
+    for (uint32_t i = 0; i < room && i < all.size(); i++)
+        names[i] = all[i].c_str();
+    return uint32_t(all.size());
 }
 
 uint32_t render_tags(RenderTag *tags, uint32_t room) { return self->tags(tags, room); }

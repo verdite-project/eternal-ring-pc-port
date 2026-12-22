@@ -110,6 +110,14 @@ What is left, and named:
 
 (All with `ER_SOFT_NO_MIPMAPS=1 ER_SOFT_ALL_PALETTES=1`.) `--draw-for-dumps` must not be used for menus: the kept frame behind them is then one that soft did not draw.
 
+## AMD against NVIDIA
+
+The same runs on both, as played (2026-12-22; an RTX 5080 and a Ryzen's own GPU): the title, the boat, a movie and 13
+stages at 1280x896, fights in four stages and every ring at 640x448, and the menus. Up to 1.4% of a stage picture's
+pixels are off by more than 2 levels of 255 (the boat 2.7%, a fight close up 4.3%), at most 0.2% by more than 16. It is
+the anisotropic filter, which each maker builds its own way: without it 0.02% are off by more than 2 (stages 1 and 23,
+the boat). The title, the movie and the menus are the same within 3 levels.
+
 ## For the developers
 
 - `er_model_view --disc DISC` (port/game_render/tools) puts every model of every stage, the weapons and the particle

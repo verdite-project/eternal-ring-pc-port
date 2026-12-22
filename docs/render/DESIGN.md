@@ -255,6 +255,34 @@ The game counts frames, not time. A PS2 frame that took longer than a vsync slow
 not copy that slowdown** (the owner's decision, 2026-12-21): game speed depends neither on the picture rate nor on load,
 and a stage that proves to be tuned around the slowdown is fixed to work at full speed.
 
+Checked with AMD's smallest GPU (two compute units, in a desktop processor) at 5120x2880 with 8x, which is 11 pictures a
+second: the game goes on at its 60 steps.
+
+What that GPU needs for a 16:9 picture in the heaviest stage, 80 (95 of 100 pictures are quicker), of the 16.7 ms there are:
+
+| | no anti-aliasing | 2x | 4x |
+| --- | --- | --- | --- |
+| 640x448 | | | 3.2 ms |
+| 1280x720 | 4.8 ms | 5.7 ms | 6.2 ms |
+| 1920x1080 | 8.5 ms | 10.1 ms | 10.7 ms |
+| 2560x1440 | | | 16.2 ms |
+| 3840x2160 | | | 41 ms |
+
+One spell of the 127 (ring 28: dozens of rings of light over the whole screen) takes up to 35 ms for half a second at
+1920x1080 with 4x.
+
+So the defaults hold there but on a large screen, and there **the picture is drawn smaller by itself** (`ease.c` in
+port/game_render): on a processor's own GPU, when most of the last 90 pictures took more than 15.5 ms, 1440 lines, then
+1080, then 2x, then 720 lines, then no anti-aliasing. Never up again in one run, never what the player has chosen in the
+menu, whose rows say it. A graphics card of its own is left alone: one that is late once is busy with something else.
+
+Memory: 192 MB at the defaults in a 1920x1080 window, 552 MB at 3840x2160 with 4x (320 MB without), the window's own
+images not counted.
+
+`er_render_test speed --gpu NAME` times a synthetic frame. `ER_PICTURES_LOG=FILE` writes each picture's times, the GPU's
+own among them (`gpu_ms`); with `ER_PICTURE_SIZE=1920x1080` and `--headless --pictures 60` it is as if in such a window, and
+`ER_EASE=1` lets the rule above work there.
+
 A higher game tick rate is wanted later, so nothing in the renderer assumes 1/60 s: each frame carries the length of its
 step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limits for cuts are speeds.
 
@@ -271,7 +299,8 @@ step (`RenderFrameInfo.step_seconds`), `t` is a part of that step, and the limit
 
 - 1.3 core: dynamic rendering, synchronization2, descriptor indexing, buffer device address, timeline semaphore,
   `shaderDemoteToHelperInvocation`. No vendor extensions, no
-  interlock, no subgroup or ray features. Formats: RGBA8, D32F, both guaranteed. Works on NVIDIA, AMD, Intel and lavapipe (CI).
+  interlock, no subgroup or ray features. Formats: RGBA8, D32F, both guaranteed. Run on NVIDIA, on AMD
+  (a processor's own) and on lavapipe (CI); not yet on Intel.
 - volk loads Vulkan. A small block allocator of our own; the renderer has few, long-lived allocations.
 - Two frames in flight, per-frame arenas for instances, quads and draw records.
 - C interface, C++17 inside, one CMake target; shaders built by glslangValidator.

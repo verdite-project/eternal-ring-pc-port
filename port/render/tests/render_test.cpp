@@ -1405,6 +1405,8 @@ void test_movie() {
     render_stats(&after);
     CHECK(after.gpu_memory <= before.gpu_memory + 4 * 1024 * 1024, "%llu bytes on the GPU, then %llu",
           (unsigned long long)before.gpu_memory, (unsigned long long)after.gpu_memory);
+    CHECK(after.gpu_pictures == before.gpu_pictures || (after.gpu_seconds > 0 && after.gpu_seconds < 10),
+          "%g seconds on the GPU", after.gpu_seconds);
     // Another size, and frames without one until the images are given back
     picture.resize(64 * 64);
     for (int i = 0; i < 700; i++) {

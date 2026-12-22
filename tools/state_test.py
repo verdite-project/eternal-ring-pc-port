@@ -26,7 +26,9 @@ def main():
     parser.add_argument("--disc", required=True)
     parser.add_argument("--out", required=True, help="a folder for the runs; those of an earlier test are replaced")
     parser.add_argument("--native", action="store_true")
+    parser.add_argument("--gpu", help="the graphics card that draws, by a part of its name")
     args = parser.parse_args()
+    gpu = ["--gpu", args.gpu] if args.gpu else []
     failures = []
 
     def check(what, ok, detail=""):
@@ -46,7 +48,7 @@ def main():
         os.makedirs(os.path.dirname(slot(name, 0)))
         if state:
             shutil.copy(state, slot(name, 0))
-        command = [os.path.abspath(args.exe), "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames",
+        command = [os.path.abspath(args.exe), *gpu, "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames",
                    str(frames), "--skip-movies", "--clock", "2001-01-01T00:00:00", "--renderer", renderer, *options]
         if pictures:
             command += ["--dump-frames", os.path.join(folder, "pictures"), "--dump-at", pictures]

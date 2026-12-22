@@ -183,5 +183,8 @@ const char *port_settings_start(const char *const *assignments, int count) {
     if (port_options.disc == NULL && port_setting_text(SETTING_DISC)[0] != 0) {
         port_options.disc = port_setting_text(SETTING_DISC);
     }
+    if (port_options.gpu == NULL && port_setting_text(SETTING_GPU)[0] != 0) {
+        port_options.gpu = port_setting_text(SETTING_GPU);
+    }
     return NULL;
 }

@@ -21,7 +21,9 @@ def main():
     parser.add_argument("--exe", required=True)
     parser.add_argument("--disc", required=True)
     parser.add_argument("--out", required=True, help="a folder for the runs; those of an earlier test are replaced")
+    parser.add_argument("--gpu", help="the graphics card that draws, by a part of its name")
     args = parser.parse_args()
+    gpu = ["--gpu", args.gpu] if args.gpu else []
     failures = []
 
     def run(name, *options, settings="{}", **more):
@@ -33,7 +35,7 @@ def main():
             f.write(settings)
         # (SDL's dummy driver has windows, but none for Vulkan)
         env = dict(os.environ, ER_DATA_DIR=data, SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", **more)
-        done = subprocess.run([os.path.abspath(args.exe), "--disc", args.disc, "--no-audio", *options], capture_output=True,
+        done = subprocess.run([os.path.abspath(args.exe), *gpu, "--disc", args.disc, "--no-audio", *options], capture_output=True,
                               timeout=100, env=env)
         log = (done.stdout + done.stderr).decode("utf-8", "replace")
         with open(os.path.join(folder, "log.txt"), "w", encoding="utf-8") as f:

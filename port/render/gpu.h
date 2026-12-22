@@ -74,6 +74,10 @@ public:
     // `wait` and `signal` are a swapchain's semaphores, or null.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
     void wait_idle();
+    // The end of what `picture_seconds` counts, which begins at begin(): the GPU's own time for the last picture done.
+    void picture_drawn();
+    std::atomic<double> picture_seconds{0}; // 0: none yet, or this GPU cannot say
+    std::atomic<uint32_t> pictures_timed{0};
     uint32_t slot() const { return slot_; }
 
     void barrier(VkImage image, VkImageLayout from, VkImageLayout to, VkPipelineStageFlags2 src_stage,
@@ -93,6 +97,7 @@ public:
     std::atomic<uint32_t> validation_messages{0};
     std::atomic<uint64_t> allocated{0};
     std::atomic<bool> lost{false};
+    std::vector<std::string> usable; // the names of the GPUs that have what is needed
 
 private:
     struct Range {
@@ -113,6 +118,7 @@ private:
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         uint64_t serial = 0;
+        bool timed = false; // its two timestamps are written
         std::vector<Buffer> chunks;
         size_t chunk = 0;
         VkDeviceSize used = 0;
@@ -141,6 +147,8 @@ private:
     uint32_t slot_ = 0;
     uint64_t serial_ = 1; // of the submission being recorded, or the next
     VkSemaphore timeline_ = VK_NULL_HANDLE;
+    VkQueryPool times_ = VK_NULL_HANDLE; // two for each slot
+    uint64_t time_mask_ = 0;
     std::deque<Later> later_;
 };
 
