@@ -8,5 +8,11 @@
 
 #define rand ps2_rand
 #define srand ps2_srand
+/* (with their arguments: glibc's math.h pastes the bare names into others) */
+#define acosf(x) ps2_acosf(x)
+#define asinf(x) ps2_asinf(x)
+#define atan2f(y, x) ps2_atan2f(y, x)
+#define cosf(x) ps2_cosf(x)
+#define sinf(x) ps2_sinf(x)
 
 #endif

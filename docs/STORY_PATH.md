@@ -29,10 +29,10 @@ page, with the view on the prop; its script then looks at the item's kind (2 to 
 | 14 | 14, 15 | door prop 14 to 15. There the three enemies of the west ring (actors 1 to 3) hold the lift prop 8, those of the east (4 to 6) the lift prop 9; upstairs the levers props 6 and 4 (15.8, 15.7) bring the lift prop 3 to the middle, down to the ways to 13 and 9 | 13, 9 | in parts |
 | 15 | 18 | up the tower to the lift prop 30, which begins the boss; it leaves the Wind Key (item slot 0, kind 7), and with that taken the lift goes back (18.19, 18.22). The Wind Key opens props 2 and 3 (18.2) to 17, where the Earth Key (kind 8) lies in the chest prop 2; that opens props 4 and 5 (18.3) to 13 | 16, 17, 13 | in parts |
 | 16 | 16, 9 | a scene in 16 (16.4 is 2 at its end). Going from 9 to 4 sets 9.7, from 9 to 15 sets 15.6; both open the way back | 4, 15, 18 | in parts |
-| 17 | 90 | between the parts; its own menu leads back or to 23 or 19 (90.1, 19.2, 13.6, 23.1) | 13, 19, 23 | |
-| 18 | 19, 20, 21, 22 | the boss of 22 | 23 | |
-| 19 | 23 | the last bosses, then 23.6 | 21, entrance 2 | |
-| 20 | 21 with 23.6 | the ending: nothing to play, only messages that wait for cross (21.5 counts from 1 to 9). Then stage 1000: the movies TEXT1 and STAFF, and the title | | yes, with 23.6 set by hand |
+| 17 | 90 | between the parts; its own menu leads back or to 23 or 19 (90.1, 19.2, 13.6, 23.1) | 13, 19, 23 | yes, from a state given |
+| 18 | 19, 20, 21, 22 | the boss of 22 | 23 | yes, the same |
+| 19 | 23 | the last bosses, then 23.6 | 21, entrance 2 | yes, the same |
+| 20 | 21 with 23.6 | the ending: nothing to play, only messages that wait for cross (21.5 counts from 1 to 9). Then stage 1000: the movies TEXT1 and STAFF, and the title | | yes, after 23's fight |
 
 Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the trial game.
 
@@ -45,8 +45,8 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 | 11 | 19 (66) | 1000 | script 14000 | |
 | 13 | 6 | 1000 | script 2 | |
 | 18 | 0 (61) | 1500 | script 5000 | |
-| 22 | 1 (71) | 3000 | script 10000 | |
-| 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | |
+| 22 | 1 (71) | 3000 | script 10000 | won at level 41, ring 324, health held full |
+| 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full |
 | 52 | two of enemy 60 | | | |
 | 53 | enemy 159 | 20000 | | |
 

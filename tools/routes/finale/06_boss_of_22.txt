@@ -1,0 +1,15 @@
+# Through the door of 21 to 22: the scene, the winged boss, and its item and door
+stage 21
+use prop 2
+until stage = 22 within 3000
+level 41
+ring 1 324
+safe on
+until free = 1 within 9000
+until awake1 = 1 within 3000
+boss 1
+until flag22.2 = 2 within 9000
+until free = 1 within 9000
+walk -1000 400 60
+save 0
+end
