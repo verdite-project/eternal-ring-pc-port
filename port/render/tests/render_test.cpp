@@ -85,8 +85,9 @@ RenderCamera game_camera() {
     return c;
 }
 
-void begin(uint8_t r = 0, uint8_t g = 0, uint8_t b = 0) {
+void begin(uint8_t r = 0, uint8_t g = 0, uint8_t b = 0, bool half_line = false) {
     RenderFrameInfo info{};
+    info.half_line = half_line;
     info.clear[0] = r;
     info.clear[1] = g;
     info.clear[2] = b;
@@ -679,12 +680,26 @@ void test_flat() {
     }
 
     // The half line of an odd field.
-    settings(true, [](RenderSettings &s) { s.half_line = true; });
-    begin();
+    settings(true);
+    begin(0, 0, 0, true);
     sprite(style_of(RENDER_OPAQUE), 100, 40.5f, 200, 80.5f, 255, 255, 255, 128);
     render_frame_end();
     Picture p = read("flat_half_line");
     CHECK(p.r(150, 40) == 255 && p.r(150, 39) == 0 && p.r(150, 79) == 255 && p.r(150, 80) == 0, "the half line is off");
+
+    // A kept frame keeps its own half line, also when it is drawn first for a later picture.
+    begin(0, 0, 0, true);
+    sprite(style_of(RENDER_OPAQUE), 100, 40.5f, 200, 80.5f, 255, 255, 255, 128);
+    render_capture();
+    render_frame_end();
+    begin();
+    RenderStyle2d kept = style_of(RENDER_OPAQUE, render_last_capture());
+    kept.nearest = true;
+    sprite(kept, 0, 0, 640, 224, 128, 128, 128, 128);
+    render_frame_end();
+    p = read("flat_half_line_kept");
+    CHECK(p.r(150, 40) == 255 && p.r(150, 39) == 0 && p.r(150, 79) == 255 && p.r(150, 80) == 0,
+          "a kept frame's half line is off");
 
     // A wide picture: the middle keeps its shape, the edges hold theirs, a fade covers all of it.
     settings(false, [](RenderSettings &s) { s.aspect = 16 / 9.0f, s.width = 1280, s.height = 720; });

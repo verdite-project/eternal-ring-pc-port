@@ -48,7 +48,6 @@ typedef struct {
     bool bent_textures;  /* people's and effects' textures bend as on the PS2 (RenderInstance.flat_texture) */
     bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
     bool tags;           /* developers: each draw in its tag's colour, to see which of the game's draws a pixel is */
-    bool half_line;      /* strict only: the field sceGsSetHalfOffset moves up by half a line */
 } RenderSettings;
 
 bool render_init(const RenderConfig *config);
@@ -129,6 +128,7 @@ typedef struct {
     uint8_t clear[3];
     uint8_t fog_colour[3];
     float step_seconds; /* the game time from the frame before to this one; 0: 1/60 */
+    bool half_line;     /* strict only: a field that sceGsSetHalfOffset moves up by half a line */
 } RenderFrameInfo;
 
 void render_frame_begin(const RenderFrameInfo *info);

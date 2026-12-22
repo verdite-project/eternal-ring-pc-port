@@ -1158,7 +1158,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
     scene.pixels[1] = RENDER_SCREEN_H / 2;
     if (settings.strict) { // the GS samples a pixel at its corner; the field's half line moves the picture up
         scene.sample_shift[0] = 0.5f / scene.pixels[0];
-        scene.sample_shift[1] = (settings.half_line ? 0.0f : 0.5f) / scene.pixels[1];
+        scene.sample_shift[1] = (now.info.half_line ? 0.0f : 0.5f) / scene.pixels[1];
     }
     auto array = [&](size_t count, size_t size) { return gpu.span(std::max<size_t>(1, count) * size); };
 
