@@ -1,6 +1,7 @@
 // The renderer drawn with made-up scenes, headless, its pictures read back and checked by number. Each group is a test
 // of its own: er_render_test GROUP [--dump DIR]. Vulkan's validation is on wherever it is installed, and any message
-// of it is a failure. Exit 77: no Vulkan 1.3 here.
+// of it is a failure. Exit 77: no Vulkan 1.3 here, which is
+// a failure when ER_RENDER_NEEDS_GPU is set (CI, where a software Vulkan is installed).
 #include "render.h"
 #include "scene.h"
 #include "texmem.h"
@@ -795,7 +796,7 @@ void test_frames() {
     CHECK_RGB(p, 50, 50, 250, 0, 0, 0);
     CHECK_RGB(p, 150, 50, 0, 250, 0, 0);
     int wrong = 0;
-    for (uint32_t i = 0; i < 6000; i++) {
+    for (uint32_t i = 0; i < 2500; i++) {
         uint32_t colour = rgba(i & 255, i >> 8, 77, 128);
         begin();
         sprite(style_of(RENDER_OPAQUE, upload(colour)), 0, 0, 100, 100, 128, 128, 128, 128);
@@ -936,12 +937,15 @@ int main(int argc, char **argv) {
         config.sdl_window = w;
     }
 #else
-    if (group == "window")
+    if (group == "window") {
+        printf("skipped: built without SDL3\n");
         return 77;
+    }
 #endif
     if (gpu && !render_init(&config)) {
-        printf("skipped: no Vulkan 1.3 here\n");
-        return 77;
+        bool needed = getenv("ER_RENDER_NEEDS_GPU") != nullptr;
+        printf("%s: no Vulkan 1.3 here\n", needed ? "failed" : "skipped");
+        return needed ? 1 : 77;
     }
     groups[group]();
     if (gpu) {

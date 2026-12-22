@@ -14,7 +14,9 @@ It follows the design of [Holyland](https://github.com/verdite-project/holyland)
 
 ## Building
 
-CMake 3.21, Ninja, and clang or gcc (64-bit). SDL3 for a window; without it the program runs headless only.
+CMake 3.21, Ninja, and clang or gcc (64-bit), and `glslangValidator` for the shaders (Ubuntu: `glslang-tools`,
+Fedora: `glslang`, MSYS2: `mingw-w64-x86_64-glslang`; elsewhere than on the PATH: `-DER_GLSLANG=...`). SDL3 for a window;
+without it the program runs headless only. The native renderer needs a GPU driver with Vulkan 1.3.
 
 ```sh
 git submodule update --init

@@ -2,8 +2,9 @@
    renderer scans out a picture from the privileged registers (0x12000000, which the game writes in the register
    pages). The window shows those pictures; --dump-frames writes them as PNG files; --record-gs writes what the GS was
    given, for the replay tools. With --compare NAME a second renderer gets every packet too: at each dumped vblank both
-   pictures are written (frame_N_<renderer>.png) and how far they differ is logged. After Citadel's gs.c, without what
-   its scene renderer needs (meshes, pictures between two vblanks, live options).
+   pictures are written (frame_N_<renderer>.png) and how far they differ is logged. With --renderer native the packets
+   go only to --compare's renderer, if there is one: the player's picture is the native renderer's
+   (port/include/port/native.h), and compared pictures are its strict ones. After Citadel's gs.c.
 
    The game's thread only: the DMA controller runs on it (port/platform/dmac.c), and so do vblanks
    (port/platform/kernel.c). */
@@ -15,6 +16,7 @@
 #include "port/gs_backend.h"
 #include "port/gs_stream.h"
 #include "port/host.h"
+#include "port/native.h"
 #include "port/platform.h"
 #include "port/png.h"
 #include "port/vblank_list.h"
@@ -32,18 +34,12 @@ extern const PortGsRenderer port_gs_soft;
 #ifdef ER_HAVE_PARALLEL
 extern const PortGsRenderer port_gs_parallel;
 #endif
-#ifdef ER_HAVE_NATIVE
-extern const PortGsRenderer port_gs_native;
-#endif
 
-/* the first is what runs without --renderer */
+/* The first is what runs without --renderer. (native goes first once the game's functions draw with it.) */
 static const struct {
     const char *name;
     const PortGsRenderer *renderer; /* NULL: packets are dropped */
 } renderers[] = {
-#ifdef ER_HAVE_NATIVE
-    {"native", &port_gs_native},
-#endif
 #ifdef ER_HAVE_SOFT
     {"soft", &port_gs_soft},
 #endif
@@ -51,8 +47,11 @@ static const struct {
     {"gs", &port_gs_parallel},
 #endif
     {"none", NULL},
+    {"native", NULL}, /* (not the GS's: port_native_on) */
 };
 #define RENDERER_COUNT (sizeof(renderers) / sizeof(renderers[0]))
+
+int port_native_on, port_native_packets_too;
 
 static const PortGsRenderer *renderer, *reference; /* reference: --compare's */
 static uint32_t *frame_pixels, *reference_pixels;  /* PORT_GS_FRAME_PIXELS each */
@@ -87,6 +86,7 @@ static int recording_now(void) {
 
 /* ---- The renderers' start and end ----------------------------------------------------------------- */
 void port_gs_shutdown(void) {
+    port_native_close(); /* (it draws in the window) */
     port_window_close(); /* (it may draw on the renderer's device) */
     if (renderer != NULL) {
         renderer->close();
@@ -125,19 +125,24 @@ static const PortGsRenderer *renderer_named(const char *name) {
 }
 
 void port_gs_init(void) {
+    port_native_on = port_options.renderer != NULL && strcmp(port_options.renderer, "native") == 0;
     renderer = port_options.renderer != NULL ? renderer_named(port_options.renderer) : renderers[0].renderer;
     reference = port_options.compare != NULL ? renderer_named(port_options.compare) : NULL;
-    if (reference != NULL && (renderer == NULL || reference == renderer)) {
-        PORT_FATAL("--compare %s: that needs another renderer to compare with (--renderer)", port_options.compare);
+    if (port_options.compare != NULL &&
+        (reference == NULL || reference == renderer || (renderer == NULL && !port_native_on))) {
+        PORT_FATAL("--compare %s: that needs two renderers that draw (--renderer and --compare)", port_options.compare);
     }
-    if (renderer == NULL) {
-        port_vu1_programs_off = port_options.record_gs == NULL;
+    port_native_packets_too = port_native_on && reference != NULL;
+    /* nobody looks at what VU1 would draw */
+    port_vu1_programs_off = renderer == NULL && reference == NULL && port_options.record_gs == NULL;
+    if (renderer == NULL && !port_native_on) {
         port_log("renderer: none (the GS's packets are dropped%s)",
                  port_vu1_programs_off ? ", VU1's programs do not run" : "");
         return;
     }
     /* compared pictures must be the same vblank's */
-    if (!renderer->open(reference != NULL ? PORT_GS_PICTURE_SAME_VBLANK : PORT_GS_PICTURE_LATER, 1, 1)) {
+    if (renderer != NULL &&
+        !renderer->open(reference != NULL ? PORT_GS_PICTURE_SAME_VBLANK : PORT_GS_PICTURE_LATER, 1, 1)) {
         renderer = NULL;
         PORT_FATAL("the renderer did not start (--renderer none runs without one)");
     }
@@ -154,7 +159,7 @@ void port_gs_init(void) {
     if (reference != NULL) {
         reference_pixels = alloc_picture();
     }
-    port_log("renderer: %s", renderer->name);
+    port_log("renderer: %s", port_native_on ? "native" : renderer->name);
 }
 
 /* ---- What the game sends -------------------------------------------------------------------------- */
@@ -205,10 +210,11 @@ static void dump(const PortGsFrame *frame, const char *suffix) {
 /* How far the picture is from the reference's: the share of pixels off by more than 8 in a channel, and the mean
    difference */
 static void compare(const PortGsFrame *drawn, const PortGsFrame *other, int field) {
+    const char *name = port_native_on ? "native" : renderer->name;
     uint64_t off = 0, sum = 0, pixels;
 
     if (drawn->width != other->width || drawn->height != other->height) {
-        port_log("compare %lld (field %d): %s %ux%u, %s %ux%u", vblanks, field, renderer->name, drawn->width,
+        port_log("compare %lld (field %d): %s %ux%u, %s %ux%u", vblanks, field, name, drawn->width,
                  drawn->height, reference->name, other->width, other->height);
         return;
     }
@@ -239,6 +245,27 @@ static int dumping_now(void) {
     return port_options.dump_every > 0 && vblanks >= port_options.dump_from && vblanks % port_options.dump_every == 0;
 }
 
+/* The native renderer's vblank: the newest frame shown, and the pictures asked for */
+static void native_vblank(const uint64_t *privileged, int field) {
+    PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
+    int dumping = dumping_now();
+    int drawn = dumping && port_native_picture(reference != NULL, field, frame.rgba, &frame.width, &frame.height);
+
+    if (reference == NULL) {
+        if (drawn) {
+            dump(&frame, "");
+        }
+    } else if (reference->vsync(privileged, field, dumping ? &other : NULL) && dumping && drawn) {
+        dump(&frame, "native");
+        dump(&other, reference->name);
+        compare(&frame, &other, field);
+    }
+    if (port_window_is_open()) {
+        port_window_present(&frame); /* (the window's events) */
+        port_native_present();
+    }
+}
+
 void port_gs_vblank(void) {
     static ZoneId zone;
     const uint64_t *privileged = EE_HW(const uint64_t *, GS_PRIVILEGED);
@@ -250,6 +277,11 @@ void port_gs_vblank(void) {
         gs_stream_vsync(recording, privileged, field);
     }
     vblanks++;
+    if (port_native_on) {
+        native_vblank(privileged, field);
+        port_zone_picture();
+        return;
+    }
     showing = port_window_is_open();
     if (renderer == NULL) {
         if (showing) {

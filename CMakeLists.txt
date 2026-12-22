@@ -13,7 +13,6 @@
 # the library named here:
 #   port/gs/soft      er_gs_soft      exports port_gs_soft (port/include/port/gs_backend.h)
 #   port/gs/parallel  er_gs_parallel  exports port_gs_parallel
-#   port/gs/native    er_gs_native    exports port_gs_native
 #   port/audio        er_audio        port/include/port/sound_iop.h; without it port/standin/sound_none.c
 #   port/data         er_data         port/include/port/game_data.h and the game's data symbols; without it
 #                                     port/standin's zeroed ones
@@ -28,6 +27,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "The build type (the presets': RelWithDebInfo)" FORCE)
 endif()
 project(eternal-ring C CXX)
+if(WIN32)
+    # Every program goes in one folder, beside the SDL3.dll copied there, and has the compiler's runtime (libc++,
+    # winpthread) in itself: it starts where neither is on the PATH.
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
+    if(MINGW)
+        add_link_options(-static)
+    endif()
+endif()
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_C_EXTENSIONS ON)
@@ -305,7 +312,13 @@ endif()
 
 # ---- The parts in folders of their own (the list at the top) ----------------------------------------
 enable_testing()
-foreach(renderer soft parallel native)
+# the player's renderer (docs/render/DESIGN.md) and what tells it the game's drawing (port/include/port/native.h)
+set(ER_RENDER_TESTS ON CACHE BOOL "Build the renderer's tests")
+add_subdirectory(port/render)
+add_subdirectory(port/game_render)
+target_link_libraries(er_port PUBLIC er_game_render)
+target_link_libraries(er_game_render PRIVATE er_port)
+foreach(renderer soft parallel)
     if(EXISTS ${CMAKE_SOURCE_DIR}/port/gs/${renderer}/CMakeLists.txt)
         add_subdirectory(port/gs/${renderer})
         string(TOUPPER ${renderer} name)
@@ -401,4 +414,23 @@ if(ER_BUILD_GAME)
     target_link_options(drafts_test PRIVATE $<IF:$<BOOL:${WIN32}>,-Wl$<COMMA>--disable-dynamicbase,-no-pie>)
     target_link_libraries(drafts_test PRIVATE er_port m)
     add_test(NAME drafts COMMAND drafts_test)
+endif()
+
+# ---- No error boxes on Windows (port/platform/no_error_boxes.c) ---------------------------------------
+function(er_no_error_boxes folder)
+    get_property(targets DIRECTORY ${folder} PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target ${targets})
+        get_target_property(type ${target} TYPE)
+        if(type STREQUAL "EXECUTABLE" AND NOT target STREQUAL "eternal-ring")
+            target_sources(${target} PRIVATE $<TARGET_OBJECTS:er_no_error_boxes>)
+        endif()
+    endforeach()
+    get_property(folders DIRECTORY ${folder} PROPERTY SUBDIRECTORIES)
+    foreach(sub ${folders})
+        er_no_error_boxes(${sub})
+    endforeach()
+endfunction()
+if(WIN32)
+    add_library(er_no_error_boxes OBJECT port/platform/no_error_boxes.c)
+    er_no_error_boxes(${CMAKE_CURRENT_SOURCE_DIR})
 endif()

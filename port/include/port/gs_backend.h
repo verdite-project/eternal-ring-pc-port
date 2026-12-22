@@ -1,12 +1,11 @@
 /* The GS renderers behind port/platform/gs.c. Each is a table of the calls below. From Citadel
-   (port/include/port/gs_backend.h), whose later members (meshes, pictures between, live options) come back with the
-   native renderer that needs them. All calls are made on the game's thread.
+   (port/include/port/gs_backend.h), without the members its native renderer needs: this port's is not one of these
+   (port/include/port/native.h). All calls are made on the game's thread.
 
    The renderers, each in a folder of its own that CMake adds when it is there:
      none   packets are dropped (no table; port/platform/gs.c)
      soft   port/gs/soft, the reference: port_gs_soft (CMake target er_gs_soft)
-     gs     port/gs/parallel, paraLLEl-GS, developers only: port_gs_parallel (er_gs_parallel)
-     native port/gs/native, the player's: port_gs_native (er_gs_native) */
+     gs     port/gs/parallel, paraLLEl-GS, developers only: port_gs_parallel (er_gs_parallel) */
 #ifndef PORT_GS_BACKEND_H
 #define PORT_GS_BACKEND_H
 

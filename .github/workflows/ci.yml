@@ -29,13 +29,21 @@ jobs:
         with:
           submodules: true
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build gcc g++ clang glslang-tools \
+            libvulkan1 mesa-vulkan-drivers vulkan-validationlayers
       - name: Configure
         run: cmake --preset ${{ matrix.preset }}
       - name: Build
         run: cmake --build out/${{ matrix.preset }}
       - name: Unit tests
-        run: ctest --test-dir out/${{ matrix.preset }} --output-on-failure --timeout 120
+        run: ctest --test-dir out/${{ matrix.preset }} --output-on-failure --timeout 120 -E '^render_'
+      # (on lavapipe, Mesa's Vulkan on the CPU; the window's group says it is skipped, as there is no SDL3 here)
+      - name: The native renderer's tests
+        env:
+          ER_RENDER_NEEDS_GPU: 1
+        run: ctest --test-dir out/${{ matrix.preset }} -R '^render_' --no-tests=error -V --timeout 300
 
   pointer-checks:
     runs-on: ubuntu-latest
@@ -45,7 +53,7 @@ jobs:
         with:
           submodules: true
       - name: Install tools
-        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang clang-tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang clang-tools glslang-tools
       - name: Configure
         run: cmake --preset linux-clang
       - name: Structs against their PS2 layouts
@@ -90,14 +98,23 @@ jobs:
           which clang cmake ninja
           clang --version
           cmake --version
+      - name: Install glslang (the build makes the native renderer's shaders)
+        run: |
+          /c/msys64/usr/bin/pacman -Sy --noconfirm mingw-w64-x86_64-glslang
+          echo "GLSLANG=C:/msys64/mingw64/bin/glslangValidator.exe" >> "$GITHUB_ENV"
       - name: Configure
-        run: cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR"
+        run: cmake --preset windows-clang -DSDL3_DIR="$SDL3_DIR" -DER_GLSLANG="$GLSLANG"
       - name: Build
         run: cmake --build out/windows-clang
-      - name: Unit tests
-        run: ctest --test-dir out/windows-clang --output-on-failure --timeout 120
-      - name: Starts (--help)
+      # First, so that a program that does not start (a missing DLL waits for a click that never comes) is a failure
+      # within a minute.
+      - name: The programs start
+        timeout-minutes: 2
         run: |
-          out/windows-clang/eternal-ring.exe --help > help.txt 2>&1 || true
+          timeout 30 out/windows-clang/eternal-ring.exe --help > help.txt 2>&1 || true
           cat help.txt
           grep -q -- '--disc' help.txt
+          timeout 60 out/windows-clang/er_render_test.exe memory
+      - name: Unit tests
+        timeout-minutes: 15
+        run: ctest --test-dir out/windows-clang --output-on-failure --timeout 120
