@@ -15,6 +15,7 @@
 #include "settings_rows.hpp"
 
 extern "C" {
+#include "port/cheats.h"
 #include "port/controls.h"
 #include "port/native.h"
 #include "port/notice.h"
@@ -26,6 +27,8 @@ extern "C" {
 }
 
 namespace {
+
+constexpr float EMBLEM_X = 130, EMBLEM_Y = 110; // on the title's ring, in a picture of 1280x720
 
 int failures;
 
@@ -310,6 +313,55 @@ extern "C" PortOptions port_options;
 PortOptions port_options;
 extern "C" void port_log(const char *, ...) {}
 
+// The page Cheats: not there until the title's ring is clicked five times in a row, and gone after five more
+void cheats_hidden() {
+    static const char *const from[] = {"One", "Two"};
+    static const PortCheatStage stages[] = {{3, "First Place", 1, from}, {7, "Second Place", 2, from}};
+    const auto clicks = [](int count) {
+        for (int i = 0; i < count; i++) {
+            CHECK(mouse(SDL_BUTTON_LEFT, EMBLEM_X, EMBLEM_Y));
+            show();
+        }
+    };
+
+    port_cheat_stages = [](const PortCheatStage **list) {
+        *list = stages;
+        return 2;
+    };
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0 && ui::SettingsRows().tab_of("cheats") < 0);
+    CHECK(port_ui_input("page.quit"));
+    show();
+    clicks(4);
+    SDL_Delay(1600); // (too late for the fifth)
+    clicks(1);
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0);
+    clicks(4);
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 1 && ui::SettingsRows().tab_of("cheats") >= 0);
+    key(SDL_SCANCODE_PAGEUP); // (Quit stayed the open page: Report, then Cheats, are before it)
+    key(SDL_SCANCODE_PAGEUP);
+    show();
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_invincible == 1);
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_invincible == 0);
+    key(SDL_SCANCODE_DOWN); // Place
+    key(SDL_SCANCODE_RIGHT);
+    key(SDL_SCANCODE_DOWN); // Way In
+    key(SDL_SCANCODE_RIGHT);
+    show();
+    key(SDL_SCANCODE_DOWN); // Go There
+    key(SDL_SCANCODE_RETURN);
+    int stage = 0, entrance = 0;
+    CHECK(port_cheat_take_place(&stage, &entrance) && stage == 7 && entrance == 1);
+    key(SDL_SCANCODE_DOWN); // All Weapons
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_take_things() == PORT_CHEAT_WEAPONS);
+    clicks(5); // (hides the page that is open: the first one then)
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0 && ui::SettingsRows().tab_of("cheats") < 0 && port_ui_is_open());
+    port_ui_toggle();
+    port_setting_reset(SETTING_SHOW_CHEATS);
+}
+
 int main() {
     const PortControls defaults = port_controls_defaults();
     port_settings_defaults();
@@ -324,6 +376,7 @@ int main() {
     counter();
     drawn();
     card_saves();
+    cheats_hidden();
     notice();
     port_ui_shutdown();
     std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);

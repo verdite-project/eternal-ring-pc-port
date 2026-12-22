@@ -22,7 +22,7 @@ constexpr struct {
 } rings[] = {
     {"title", {0.62f, 0.86f, 0.90f}},   {"graphics", {0.93f, 0.90f, 0.78f}}, {"sound", {0.36f, 0.80f, 0.52f}},
     {"controls", {0.95f, 0.66f, 0.26f}}, {"bindings", {0.90f, 0.33f, 0.28f}}, {"gameplay", {0.34f, 0.60f, 0.95f}},
-    {"report", {0.94f, 0.56f, 0.68f}},  {"quit", {0.72f, 0.46f, 0.88f}},
+    {"cheats", {0.99f, 0.84f, 0.30f}},  {"report", {0.94f, 0.56f, 0.68f}},  {"quit", {0.72f, 0.46f, 0.88f}},
 };
 
 struct Named {

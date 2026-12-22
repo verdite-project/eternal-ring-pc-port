@@ -121,6 +121,8 @@ static const PortSettingInfo table[SETTING_COUNT] = {
 
     /* the game stands still while the menu is open */
     [SETTING_PAUSE_WHEN_OPEN] = BOOL("menu.pause_when_open", 1, SETTING_AT_ONCE),
+    /* the page Cheats; five clicks on the title's ring show or hide it (port/ui/player_menu.cpp) */
+    [SETTING_SHOW_CHEATS] = BOOL("menu.show_cheats", 0, SETTING_AT_ONCE),
     /* the slot F2 and F4 use */
     /* percent: how fast play goes, the player in control */
     [SETTING_GAME_SPEED] = NUMBER("gameplay.game_speed", 100, 200, 25, 100),

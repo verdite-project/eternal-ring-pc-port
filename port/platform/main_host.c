@@ -12,6 +12,7 @@
 #include "port/copies.h"
 #include "port/crash.h"
 #include "port/console.h"
+#include "port/cheats.h"
 #include "port/dev_options.h"
 #include "port/disc_check.h"
 #include "port/disc_page.h"
@@ -544,6 +545,7 @@ int main(int argc, char **argv) {
     port_sound_describe = port_dev_describe_sounds;
     port_menu_sound_play = port_game_menu_sound;
     port_report_here = port_quick_here;
+    port_cheat_stages = port_cheats_stages;
     if (dev_options.console) {
         port_console_start();
     }

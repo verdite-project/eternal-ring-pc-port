@@ -22,6 +22,7 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 | Controls | the triggers' press point, back to the default controls |
 | Key Bindings | all back to the preset's; a changed one is marked; two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
 | Gameplay | the game's speed; quick saves: the slot, save, load, the history; save states; saves from an emulator's memory card ([SAVES.md](SAVES.md)); whether the game waits while the menu is open |
+| Cheats | hidden: click the title's ring five times in a row, each within 1.5 s, and five times more to hide it again (as in Holyland). No HP lost, until the next start; to any place by any way in; all weapons, all rings, 99 of each item (no keys) and gem. What is asked for is done once the player is in control. A save made after keeps it, and nothing marks it |
 | Report | Make a Report: a file with the log, the PC's facts, the settings and the saves, and a form for it ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)) |
 | Quit | Quit to Desktop, as closing the window: nothing is saved. Pressed twice, so that one press loses nothing (Holyland's closes at the first) |
 

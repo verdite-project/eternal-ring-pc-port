@@ -205,7 +205,7 @@ if(ER_BUILD_GAME)
     endforeach()
     # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game, and the
     # checks of its save data (port/include/port/save_data.h): the port's, on the game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/dev_sound.c port/dev/stage_list.c port/dev/survey.c
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/cheats.c port/dev/dev_sound.c port/dev/stage_list.c port/dev/survey.c
         port/dev/route.c port/dev/story.c port/dev/console.c port/dev/watch.c port/game/quick_game.c port/game/save_data.c
         port/game/menu_sounds.c port/game/wide_view.c port/game/hud_watch.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
@@ -255,6 +255,7 @@ add_library(er_port STATIC
     port/platform/hold.c
     port/platform/host_keys.c
     port/platform/fps.c
+    port/platform/cheats.c
     port/platform/game_speed.c
     port/platform/hud.c
     port/platform/host_time.c
@@ -531,6 +532,7 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
+er_test(cheats port/platform/cheats.c)
 er_test(game_speed port/platform/game_speed.c)
 er_test(play_input port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c
     LIBS ${ER_CLOCK_LIBS} m)
