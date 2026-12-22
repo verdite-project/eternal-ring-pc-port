@@ -1,0 +1,29 @@
+diff --git a/src/game/math/vu0.c b/src/game/math/vu0.c
+index 55aec1295e1635c76ee6fc23ba4a48f6083229b3..b1c7467ec8f09d5f8f217d46cc1f9d975339c45b 100644
+--- a/src/game/math/vu0.c
++++ b/src/game/math/vu0.c
+@@ -6,22 +6,12 @@
+ 
+ /* Copies one 16-byte vector (the same code as libvu0's sceVu0CopyVector). */
+ void Vector_Copy(void *dst, void *src) {
+-    /* libvu0 copies through a fixed general register, which no C spelling picks */
+-    __asm__ volatile("lq $6, 0x0(%1)\n"
+-                     "sq $6, 0x0(%0)\n"
+-            :
+-            : "r"(dst), "r"(src)
+-            : "$6", "memory");
++    __builtin_memcpy(dst, src, 16); /* PC: lq and sq */
+ }
+ 
+ /* Copies one 16-byte vector: the same code as Vector_Copy, a second copy of it. */
+ void Vector_CopyQuadword(void *dst, void *src) {
+-    /* libvu0 copies through a fixed general register, which no C spelling picks */
+-    __asm__ volatile("lq $6, 0x0(%1)\n"
+-                     "sq $6, 0x0(%0)\n"
+-            :
+-            : "r"(dst), "r"(src)
+-            : "$6", "memory");
++    __builtin_memcpy(dst, src, 16); /* PC: lq and sq */
+ }
+ 
+ /* Loads the matrix the projections apply into vf1 to vf4. */

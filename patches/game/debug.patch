@@ -1,0 +1,78 @@
+diff --git a/src/game/debug/text_log.c b/src/game/debug/text_log.c
+index 2025427b4aa9ef10efe8e22ce7df0a59166f1369..111f1dec4895631f462393b3e23a6d85350e5d0c 100644
+--- a/src/game/debug/text_log.c
++++ b/src/game/debug/text_log.c
+@@ -16491,7 +16491,7 @@ void TextLog_LoadFont(s32 font_base, s32 palette_base) {
+     while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
+     }
+ 
+-    packet = (u32 *)((u32)font_flush_packet | EE_UNCACHED_ALIAS);
++    packet = (u32 *)UNCACHED(font_flush_packet);
+     *packet++ = 0x8001;
+     *packet++ = 0x10004000;
+     *packet++ = 0xE;
+@@ -16504,8 +16504,9 @@ void TextLog_LoadFont(s32 font_base, s32 palette_base) {
+     }
+ 
+     *D2_QWC = 2;
+-    *D2_MADR = (s32)font_flush_packet;
++    *D2_MADR = EE_WORD(font_flush_packet);
+     *D2_CHCR = D_CHCR_STR;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void TextLog_SetWindow(s32 window_x, s32 window_y, s32 width, s32 height, s32 offset_x,
+@@ -16566,7 +16567,7 @@ void TextLog_PutChar(char character, s32 pos_x, s32 pos_y, s32 pos_z) {
+ void TextLog_SendGsRegs(void) {
+     s32 *packet;
+ 
+-    packet = (s32 *)((u32)gs_regs_packet | EE_UNCACHED_ALIAS);
++    packet = (s32 *)UNCACHED(gs_regs_packet);
+     *packet++ = 0x8005;
+     *packet++ = 0x10004000;
+     *packet++ = 0xE;
+@@ -16596,11 +16597,12 @@ void TextLog_SendGsRegs(void) {
+     }
+ 
+     *D2_QWC = 6;
+-    *D2_MADR = (s32)gs_regs_packet;
++    *D2_MADR = EE_WORD(gs_regs_packet);
+     *D2_CHCR = D_CHCR_STR;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+-void TextLog_AppendV(char *format, char *args) {
++void TextLog_AppendV(char *format, __builtin_va_list args) {
+     char line[0x400];
+     TextLog *log;
+     char *text;
+@@ -16608,7 +16610,7 @@ void TextLog_AppendV(char *format, char *args) {
+     s32 used;
+ 
+     vsprintf(line, format, args);
+-    length = strlen(line);
++    length = (s32)strlen(line);
+     log = &text_log;
+     used = log->used;
+     if (length + used >= 0x801) {
+@@ -16625,6 +16627,7 @@ void TextLog_Printf(char *format, ...) {
+ 
+     va_start(args, format);
+     TextLog_AppendV(format, args);
++    va_end(args);
+ }
+ 
+ void TextLog_Flush(void) {
+@@ -16669,9 +16672,10 @@ void TextLog_Flush(void) {
+         while (*D2_CHCR & D_CHCR_STR) {
+         }
+ 
+-        *D2_QWC = ((s32)text_log.packet - (s32)&text_log_packet) >> 4;
+-        *D2_MADR = (u32)&text_log_packet & 0x7FFFFFFF;
++        *D2_QWC = (s32)((u8 *)text_log.packet - (u8 *)&text_log_packet) >> 4;
++        *D2_MADR = EE_WORD(&text_log_packet);
+         *D2_CHCR = D_CHCR_STR;
++        port_dmac_wake(); /* PC: the transfer runs now */
+     }
+ 
+     text_log.used = 0;

@@ -76,6 +76,9 @@ static void *place_in_record(const PortRecord *record, unsigned char *base, uint
     const PortField *field;
     uint32_t end;
 
+    if (offset == 0 && size == 0) {
+        return base; /* the record itself: its first field may have moved (docs/MEMORY_LAYOUT.md) */
+    }
     while (low < high) { /* the first field that starts past the offset */
         size_t middle = low + (high - low) / 2;
 

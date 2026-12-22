@@ -1,7 +1,8 @@
 /* From Citadel (github.com/verdite-project/citadel, MIT), the Shadow Tower Abyss port. */
-/* VU1 on the CPU: an interpreter for the microprograms the game uploads (from its own data;
-   Citadel's tools/vu1_disasm.py prints their text). It knows every VU1 instruction; an encoding that is none of
-   them stops the program (PORT_FATAL), as does an instruction the game's programs could not run.
+/* VU1 on the CPU: an interpreter for the microprograms the game uploads (from its own data, .vudata, which
+   port/data fills from the disc; Citadel's tools/vu1_disasm.py prints such programs' text). It knows every VU1
+   instruction; an encoding that is none of them stops the program (PORT_FATAL). tests/vu1_test.c checks it one
+   instruction at a time, tests/vu1_disc_test.c with the game's programs.
 
    The game's microprograms are software-pipelined: they issue an instruction and use its result a
    fixed number of cycles later, and in places they rely on reading the old value before a result is
@@ -35,12 +36,12 @@
    wrote one of them with an integer op (IADD ... ISUBIU, LQI/LQD/SQI/SQD's step, MTIR, XTOP,
    XITOP), the branch sees the value the register had 4 cycles before the branch, before every
    write in that window (PCSX2's microVU, after hardware tests). The flag instructions' writes to a
-   VI register, and an ILW (which stalls the branch), are seen at once. Of the game's programs only
-   the one at 0x700 relies on it (its loop at 0x7BE).
+   VI register, and an ILW (which stalls the branch), are seen at once. None of Eternal Ring's programs
+   relies on it.
 
-   The game uploads four microprograms (its vu1_microprogram_0 to 3). Everything is interpreted; a program written
-   again in C can be put in run() later, as Citadel's vu1_programs.c does.
-   Each start address is its own profiler zone ("vu1: program 0x096").
+   The game uploads four microprograms (its vu1_microprogram_0 to 3, at 0x400, 0x200, 0x000 and 0x600). Everything
+   is interpreted; nothing here knows the game's programs. Only the software reference renderer needs VU1.
+   Each start address is its own profiler zone ("vu1: program 0x200").
 
    Only the DMA controller calls in here (port/platform/dmac.c), on the game's thread. */
 #include <fenv.h>
@@ -1129,7 +1130,7 @@ static void run(uint32_t pc, uint32_t top, uint32_t itop) {
 }
 
 /* The frame profiler's zone for a run that starts at pc (a pair address): one a start address, named
-   once ("vu1: program 0x094"), so the profile shows which of the program's entry points the time
+   once ("vu1: program 0x200"), so the profile shows which of the program's entry points the time
    goes to. */
 static ZoneId program_zone(uint32_t pc) {
     static ZoneId ids[MICRO_INSNS];

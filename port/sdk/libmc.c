@@ -84,7 +84,8 @@ static int make_folder(const char *path) {
 #else
             made = mkdir(partial, 0777);
 #endif
-            if (made != 0 && errno != EEXIST) {
+            /* a parent that cannot be made may be there all the same (a drive, "E:"): the last one tells */
+            if (made != 0 && errno != EEXIST && kept == '\0') {
                 return 0;
             }
             partial[i] = kept;

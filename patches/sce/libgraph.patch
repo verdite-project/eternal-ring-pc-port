@@ -1,0 +1,434 @@
+diff --git a/src/sce/libgraph/graph001.c b/src/sce/libgraph/graph001.c
+index effa589e954ed4a5c5090453aec7aacf73ab12e5..cbb947cb1d8de35922af0a47a0eb9341ac16a11a 100644
+--- a/src/sce/libgraph/graph001.c
++++ b/src/sce/libgraph/graph001.c
+@@ -3,7 +3,7 @@
+ #include "sdk/eeregs.h"
+ #include "sdk/libgraph.h"
+ 
+-extern sceGsGParam D_00351220;
++static sceGsGParam D_00351220; /* PC: the library's own, all zero until sceGsResetGraph */
+ 
+ void sceGsResetGraph(short mode, short inter, short omode, short ffmd) {
+     sceGsGParam *g;
+diff --git a/src/sce/libgraph/graph002.c b/src/sce/libgraph/graph002.c
+index 6574b7e2220a09b1f9b0a2e739d3f451f4e905ac..079203125bba49754a7d132b90a54ef9b41c2579 100644
+--- a/src/sce/libgraph/graph002.c
++++ b/src/sce/libgraph/graph002.c
+@@ -1,48 +1,20 @@
+ /* libgraph.a member graph002.o */
+ #include "sdk/libgraph.h"
++#include "port/platform.h"
+ 
+ /* The VIF1 reset packet sceGsResetPath writes to the PATH2 FIFO at
+    0x10005000: STCYCL cl=4 wl=4, STMASK 0, NOP, STMOD 0, then MSKPATH3 0,
+    BASE 0, OFFSET 0, ITOP 0.  VIF codes are register fields, so they are
+    spelled in hex.  16-aligned because the code moves the two quadwords with
+    lq/sq. */
+-static unsigned int sceGsResetPathPacket[8] /* derived name */ __attribute__((aligned(16))) = {
++static const unsigned int sceGsResetPathPacket[8] /* derived name */ __attribute__((aligned(16))) = {
+     0x01000404, 0x20000000, 0x00000000, 0x05000000, 0x06000000, 0x03000000, 0x02000000, 0x04000000
+ };
+ 
+-__asm__(".section .text\n"
+-        "    .set noat\n"
+-        "    .set noreorder\n"
+-        "    .global sceGsResetPath\n"
+-        "    .type sceGsResetPath, @function\n"
+-        "    .align 3\n"
+-        "sceGsResetPath:\n"
+-        "    lui   $2, 0x1000\n"
+-        "    addiu $7, $0, 0x1\n"
+-        "    ori   $2, $2, 0x3C10\n"
+-        "    lui   $3, 0x1000\n"
+-        "    sw    $7, 0x0($2)\n"
+-        "    ori   $3, $3, 0x3C20\n"
+-        "    addiu $2, $0, 0x2\n"
+-        "    daddu $4, $0, $0\n"
+-        "    sw    $2, 0x0($3)\n"
+-        "    sync\n"
+-        "    cfc2.ni $4, $vi28\n"
+-        "    ori   $4, $4, 0x200\n"
+-        "    ctc2.ni $4, $vi28\n"
+-        "    sync.p\n"
+-        "    lui   $5, %hi(sceGsResetPathPacket)\n"
+-        "    lui   $6, 0x1000\n"
+-        "    addiu $5, $5, %lo(sceGsResetPathPacket)\n"
+-        "    ori   $6, $6, 0x5000\n"
+-        "    lq    $4, 0x0($5)\n"
+-        "    lui   $3, 0x1000\n"
+-        "    ori   $3, $3, 0x3000\n"
+-        "    sq    $4, 0x0($6)\n"
+-        "    lq    $2, 0x10($5)\n"
+-        "    sq    $2, 0x0($6)\n"
+-        "    jr    $31\n"
+-        "    sw    $7, 0x0($3)\n"
+-        "    .size sceGsResetPath, . - sceGsResetPath\n"
+-        "    .set reorder\n"
+-        "    .set at\n");
++/* PC: the SDK's assembly in C. VIF1 is reset (FBRST, ERR), VU1 is reset (VU0's FBRST register), the
++   packet above goes to VIF1, and the GIF is reset (CTRL), for which the port has no state. */
++void sceGsResetPath(void) {
++    port_vif1_reset();
++    port_vu1_reset();
++    port_vif1_feed(sceGsResetPathPacket, 8);
++}
+diff --git a/src/sce/libgraph/graph003.c b/src/sce/libgraph/graph003.c
+index 7f8dbbb6310464487059df18b05cb33c4528e2ca..b79a928c92922691a93872ebc263edd750108690 100644
+--- a/src/sce/libgraph/graph003.c
++++ b/src/sce/libgraph/graph003.c
+@@ -23,7 +23,6 @@ void sceGsSetDefDispEnv(sceGsDispEnv *disp, short psm, short w, short h, short d
+         if (gp->inter == 1) {
+             s_long128 ddy = (s_long128)(({
+                 int e = dy + 0x32;
+-                __asm__("" : "+r"(e));
+                 e;
+             }) & 0xFFF) << 12;
+             int q = (w + 0x9FF) / w;
+@@ -51,7 +50,6 @@ void sceGsSetDefDispEnv(sceGsDispEnv *disp, short psm, short w, short h, short d
+         if (gp->inter == 1) {
+             s_long128 ddy = (s_long128)(({
+                 int e = dy + 0x48;
+-                __asm__("" : "+r"(e));
+                 e;
+             }) & 0xFFF) << 12;
+             int q = (w + 0x9FF) / w;
+diff --git a/src/sce/libgraph/graph004.c b/src/sce/libgraph/graph004.c
+index 1841ecb34b1d1692f770c73b0cdf7b77a7266f82..dc99b6b8fa18bda9d3a48982333230e26834bed0 100644
+--- a/src/sce/libgraph/graph004.c
++++ b/src/sce/libgraph/graph004.c
+@@ -1,9 +1,10 @@
+ /* libgraph.a member graph004.o */
+ #include "sdk/libgraph.h"
+ #include "sdk/eeregs.h"
++#include "types.h"
+ 
+ void sceGsPutDispEnv(void *disp) {
+-    long *s = (long *)disp;
++    s64 *s = (s64 *)disp; /* PC: 64 bits on every host */
+ 
+     if (sceGsGetGParam()->version == 1) {
+         *GS_PMODE = s[0];
+diff --git a/src/sce/libgraph/graph006.c b/src/sce/libgraph/graph006.c
+index 39ad3ed8dd3a6f4ae04a56d0fb9d7ef7f23f3af5..55ccdb2918968c571db26f3a3fd360df0bb8faa2 100644
+--- a/src/sce/libgraph/graph006.c
++++ b/src/sce/libgraph/graph006.c
+@@ -37,7 +37,5 @@ int sceGsSetDefDrawEnv(sceGsDrawEnv *env, short psm, short w, short h, short zts
+         env->test = 0x00030000;
+     }
+ 
+-    __asm__ __volatile__("sync");
+-
+     return 8;
+ }
+diff --git a/src/sce/libgraph/graph007.c b/src/sce/libgraph/graph007.c
+index 2117030d54644b136ebb604afcbde724b460fe6c..5e691e060e6e0455cb266e8336643351a850f8b5 100644
+--- a/src/sce/libgraph/graph007.c
++++ b/src/sce/libgraph/graph007.c
+@@ -24,7 +24,5 @@ int sceGsSetDefClear(sceGsClear *cl, short ztst, short x, short y, short w, shor
+         cl->test_1r = 0x00030000;
+     }
+ 
+-    __asm__ __volatile__("sync");
+-
+     return 6;
+ }
+diff --git a/src/sce/libgraph/graph008.c b/src/sce/libgraph/graph008.c
+index 09405a007dae7132a8909b23147075df88d9afcc..beb78496e9a852d47de943af6f37ee2fba5ab8bf 100644
+--- a/src/sce/libgraph/graph008.c
++++ b/src/sce/libgraph/graph008.c
+@@ -18,13 +18,14 @@ int sceGsPutDrawEnv(void *pkt) {
+ 
+     qwc = *(long long *)pkt & 0x7FFF;
+     *D2_QWC = qwc + 1;
+-    if (((unsigned int)pkt & 0x70000000) == 0x70000000) {
+-        *D2_MADR = ((unsigned int)pkt & 0xFFFFFFF) | 0x80000000;
++    if ((EE_WORD(pkt) & 0x70000000) == 0x70000000) {
++        *D2_MADR = (EE_WORD(pkt) & 0xFFFFFFF) | 0x80000000;
+     } else {
+-        *D2_MADR = (unsigned int)pkt & 0xFFFFFFF;
++        *D2_MADR = EE_WORD(pkt); /* PC: all 32 bits (the program is above 256 MB) */
+     }
+ 
+     *D2_CHCR = 0x101;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ 
+     return 0;
+ }
+diff --git a/src/sce/libgraph/graph011.c b/src/sce/libgraph/graph011.c
+index 7063e75c327653f8cd83cffbe86654fa70ac28c8..d7935caf754e40c70867396f800ab5c898f95a88 100644
+--- a/src/sce/libgraph/graph011.c
++++ b/src/sce/libgraph/graph011.c
+@@ -5,7 +5,7 @@
+ 
+ int sceGsSyncV(int mode) {
+     sceGsGParam *gp = sceGsGetGParam();
+-    long c;
++    long long c;
+ 
+     if (gp->intcUsed == 0) {
+         VSync();
+diff --git a/src/sce/libgraph/graph012.c b/src/sce/libgraph/graph012.c
+index 13348e5544f7d78a5bfc17db8c77c853e89eb9b7..5623c89ffbbb681f75bd09187e139e9d7084e171 100644
+--- a/src/sce/libgraph/graph012.c
++++ b/src/sce/libgraph/graph012.c
+@@ -42,14 +42,14 @@ int sceGsSyncPath(int mode, unsigned short timeout) {
+             }
+         }
+ 
+-        __asm__ __volatile__("cfc2.ni %0, $vi29" : "=r"(v));
++        v = 0; /* PC: a VU1 program has ended when the call that starts it returns */
+         while (v & 0x100) {
+             if (i++ > 0x1000000) {
+                 printf("sceGsSyncPath: VU1 does not terminate\r\n");
+                 GS_SYNCPATH_DUMP();
+             }
+ 
+-            __asm__ __volatile__("cfc2.ni %0, $vi29" : "=r"(v));
++            v = 0; /* PC: a VU1 program has ended when the call that starts it returns */
+         }
+ 
+         while (*GIF_STAT & 0xC00) {
+@@ -75,7 +75,7 @@ int sceGsSyncPath(int mode, unsigned short timeout) {
+         r |= 4;
+     }
+ 
+-    __asm__ __volatile__("cfc2.ni %0, $vi29" : "=r"(v));
++    v = 0; /* PC: a VU1 program has ended when the call that starts it returns */
+     if (v & 0x100) {
+         r |= 8;
+     }
+diff --git a/src/sce/libgraph/graph015.c b/src/sce/libgraph/graph015.c
+index 4db9670ead31aa2e33532292157a823f60cf921f..f401d6fafd28f18c76a290d6a0d522309a5afef2 100644
+--- a/src/sce/libgraph/graph015.c
++++ b/src/sce/libgraph/graph015.c
+@@ -2,7 +2,7 @@
+ #include "sdk/stdio.h"
+ 
+ /* R5900 opcodes with no C spelling.  Defined in this member. */
+-#define SYNC() __asm__ __volatile__("sync" : : : "memory")
++#define SYNC() ((void)0) /* PC: nothing to wait for */
+ 
+ typedef unsigned int u128 __attribute__((mode(TI)));
+ 
+diff --git a/src/sce/libgraph/graph016.c b/src/sce/libgraph/graph016.c
+index bb42b082a84804a54e8df50a25b413898e3c0ee7..bfa562ff5c571687ed97804413d2d66467d6755c 100644
+--- a/src/sce/libgraph/graph016.c
++++ b/src/sce/libgraph/graph016.c
+@@ -1,7 +1,7 @@
+ /* libgraph.a member graph016.o */
+ 
+ /* R5900 opcodes with no C spelling.  Defined in this member. */
+-#define SYNC() __asm__ __volatile__("sync" : : : "memory")
++#define SYNC() ((void)0) /* PC: nothing to wait for */
+ 
+ typedef unsigned int u128 __attribute__((mode(TI)));
+ 
+diff --git a/src/sce/libgraph/graph017.c b/src/sce/libgraph/graph017.c
+index 8688d8f7b46d352c396558b87eee8a1ab9df24a3..2756ded035d71ab9d89e93a32e20b820fb6c69f2 100644
+--- a/src/sce/libgraph/graph017.c
++++ b/src/sce/libgraph/graph017.c
+@@ -14,13 +14,14 @@ int sceGsExecLoadImage(void *pkt, void *img) {
+     }
+ 
+     *D2_QWC = 6;
+-    if (((unsigned int)pkt & 0x70000000) == 0x70000000) {
+-        *D2_MADR = ((unsigned int)pkt & 0x0FFFFFFF) | 0x80000000;
++    if ((EE_WORD(pkt) & 0x70000000) == 0x70000000) {
++        *D2_MADR = (EE_WORD(pkt) & 0x0FFFFFFF) | 0x80000000;
+     } else {
+-        *D2_MADR = (unsigned int)pkt & 0x0FFFFFFF;
++        *D2_MADR = EE_WORD(pkt); /* PC: all 32 bits (the program is above 256 MB) */
+     }
+ 
+     *D2_CHCR = 0x101;
++    port_dmac_wake(); /* PC: the transfer runs now */
+     while (*D2_CHCR & 0x100) {
+         if (i++ > 0x1000000) {
+             printf("sceGsExecLoadImage: DMA Ch.2 does not terminate\r\n");
+@@ -29,14 +30,15 @@ int sceGsExecLoadImage(void *pkt, void *img) {
+         }
+     }
+ 
+-    *D2_QWC = (int)(*(long *)((char *)pkt + 0x50) & 0x7FFF);
+-    if (((unsigned int)img & 0x70000000) == 0x70000000) {
+-        *D2_MADR = ((unsigned int)img & 0x0FFFFFFF) | 0x80000000;
++    *D2_QWC = *(unsigned short *)((char *)pkt + 0x50) & 0x7FFF;
++    if ((EE_WORD(img) & 0x70000000) == 0x70000000) {
++        *D2_MADR = (EE_WORD(img) & 0x0FFFFFFF) | 0x80000000;
+     } else {
+-        *D2_MADR = (unsigned int)img & 0x0FFFFFFF;
++        *D2_MADR = EE_WORD(img); /* PC: all 32 bits (the program is above 256 MB) */
+     }
+ 
+     *D2_CHCR = 0x101;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ 
+     return 0;
+ }
+diff --git a/src/sce/libgraph/graph018.c b/src/sce/libgraph/graph018.c
+index d344d30bbaf567ff8a697e6a24130eb0ef5507d0..fcc222bac30ba64ae7cbade663bef6b0c513e04a 100644
+--- a/src/sce/libgraph/graph018.c
++++ b/src/sce/libgraph/graph018.c
+@@ -2,24 +2,12 @@
+ #include "sdk/eekernel.h"
+ #include "sdk/libgraph.h"
+ #include "sdk/eeregs.h"
+-#include "sdk/stdio.h"
++#include "port/platform.h"
+ 
+-static Uint128 vif1_store_end = 0x06000000;
+-
+-static inline void GsStore_ResetInline(void) {
+-    *GS_CSR = 0x100;
+-    *GS_BUSDIR = 0;
+-    *GIF_CTRL = 1;
+-    *VIF1_FBRST = 1;
+-}
++static const unsigned int unmask_path3[4] = { 0x06000000, 0, 0, 0 }; /* VIF1's MSKPATH3 0, NOPs */
+ 
+ int sceGsExecStoreImage(void *pkt, void *img) {
+     sceGsStoreImage *transfer = pkt;
+-    Uint128 done;
+-    union {
+-        Uint128 quad;
+-        unsigned char bytes[sizeof(Uint128)];
+-    } tail;
+     int width;
+     int height;
+     int format;
+@@ -30,9 +18,6 @@ int sceGsExecStoreImage(void *pkt, void *img) {
+     int rows;
+     int bytes;
+     int transfer_qwords;
+-    int i;
+-    unsigned int timeout = 0;
+-    unsigned long imr;
+ 
+     width = transfer->trxreg & 0xFFF;
+     height = ((unsigned long long)transfer->trxreg >> 32) & 0xFFF;
+@@ -124,116 +109,17 @@ int sceGsExecStoreImage(void *pkt, void *img) {
+         break;
+     }
+ 
+-    if (tail_bytes) {
+-        long long *size = (long long *)((uptr)&transfer->trxreg | EE_UNCACHED_ALIAS);
+-
+-        *size = (int)(transfer->trxreg & 0xFFF) | ((long long)rows << 32);
+-    }
+-
+-    while (*D1_CHCR & D_CHCR_STR) {
+-        if (timeout++ > 0x1000000) {
+-            printf("sceGsExecStoreImage: DMA Ch.1 does not terminate\r\n");
+-
+-            return -1;
+-        }
+-    }
+-
+-    imr = GsPutIMR(GsGetIMR() | 0x200);
++    /* PC: the packet sets up the transfer (it goes through VIF1, as on the PS2), and the renderer
++       gives the picture whole: no reverse FIFO to drain, no rows rounded up to whole qwords. */
++    (void)rows;
++    (void)discard_qwords;
+     *GS_CSR = GS_CSR_FINISH;
+     *D1_QWC = sizeof(*transfer) / sizeof(Uint128);
+-    if (((uptr)transfer & EE_SPR_BASE) == EE_SPR_BASE) {
+-        *D1_MADR = ((uptr)transfer & EE_PHYSICAL_ADDRESS_MASK) | D_MADR_SPR;
+-    } else {
+-        *D1_MADR = (uptr)transfer & EE_PHYSICAL_ADDRESS_MASK;
+-    }
+-
++    *D1_MADR = EE_WORD(transfer);
+     *D1_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
+-    while (*D1_CHCR & D_CHCR_STR) {
+-        if (timeout++ > 0x1000000) {
+-            printf("sceGsExecStoreImage: DMA Ch.1 does not terminate\r\n");
+-
+-            return -1;
+-        }
+-    }
+-
+-    while (!(*GS_CSR & GS_CSR_FINISH)) {
+-        if (timeout++ > 0x1000000) {
+-            printf("sceGsExecStoreImage: GS does not terminate\r\n");
+-            *(volatile Uint128 *)VIF1_FIFO = vif1_store_end;
+-
+-            return -1;
+-        }
+-    }
+-
+-    *VIF1_STAT = 0x800000;
+-    *GS_BUSDIR = 1;
+-    if (dma_qwords) {
+-        *D1_QWC = dma_qwords;
+-        if (((uptr)img & EE_SPR_BASE) == EE_SPR_BASE) {
+-            *D1_MADR = ((uptr)img & EE_PHYSICAL_ADDRESS_MASK) | D_MADR_SPR;
+-        } else {
+-            *D1_MADR = (uptr)img & EE_PHYSICAL_ADDRESS_MASK;
+-        }
+-
+-        *D1_CHCR = D_CHCR_STR;
+-        while (*D1_CHCR & D_CHCR_STR) {
+-            if (timeout++ > 0x1000000) {
+-                printf("sceGsExecStoreImage: DMA Ch.1 (GS->MEM) does not terminate\r\n");
+-                GsStore_ResetInline();
+-
+-                return -1;
+-            }
+-        }
+-    }
+-
+-    for (i = 0; i < fifo_qwords; i++) {
+-        while ((*VIF1_STAT & 0x1F000000) == 0) {
+-            if (timeout++ > 0x1000000) {
+-                printf("sceGsExecStoreImage: Enough data does not reach VIF1\n");
+-                GsStore_ResetInline();
+-
+-                return -1;
+-            }
+-        }
+-
+-        ((Uint128 *)img)[dma_qwords + i] = *(volatile Uint128 *)VIF1_FIFO;
+-    }
+-
+-    if (tail_bytes) {
+-        while ((*VIF1_STAT & 0x1F000000) == 0) {
+-            if (timeout++ > 0x1000000) {
+-                printf("sceGsExecStoreImage: Enough data does not reach VIF1\n");
+-                GsStore_ResetInline();
+-
+-                return -1;
+-            }
+-        }
+-
+-        tail.quad = *(volatile Uint128 *)VIF1_FIFO;
+-        for (i = 0; i < tail_bytes; i++) {
+-            ((unsigned char *)((Uint128 *)img + (dma_qwords + fifo_qwords)))[i] = tail.bytes[i];
+-        }
+-
+-        for (i = 0; i < discard_qwords; i++) {
+-            while ((*VIF1_STAT & 0x1F000000) == 0) {
+-                if (timeout++ > 0x1000000) {
+-                    printf("sceGsExecStoreImage: Enough data does not reach VIF1\n");
+-                    GsStore_ResetInline();
+-
+-                    return -1;
+-                }
+-            }
+-
+-            tail.quad = *(volatile Uint128 *)VIF1_FIFO;
+-        }
+-    }
+-
+-    *VIF1_STAT = 0;
+-    *GS_BUSDIR = 0;
+-    GsPutIMR(imr);
+-    done = vif1_store_end;
+-    *GS_CSR = GS_CSR_FINISH;
+-    *(volatile Uint128 *)VIF1_FIFO = done;
++    port_dmac_wake();
++    port_vif1_feed(unmask_path3, 4);
++    port_gs_read_back(img, (size_t)(dma_qwords + fifo_qwords) * sizeof(Uint128) + tail_bytes);
+ 
+     return 0;
+ }

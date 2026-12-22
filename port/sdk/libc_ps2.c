@@ -11,7 +11,7 @@
 
 static int32_t rand_next = 1;
 
-void ps2_srand(unsigned int seed) {
+void ps2_srand(int seed) {
     rand_next = (int32_t)seed;
 }
 
