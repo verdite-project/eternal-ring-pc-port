@@ -276,7 +276,9 @@ __attribute__((used)) EXCEPTION_DISPOSITION port_fiber_exception(EXCEPTION_RECOR
     (void)frame;
     (void)dispatcher;
     if ((record->ExceptionFlags & EXCEPTION_UNWIND) == 0 && port_fiber_unhandled != NULL) {
-        (void)port_fiber_unhandled(&e);
+        if (port_fiber_unhandled(&e) == EXCEPTION_CONTINUE_EXECUTION) {
+            return ExceptionContinueExecution;
+        }
     }
     return ExceptionContinueSearch;
 }
