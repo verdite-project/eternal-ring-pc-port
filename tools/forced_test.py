@@ -230,11 +230,6 @@ def beacon_and_guard(g):
     g.watch(400, lambda: "HoverGuard_Init" in g.steps[guard])
     g.did(beacon, "map_w46_g_beacon_alert_step")
     g.did(guard, "map_w38_g_hover_guard_drop_step", "hover_entity_on_hit", "hover_entity_on_death", "HoverGuard_Init")
-    g.watch(300)
-    g.tell(f"actor {guard} hurt 30000")
-    g.watch(30)
-    g.do("goto:9700,-150,11700,0", 1)  # (far away it comes back unseen, and lets go of its sound)
-    g.watch(400)
 
 
 def raise_shield(g, i):

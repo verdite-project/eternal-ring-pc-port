@@ -177,11 +177,11 @@ what the tour is for: see The story and The menus above and [STORY_PATH.md](STOR
 
 Counted 2026-12-22 with clang's coverage, no renderer: every case of `menu_test.py` and `save_test.py`, the plans `walk`,
 `actors`, `duel` and `things` for all stages, `items`, all rings in stage 0, the steps 1 to 14 of the story, the end of the
-game and one boss alone, and then `forced_test.py`. Of the game's 2,765 functions 466 were never entered:
+game and one boss alone, and then `forced_test.py`. Of the game's 2,765 functions 467 were never entered:
 
 - 237 that nothing in the C or in the game's tables refers to: left over in the retail game, as far as this shows.
 - 100 that are empty or belong to the debug menus.
-- 129 (2,671 lines) that something refers to. `forced_test.py` was made for 229 of these and enters 100. Who asks for the
+- 130 (about 2,670 lines) that something refers to. There were 229; `forced_test.py` was made for them and enters 99. Who asks for the
   others was read from the sources, the records of spells and rings, and what stands in every stage and script of the US
   disc. None of them can be brought about by a player here:
 
@@ -191,11 +191,11 @@ game and one boss alone, and then `forced_test.py`. Of the game's 2,765 function
 | Kinds of particle in the same case, or that only those spells make | `Particle_UpdateRingBurst`, `Particle_UpdateFlyFade`, `Particle_UpdateGlide`, `Particle_UpdateArc`, `Particle_UpdateChain`, `enemy_w34_i_*`, `item_w44_g_*` | the same |
 | Commands that no script has | `ScriptOp_SpinPropZ`, `ScriptOp_SpinEntityX`, `Y` and `Z`, `ScriptOp_StopAllVms`, `ScriptOp_ShowItemModel`, `save_w32_i_*` | the same. `script_op_wait_input_mask` is in stage 96 alone, a test stage that nothing leads to |
 | Enemy 49, which blows the player about | `WindZone_*` | it stands in no stage |
-| What another choice always comes before | `map_w31_b_move_forward_step`, `model_act_a_step_turn_anim`, `mapobj_act_a_spawn_burst`, `menu_spell_return_zero`, `stage_model_wave_scroll_phase` | the condition is there, but nothing on the disc fulfils it |
+| What another choice always comes before | `map_w31_b_move_forward_step`, `model_act_a_step_turn_anim`, `mapobj_act_a_spawn_burst`, `menu_spell_return_zero`, `ModelXform_BuildZyxViewMatrix`, `stage_model_wave_scroll_phase`, `hover_entity_free_voice` | the condition is there, but nothing on the disc fulfils it (the last wants the player 24,000 away from a guard of stage 12, which is not that wide) |
 | The ring that costs 24,000 magic | `AuraSpell_Hold` | nobody has more than 999 |
 | The card | `McSave_ShowInsertCard`, `McSave_ShowNoCard`, `McSave_ShowFormatFailed` | for a PlayStation card or a PocketStation in the slot, which the port never says there is, and for a card that is not formatted, which the port's always is |
 | The pad without sticks | `Pad_RequestAnalog` | the port's pad always has them |
-| What needs a renderer, or a movie | `NativeModel_*`, `ModelXform_BuildZyxViewMatrix`, `Movie_IsSkipped` | runs with pictures and movies enter them; this count had none |
+| What needs a renderer, or a movie | `NativeModel_*`, `Movie_IsSkipped` | runs with pictures and movies enter them; this count had none |
 | Nothing calls it | `GsVram_CopyRect`, `map_w31_b_approach_step`, `entity_w46_h_step_*` | |
 
 A function that was entered is not thereby tested in all it does.
