@@ -2,7 +2,8 @@
 
 **Make a Report** (the player menu's page Report) and **Report the Problem** (the page after a crash) make one zip in
 the data folder and open the repository's issue form in the browser, partly filled in. The player drags the zip into the form:
-a link cannot attach a file. **The game sends nothing.** After Holyland's.
+a link cannot attach a file. **The game sends nothing.** The browser asks GitHub for the form by the link, though, so GitHub gets what is filled in
+(Details: the PC's facts, after a crash the log's end) before the player posts. After Holyland's.
 
 ## What happens
 
