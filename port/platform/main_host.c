@@ -118,6 +118,7 @@ static void usage(FILE *out) {
         "  --invincible       (developers) health and magic stay full\n"
         "  --route FILE       (developers) press the pad's buttons so as to follow the way in FILE (docs/STAGES.md)\n"
         "  --float-check      (developers) log float operations the PS2 answers otherwise\n"
+        "  --watch            (developers) log what enemies do: their steps, spells and health\n"
         "  --give all         (developers) start with everything; or ID[:COUNT], as the game numbers things (items\n"
         "                     below 200, weapons to 299, rings to 499, then gems)\n"
         "  --do WHEN:WHAT     (developers) at vblank WHEN, or +N: N after play began (docs/STAGES.md; repeatable)\n"
@@ -200,6 +201,7 @@ static void parse_options(int argc, char **argv) {
         {"--list-stages", &dev_options.list_stages},
         {"--invincible", &dev_options.invincible},
         {"--float-check", &dev_options.float_check},
+        {"--watch", &dev_options.watch},
     };
     static const struct {
         const char *name;
