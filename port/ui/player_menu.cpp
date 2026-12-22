@@ -194,6 +194,9 @@ struct PlayerMenu::State final : Rml::EventListener {
     void part(const char *id, std::string &shown, std::string now);
     void click(int x, int y);
     void click_emblem();
+    void point();
+    bool pointing = false; // the mouse was the last in use: moved or its wheel turned, and no key or button since
+    Rml::Vector2i pointer{-1, -1};
     int emblem_clicks = 0;
     Uint64 emblem_clicked_ms = 0;
 };
@@ -220,6 +223,7 @@ std::string menu_key_rml() {
 
 // An input into the model, the menu closed when it asks
 void PlayerMenu::State::press(MenuInput input) {
+    pointing = false;
     follow_focus = true;
     if (model.press(input) == MenuResult::close) {
         set_open(false);
@@ -315,6 +319,7 @@ void PlayerMenu::State::set_open(bool now) {
     }
     open = now;
     pad_held = -1;
+    pointing = false;
     if (open) {
         hint.found(); // (the menu was found: the hint has done its job for this run)
         int count = 0;
@@ -391,16 +396,19 @@ void PlayerMenu::State::stick_moved(const SDL_Event &event) {
     hold(now);
 }
 
+// The row under the pointer takes the focus, while it is the pointer that is in use. (Not by RmlUi's Mouseover: that comes as
+// well when the page moves under a pointer at rest, or is written again, and would take the focus back from the keys.)
+void PlayerMenu::State::point() {
+    int row = 0;
+    if (pointing && find_attribute(context->GetHoverElement(), "data-row", row)) {
+        model.point_at_row(row);
+        model.take_cue(); // (silent: the mouse passes over many)
+    }
+}
+
 void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
     Rml::Element *target = event.GetTargetElement();
     int value = 0;
-    if (event.GetId() == Rml::EventId::Mouseover) {
-        if (find_attribute(target, "data-row", value)) {
-            model.point_at_row(value);
-            model.take_cue(); // (silent: the mouse passes over many)
-        }
-        return;
-    }
     // (on the press, not the click: a page written again between press and release would lose the click)
     if (event.GetId() != Rml::EventId::Mousedown || event.GetParameter<int>("button", 0) != 0) {
         return;
@@ -557,7 +565,6 @@ bool PlayerMenu::load(Rml::Context &context, bool with_hint) {
     if (s.document == nullptr) {
         return false;
     }
-    s.document->AddEventListener(Rml::EventId::Mouseover, &s);
     s.document->AddEventListener(Rml::EventId::Mousedown, &s);
     if (Rml::Element *version = s.document->GetElementById("version")) {
         std::string text;
@@ -637,9 +644,16 @@ bool PlayerMenu::event(const SDL_Event &event) {
     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
         s.stick_moved(event);
         break;
-    case SDL_EVENT_MOUSE_MOTION:
-        s.context->ProcessMouseMove(int(pixel(event, event.motion.x)), int(pixel(event, event.motion.y)), 0);
+    case SDL_EVENT_MOUSE_MOTION: {
+        const Rml::Vector2i to(int(pixel(event, event.motion.x)), int(pixel(event, event.motion.y)));
+        s.context->ProcessMouseMove(to.x, to.y, 0);
+        if (to != s.pointer) { // (SDL tells of a pointer at rest as well, when the window changes under it)
+            s.pointer = to;
+            s.pointing = true;
+            s.point();
+        }
         break;
+    }
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         s.context->ProcessMouseMove(int(pixel(event, event.button.x)), int(pixel(event, event.button.y)), 0);
         if (event.button.button == SDL_BUTTON_RIGHT) {
@@ -654,6 +668,7 @@ bool PlayerMenu::event(const SDL_Event &event) {
         }
         break;
     case SDL_EVENT_MOUSE_WHEEL:
+        s.pointing = true; // (the rows go by under it)
         s.context->ProcessMouseWheel(Rml::Vector2f(0.0f, -event.wheel.y), 0);
         break;
     default:
@@ -756,6 +771,14 @@ bool PlayerMenu::input(std::string_view name, bool act) {
 }
 
 bool PlayerMenu::shown() const { return state_->open; }
+
+void PlayerMenu::resized() { state_->pointing = false; }
+
+void PlayerMenu::laid_out() {
+    if (state_->open) {
+        state_->point();
+    }
+}
 
 bool PlayerMenu::place(int &top, int &keys_top) const {
     const State &s = *state_;

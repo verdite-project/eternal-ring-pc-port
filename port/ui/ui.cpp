@@ -192,10 +192,19 @@ const ui::Frame *Ui::frame(int width, int height) {
     }
     const float dp = ui::dp_for(width, height);
     recorder_.begin_frame(width, height);
-    context_->SetDimensions(Rml::Vector2i(width, height));
+    if (context_->GetDimensions() != Rml::Vector2i(width, height)) {
+        menu_.resized();
+        context_->SetDimensions(Rml::Vector2i(width, height));
+    }
     context_->SetDensityIndependentPixelRatio(dp);
     menu_.update(dp);
     context_->Update();
+    if (menu_.shown()) {
+        // (RmlUi asks what is under the pointer before it lays the page out: what was written just now had no place yet,
+        // and the wrong thing was lit for a picture)
+        context_->Update();
+        menu_.laid_out();
+    }
     if (notice) {
         place_notice(dp);
     }
@@ -221,6 +230,7 @@ void Ui::draw_sdl(SDL_Renderer *renderer) {
 
 std::unique_ptr<Ui> the_ui;
 bool wanted, with_hint;
+bool opened_to_hold; // by port_ui_hold_at
 
 // Nothing is loaded for a picture that has nothing on it
 bool may_show() {
@@ -277,7 +287,14 @@ extern "C" int port_ui_is_open(void) {
 }
 
 extern "C" int port_ui_holds_game(void) {
-    return port_ui_is_open() && port_setting(SETTING_PAUSE_WHEN_OPEN) != 0;
+    opened_to_hold = opened_to_hold && port_ui_is_open(); // (until it is closed)
+    return port_ui_is_open() && (opened_to_hold || port_setting(SETTING_PAUSE_WHEN_OPEN) != 0);
+}
+
+extern "C" void port_ui_hold_at(const char *page) {
+    if (port_ui_input((std::string("page.") + page).c_str())) {
+        opened_to_hold = true;
+    }
 }
 
 extern "C" int port_ui_input(const char *name) {
