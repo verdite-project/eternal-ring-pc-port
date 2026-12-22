@@ -76,7 +76,9 @@ enum {
     FLAG_NEAREST = 4,
     FLAG_CLAMP = 8,
     FLAG_DECAL = 16,
-    FLAG_SMOOTH = 32
+    FLAG_SMOOTH = 32,
+    FLAG_HOLES_SHOW = 64,
+    FLAG_SAMPLES = 256, // times how many
 };
 enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT };
 
@@ -273,6 +275,11 @@ private:
     void name_image(uint32_t index, VkImageView view);
     std::shared_ptr<HeldBuffer> make_held(const void *data, size_t size, VkBufferUsageFlags usage);
     void flush(VkCommandBuffer cmd);
+    struct Part {
+        float texels[4] = {};
+        float start[2] = {0, 0}, times[2] = {1, 1};
+    };
+    Part part_shown(const Frame &frame, const SceneFlat &f) const;
     void begin_pass(VkCommandBuffer cmd, bool clear, const uint8_t colour[3]);
     void capture(VkCommandBuffer cmd, uint32_t index);
     void fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height, VkImageLayout end,
@@ -1142,6 +1149,38 @@ void Renderer::capture(VkCommandBuffer cmd, uint32_t index) {
                 ZWRITE, ZTEST, ZANY, VK_IMAGE_ASPECT_DEPTH_BIT);
 }
 
+// The part of its texture that a 2D draw shows, in whole texels. The game's numbers are often a little inside it (0.13 to
+// 127.87, 0.51 to 64), so that the PS2's rounding never leaves it; where each texel is a pixel of 640x448, they are put
+// on its edges (s and t become start + times * s), and every texel is as large as the next.
+Renderer::Part Renderer::part_shown(const Frame &frame, const SceneFlat &f) const {
+    Part part;
+    const RenderTexture t = f.style.texture;
+    if (!t || !drawable(t))
+        return part;
+    const Image &image = t >= FIRST_CAPTURE ? captures_[t - FIRST_CAPTURE] : textures_[t].image;
+    const float size[2] = {float(image.width), float(image.height)}, pixels[2] = {1, 2};
+    for (int axis = 0; axis < 2; axis++) {
+        float least = 1e9f, most = -1e9f, from = 1e9f, to = -1e9f;
+        for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
+            const ScenePoint &p = frame.points[k];
+            const float at = (axis ? p.t : p.s) / p.q * size[axis], place = axis ? p.y : p.x;
+            least = std::min(least, at);
+            most = std::max(most, at);
+            from = std::min(from, place);
+            to = std::max(to, place);
+        }
+        const float first = std::floor(least + 0.02f), last = std::max(first + 1, std::ceil(most - 0.02f));
+        // (only texels whose middle it reaches: the title's 0.51 keeps the rubbish in its first line out)
+        part.texels[axis] = std::max(first, std::ceil(least - 0.5f));
+        part.texels[axis + 2] = std::max(part.texels[axis] + 1, std::min(last, std::floor(most + 0.5f)));
+        if (f.count == 6 && most > least && std::fabs((to - from) * pixels[axis] - (last - first)) < 0.01f) {
+            part.times[axis] = (last - first) / (most - least);
+            part.start[axis] = (first - least * part.times[axis]) / size[axis];
+        }
+    }
+    return part;
+}
+
 // Leaves the picture ready to be copied from.
 void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before, float t) {
     Moved moved = move_between(before, now, t);
@@ -1221,19 +1260,21 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         g.holes = f.style.cut_holes ? RENDER_HOLES_CUT : RENDER_HOLES_DRAWN;
         g.fix = f.style.fix;
         g.eye[3] = settings.tags ? packed_colour(f.style.tag) : 0;
-        memcpy(instances.data + (now.instances.size() + i) * sizeof g, &g, sizeof g);
         float across = f.stretch ? 1 : wide;
         float edge = f.stretch                               ? 0
                      : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
                      : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
                                                              : 0;
+        Part part = f.style.smooth && !settings.strict ? part_shown(now, f) : Part{};
+        memcpy(g.point, part.texels, sizeof g.point);
+        memcpy(instances.data + (now.instances.size() + i) * sizeof g, &g, sizeof g);
         for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
             const ScenePoint &p = now.points[k];
             GpuPoint q{};
             q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) / across + edge + scene.sample_shift[0];
             q.place[1] = p.y / (RENDER_SCREEN_H / 2) - 1 + scene.sample_shift[1];
-            q.stq[0] = p.s;
-            q.stq[1] = p.t;
+            q.stq[0] = part.start[0] + part.times[0] * p.s;
+            q.stq[1] = part.start[1] + part.times[1] * p.t;
             q.stq[2] = p.q;
             memcpy(&q.colour, p.colour, 4);
             memcpy(points.data + k * sizeof q, &q, sizeof q);
@@ -1281,7 +1322,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         push.flags = (nearest ? FLAG_NEAREST : 0) | (clamp ? FLAG_CLAMP : 0);
         // (where holes are drawn, it is with their own colour)
         if (cut && !settings.strict && !nearest && tex < textures_.size() && textures_[tex].holes)
-            push.flags |= FLAG_BLED_LAYER;
+            push.flags |= FLAG_BLED_LAYER | (samples_ > 1 ? FLAG_SAMPLES * uint32_t(samples_) : 0);
     };
     auto send = [&](const GpuPush &push) {
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
@@ -1306,7 +1347,8 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
             push.instance = uint32_t(now.instances.size()) + item.index;
             name_texture(push, f.style.texture, f.style.nearest,
                          f.style.clamp_texture || f.style.texture >= FIRST_CAPTURE, false, f.style.cut_holes);
-            push.flags |= f.style.smooth ? FLAG_SMOOTH : 0;
+            if (f.style.smooth && drawable(f.style.texture))
+                push.flags |= FLAG_SMOOTH | (f.style.cut_holes ? 0 : FLAG_HOLES_SHOW);
             send(push);
             vkCmdDraw(cmd, f.count, 1, f.first_point, 0);
             stats.draw_calls++;
