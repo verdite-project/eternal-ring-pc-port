@@ -51,6 +51,187 @@ index 89d0616a386cdbcbba1c58b42a93221d52d8abb9..74ed730ad3c9abf71e3401f161a95fcd
              cmd->args[0].value.as_s32, pos, rot, 0, cmd->args[7].value.as_s32);
      cmd->opcode = 0;
  }
+diff --git a/src/game/save/save_ops6.c b/src/game/save/save_ops6.c
+index 84548da11c149eae73c9a89349229564409afbb7..4f439433f4a3e6ef198c63dc24fb300340cb1ae2 100644
+--- a/src/game/save/save_ops6.c
++++ b/src/game/save/save_ops6.c
+@@ -1,135 +1,54 @@
+-/* Movie arena bump allocator, stream playback entry points and the play loop (ezmpeg playMpeg). */
++/* The movies' entry for the game. The PC port plays them with a decoder of its own (port/include/port/movie.h): the
++   player this file began, on the IPU and with threads for the sound and the pictures, is not built. */
+ #include "common.h"
+-#include "gfx/movie.h"
+ #include "save/save_ops.h"
+-#include "sdk/eekernel.h"
++#include "sdk/libgraph.h"
+ #include "sdk/stdio.h"
+ #include "game/input.h"
+ #include "game/gfx.h"
+-#include "sdk/sifdev.h"
+-#include "sdk/libmpeg.h"
+ #include "game/save.h"
+-
+-void MovieAlloc_Init(u32 base, u32 size) {
+-    movie_arena_bounds.base = base;
+-    movie_arena_bounds.current = base;
+-    movie_arena_bounds.limit = base + size - 1;
+-}
+-
+-u32 MovieAlloc_Alloc(s32 size, u32 align) {
+-    u32 aligned = ((movie_arena_bounds.current + align - 1) / align) * align;
+-
+-    if (movie_arena_bounds.limit < aligned) {
+-        scePrintf(D_00356940);
+-
+-        return 0;
++#include "port/movie.h"
++
++#define MOVIE_SKIP_BUTTONS (PAD_CROSS | PAD_START)
++
++static s8 movie_skip_released;
++static s8 movie_skip_asked;
++
++/* Whether the player wants the movie to end (retail's rules, Movie_PlayStream): from the 11th picture on, a button that
++   was let go of first; and not before the 16th picture. */
++static int Movie_IsSkipped(unsigned pictures) {
++    if (!movie_skip_asked && pictures >= 11) {
++        Pad_Update();
++        GamePad_Update();
++        PAD_BUTTONS_HELD_LOW = pad_report.held;
++        if (!movie_skip_released) {
++            movie_skip_released = !(pad_buttons_held & MOVIE_SKIP_BUTTONS);
++        } else {
++            movie_skip_asked = (pad_buttons_held & MOVIE_SKIP_BUTTONS) != 0;
++        }
+     }
+ 
+-    movie_arena_bounds.current = aligned + size;
+-
+-    return aligned;
++    return movie_skip_asked && pictures >= 16;
+ }
+ 
+-s32 Movie_PlayFile(const s8 *name, u32 buffer, u32 size, s32 allow_skip) {
+-    movie_main_thread_id = GetThreadId();
+-    MovieAlloc_Init(buffer, size);
+-    movie_work_buffers.idle_stack = (void *)MovieAlloc_Alloc(0x800, 0x40);
+-    movie_work_buffers.video_stack = (void *)MovieAlloc_Alloc(0x4000, 0x40);
+-    movie_work_buffers.mpeg_work = (u8 *)MovieAlloc_Alloc(0x13B800, 0x40);
+-    movie_work_buffers.audio_buf = (u8 *)MovieAlloc_Alloc(0xC000, 0x40);
+-    movie_work_buffers.stream_data = (u8 *)MovieAlloc_Alloc(0x40000, 0x40);
+-    movie_work_buffers.stream_tags = (MovieDmaTag *)MovieAlloc_Alloc(0x810, 0x40);
+-    movie_work_buffers.out_data = (MovieOutPicture *)MovieAlloc_Alloc(0x578000, 0x40);
+-    movie_work_buffers.out_tag = (MovieOutTag *)MovieAlloc_Alloc(0x29B440, 0x40);
+-    movie_work_buffers.stamps = (MovieTimeStamp *)MovieAlloc_Alloc(0x3C00, 0x40);
+-    movie_work_buffers.unk_24 = MovieAlloc_Alloc(0x100, 0x40);
+-    movie_work_buffers.read_buf = (MovieReadBuffer *)MovieAlloc_Alloc(0x5000C, 0x40);
+-    Movie_RunStream(name, allow_skip);
+-
+-    return 0;
+-}
+-
+-s32 Movie_RunStream(const s8 *name, s32 allow_skip) {
++s32 Movie_PlayFile(const s8 *name, EEWord buffer, u32 size, s32 allow_skip) {
+     char file_path[256];
++    sceGsDispEnv display;
++
++    (void)buffer; /* (the decoder has memory of its own) */
++    (void)size;
++    sprintf(file_path, (const char *)D_00356950, name);
++    movie_skip_released = FALSE;
++    movie_skip_asked = FALSE;
++    /* The whole picture on every field: 448 lines, where retail showed the 224 of one field and then the others. */
++    sceGsResetGraph(0, 1, 2, 0);
++    sceGsSetDefDispEnv(&display, 0, 640, 448, 0, 0);
++    sceGsPutDispEnv(&display);
++    port_movie_play(file_path, allow_skip ? Movie_IsSkipped : NULL);
++    /* and what retail's player leaves the display at */
++    sceGsResetGraph(0, 1, 2, 1);
++    sceGsSetDefDispEnv(&display, 0, 640, 224, 0, 0);
++    sceGsPutDispEnv(&display);
+ 
+-    sprintf(file_path, D_00356950, name);
+-    Movie_InitPlayback(file_path);
+-    Movie_PlayStream(&movie_decoder, movie_work_buffers.read_buf, movie_file_fd, movie_file_size,
+-            allow_skip);
+-    Movie_StopPlayback();
+-
+-    return movie_playback_result;
+-}
+-
+-s32 Movie_PlayStream(MovieVideoDecoder *decoder, MovieReadBuffer *read_buf, s32 file_fd,
+-        s32 file_size, s32 allow_skip) {
+-    u8 *put_ptr;
+-    u8 *get_ptr;
+-    /* unused: retail reserves 32 bytes below the locals */
+-    s32 frame_pad[8];
+-    s8 skip = FALSE;
+-    s8 released = FALSE;
+-    s32 started = FALSE;
+-    s32 read_rest = file_size;
+-    s32 proceed = file_size;
+-
+-    (void)frame_pad;
+-    while (proceed >= 5 && MovieVideo_GetState(decoder) != MOVIE_VIDEO_STATE_ENDED) {
+-        if (allow_skip && !skip && decoder->mpeg.frameCount >= 11) {
+-            /* retail calls it with no prototype in scope (implicit int) */
+-            CALL_UNPROTOTYPED(s32, GamePad_Update, (void))();
+-            PAD_BUTTONS_HELD_LOW = pad_report.held;
+-            if (!released) {
+-                released = !(pad_buttons_held & 0x4008);
+-            } else {
+-                skip = (pad_buttons_held & 0x4008) != 0;
+-            }
+-        }
+-
+-        if (skip && decoder->mpeg.frameCount >= 16) {
+-            MovieVideo_Abort(&movie_decoder);
+-        }
+-
+-        {
+-            s32 put_size = MovieReadBuf_BeginPut(read_buf, &put_ptr);
+-
+-            if (read_rest > 0 && put_size >= 0x10000) {
+-                s32 read_size = sceRead(file_fd, put_ptr, 0x10000);
+-
+-                MovieReadBuf_EndPut(read_buf, read_size);
+-                read_rest -= read_size;
+-            }
+-        }
+-        Movie_Yield();
+-        {
+-            s32 get_size = MovieReadBuf_BeginGet(read_buf, &get_ptr);
+-
+-            if (get_size > 0) {
+-                s32 used = sceMpegDemuxPssRing(
+-                        &decoder->mpeg, get_ptr, get_size, (s32)read_buf->data, read_buf->size);
+-
+-                MovieReadBuf_EndGet(read_buf, used);
+-                proceed -= used;
+-            }
+-        }
+-        if (!started && MovieAudio_IsPreset(&movie_audio) && MovieOut_IsFull(&movie_out_buffer)) {
+-            Movie_StartDisplay(1);
+-            started = TRUE;
+-            MovieAudio_Start(&movie_audio);
+-        }
+-    }
+-
+-    while (!MovieVideo_Flush(decoder)) {
+-        Movie_Yield();
+-    }
+-
+-    while (!MovieVideo_IsFlushed(decoder) &&
+-            MovieVideo_GetState(decoder) != MOVIE_VIDEO_STATE_ENDED) {
+-        Movie_Yield();
+-    }
+-
+-    Movie_StopDisplay();
+-    MovieAudio_Reset(&movie_audio);
+-
+-    return TRUE;
++    return 0;
+ }
 diff --git a/src/game/save/save_ui_a3.c b/src/game/save/save_ui_a3.c
 index 86e4a1697cef5ced3ac56abd3eb2206ae574bb72..cece950498c34525dc00b3dbad60e76df27ccf28 100644
 --- a/src/game/save/save_ui_a3.c

@@ -166,9 +166,9 @@ endforeach()
 # ---- The game, one object library per folder of src/game ------------------------------------------
 # Off: the program without the game's code (port/standin/no_game.c), for work on the platform alone.
 option(ER_BUILD_GAME "Compile and link the game's code" ON)
-# The game's movie player, which nothing outside these files uses but Movie_PlayFile (port/sdk/movie.c stands in): it
-# talks to the IPU and packs addresses into 32 bits throughout. A host player will take its place.
-set(ER_MOVIE_FILES "/(gfx/movie_[a-z0-9_]+|save/save_ops[678])\\.c$")
+# The game's movie player below Movie_PlayFile (save/save_ops6.c, whose patch calls port/movie instead): it drives the
+# IPU and the IOP with threads of its own. port/movie takes its place.
+set(ER_MOVIE_FILES "/(gfx/movie_[a-z0-9_]+|save/save_ops[78])\\.c$")
 set(ER_GAME_TARGETS)
 set(ER_SDK_TARGETS)
 if(ER_BUILD_GAME)
@@ -242,7 +242,6 @@ add_library(er_port STATIC
     port/sdk/libpad.c
     port/sdk/libsdr.c
     port/sdk/mc_path.c
-    port/sdk/movie.c
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c
@@ -332,8 +331,9 @@ target_link_libraries(er_audio PUBLIC er_port)
 target_link_libraries(er_data PUBLIC er_port)
 target_link_libraries(er_port PUBLIC er_audio er_data)
 
-# the movies
+# the movies (port/include/port/movie.h), which the game's code calls
 add_subdirectory(port/movie)
+target_link_libraries(er_port PUBLIC er_movie)
 
 # ---- The program --------------------------------------------------------------------------------
 set(ER_OBJECTS)
@@ -381,6 +381,7 @@ er_test(input port/platform/input.c)
 er_test(log_ring port/platform/log_ring.c)
 er_test(mc_path port/sdk/mc_path.c)
 er_test(movie LIBS er_movie_stream)
+er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
