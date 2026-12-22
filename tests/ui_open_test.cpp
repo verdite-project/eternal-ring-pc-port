@@ -331,6 +331,9 @@ std::pair<int, int> notice_rows(int width, int height) {
 void notice_clear_of_menu() {
     const auto closed = notice_rows(1280, 720);
     CHECK(port_ui_input("page.sound"));
+    SDL_Event away{}; // (the pointer, left on the title's ring, is on a row in a smaller picture, and takes the focus there)
+    away.type = SDL_EVENT_MOUSE_MOTION;
+    port_ui_event(&away);
     for (const auto &[width, height] : {std::pair{640, 360}, {640, 480}, {1280, 720}, {1280, 800}, {1280, 960}, {1920, 1080},
                                         {2560, 1080}, {3440, 1440}, {1080, 1920}}) {
         const double unit = std::min(width / 1260.0, height / 780.0);
