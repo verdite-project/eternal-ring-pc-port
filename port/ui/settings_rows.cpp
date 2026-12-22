@@ -253,9 +253,17 @@ WindowSize window_size(int index) {
     }
     return size;
 }
+// The one chosen last and what it made: a size that did not fit, or that the list has twice, would else be another's or
+// none's, and the next step begin from there
+struct {
+    int index = -1, width = 0, height = 0;
+} size_chosen;
 int get_window_size() {
     int width = 0, height = 0;
     port_window_size(&width, &height);
+    if (size_chosen.index >= 0 && size_chosen.width == width && size_chosen.height == height) {
+        return size_chosen.index;
+    }
     for (int i = 0; i < int(std::size(window_sizes)); i++) {
         if (window_size(i).width == width && window_size(i).height == height) {
             return i;
@@ -263,7 +271,11 @@ int get_window_size() {
     }
     return -1;
 }
-void set_window_size(int index) { port_window_resize(window_size(index).width, window_size(index).height); }
+void set_window_size(int index) {
+    port_window_resize(window_size(index).width, window_size(index).height);
+    size_chosen.index = index;
+    port_window_size(&size_chosen.width, &size_chosen.height);
+}
 void describe_window_size(int, char *out, size_t size) {
     int width = 0, height = 0;
     port_window_size(&width, &height);
