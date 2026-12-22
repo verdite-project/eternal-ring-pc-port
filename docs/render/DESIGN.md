@@ -145,8 +145,12 @@ timed by it beat against the screen. Else the program's own clock. With VSync th
 - Shadows follow whoever casts them. Textures that the game moves round in texture memory (`GsVram_ShiftDown`: water,
   lava) are shifted by part of the way.
 - **Jumps**: a thing that went further than 1000 units in a step, or further than 100 and four times as far as in the
-  step before; a bone that turned more than 0.8 radians (the whole thing then: no limb alone); a changed number of bones. A
-  camera that jumped is a cut for everything. The first frame of a stage is always a cut (`native_camera_cut`).
+  step before (the sky is exempt: it is drawn round the eye); a changed number of bones; a bone that turned more than 2
+  radians, or more than half of the bones more than 0.8: a new pose. The whole thing snaps then, no limb alone. Turns
+  above 0.25 radians go round their arc. A thing of one bone that turned more than 0.8 radians moves, but has its new
+  turn at once, unless it turned as far in the step before: sparks and leaves are turned at random each step, a wheel is
+  not. A camera that jumped is a cut for everything. The first frame of a stage is always a cut (`native_camera_cut`), and
+  so is the first after a save state was loaded.
 - 2D, the HUD, the game's menus, fades, particles drawn as 2D, and which picture of an animated texture shows: with the
   game's steps.
 
