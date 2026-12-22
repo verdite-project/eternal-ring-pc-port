@@ -400,7 +400,43 @@ void test_between() {
 
 // ---- meshes ----
 
+// A floor from 300 units off to `near_end`: cut at the eye, or left out for a corner behind it or too near.
+void test_floor() {
+    RenderCamera cam = game_camera();
+    struct {
+        float half, near_end;
+        bool whole, early, seen, seen_strict;
+    } cases[] = {{200, -100, false, false, true, false}, {200, -100, true, false, false, false},
+                 {15, 10, false, true, true, false},     {15, 10, true, false, true, true},
+                 {15, 10, true, true, false, false},     {15, 20, true, true, true, true},
+                 {200, 20, true, true, false, false}}; // (the last: its near corners are over 2048 pixels to the side)
+    for (bool strict : {false, true})
+        for (auto &c : cases) {
+            RenderVertex v[4]{};
+            for (int i = 0; i < 4; i++) {
+                v[i].position[0] = i & 1 ? c.half : -c.half;
+                v[i].position[1] = 40;
+                v[i].position[2] = i & 2 ? c.near_end : 300;
+                memcpy(v[i].colour, RED, sizeof v[i].colour);
+            }
+            const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
+            RenderMeshPart part{0, 6, 0, true};
+            settings(strict);
+            begin();
+            RenderInstance in = instance_of(render_mesh_create(v, 4, index, 6, &part, 1), render_add_camera(&cam, 1));
+            in.whole_triangles = c.whole;
+            in.early_near = c.early;
+            render_draw(&in);
+            render_frame_end();
+            Picture p = read("meshes_floor");
+            int red = p.r(320, strict ? 168 : 336);
+            CHECK((red > 100) == (strict ? c.seen_strict : c.seen), "floor to %g, whole %d, early %d, strict %d: %d",
+                  c.near_end, c.whole, c.early, strict, red);
+        }
+}
+
 void test_meshes() {
+    test_floor();
     settings(true);
     RenderCamera cam = game_camera();
 
