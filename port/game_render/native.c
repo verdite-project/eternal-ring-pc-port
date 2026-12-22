@@ -63,6 +63,7 @@ static RenderSettings settings_for(int width, int height, int is_window) {
 
     s.aspect = shape == PORT_SHAPE_WINDOW ? window_shape(width, height) : shapes[shape];
     s.side_area = port_hud_area_shape(port_setting(SETTING_HUD_AREA));
+    port_window_picture_shape = port_native_packets_too ? 4.0f / 3.0f : s.aspect;
     s.width = s.height = 0; /* (the renderer's own: as large as fits in the window) */
     if (scale != PORT_RESOLUTION_WINDOW) {
         s.height = 448 * scale;

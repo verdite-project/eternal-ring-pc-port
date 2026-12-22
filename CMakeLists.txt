@@ -268,6 +268,7 @@ add_library(er_port STATIC
     port/platform/pacing.c
     port/platform/play_input.c
     port/platform/play_priority.c
+    port/platform/menu_mouse.c
     port/platform/refresh_clock.c
     port/platform/screen_vblank.c
     port/platform/window_size.c
@@ -471,10 +472,10 @@ function(er_test name)
 endfunction()
 if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
-        LIBS er_cjson SDL3::SDL3 m)
+        port/platform/menu_mouse.c LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
         port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c port/platform/input.c port/platform/window_size.c port/platform/fps.c
-        LIBS SDL3::SDL3 er_cjson ${ER_CLOCK_LIBS} m)
+        port/platform/menu_mouse.c LIBS SDL3::SDL3 er_cjson ${ER_CLOCK_LIBS} m)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
@@ -517,6 +518,7 @@ er_test(profile LIBS er_profile)
 er_test(quick_history port/platform/quick_history_rules.c)
 er_test(quick_info port/platform/quick_info.c)
 er_test(refresh_clock port/platform/refresh_clock.c LIBS m)
+er_test(menu_mouse port/platform/menu_mouse.c)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(state_file port/platform/state_file.c port/platform/lz4_block.c port/platform/file_replace.c

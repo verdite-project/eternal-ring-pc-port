@@ -22,7 +22,7 @@ was **missing or worse here**. "Now" is kept current.
 
 | | Here | Now |
 | --- | --- | --- |
-| H: the mouse in the game's own menus: point at a line, click for yes, right click for no | let go there, but it does nothing | to do, 4 |
+| H: the mouse in the game's own menus: point at a line, click for yes, right click for no | let go there, but it does nothing | done, and its wheel, the bars and the button pictures too |
 | H: a changed key binding is marked, and one row puts all bindings back | one row puts all controls back | done |
 
 ## Menu, start, saves
