@@ -1,0 +1,89 @@
+/* --watch: a line in the log for each thing the enemies do: which function an enemy's controller runs from now on, each
+   kind of spell it casts, and the health it and the player lose. For fights with bosses (docs/STAGES.md). A function is
+   given by its distance from Actor_Update, which tools/watch_names.py turns into a name. */
+#include <string.h>
+
+#include "common.h"
+#include "actor.h"
+#include "game_work.h"
+#include "game/core.h"
+#include "game/entity.h"
+#include "port/dev_options.h"
+#include "port/platform.h"
+
+#define ACTORS 256
+#define SPELLS 0x200
+#define KINDS 256
+#define QUIET 60 /* vblanks until a kind of spell by the same actor is told again */
+
+static struct {
+    void *step;
+    s16 health;
+    u8 known;
+} seen[ACTORS];
+static int slot_kind[SPELLS]; /* the kind + 1 of the spell there; 0: none */
+static long long told[ACTORS + 1][KINDS];
+static int stage = -1;
+
+static void watch_actors(long long now) {
+    for (int i = 0; i < stage_control->active_slots && i < ACTORS; i++) {
+        const ActorCtrl *ctrl = &active_actor_slots[i];
+        const ModelInstance *model = &stage_actor_model_slots[i];
+        void *step = (void *)ctrl->step_fn;
+
+        if (!ctrl->active || ctrl->entity_id == 0) {
+            seen[i].known = 0;
+            continue;
+        }
+        if (!seen[i].known || step != seen[i].step) {
+            port_log("watch: %lld: actor %d (enemy %d) does %+lld at %.0f,%.0f,%.0f, health %d", now, i, ctrl->entity_id,
+                     step == NULL ? 0LL : (long long)((intptr_t)step - (intptr_t)Actor_Update), model->pos[0], model->pos[1],
+                     model->pos[2], ctrl->health);
+        } else if (ctrl->health != seen[i].health) {
+            port_log("watch: %lld: actor %d (enemy %d) health %d to %d", now, i, ctrl->entity_id, seen[i].health,
+                     ctrl->health);
+        }
+        seen[i].known = 1;
+        seen[i].step = step;
+        seen[i].health = ctrl->health;
+    }
+}
+
+static void watch_spells(long long now) {
+    for (int i = 0; i < SPELLS; i++) {
+        const Spell *spell = &menu_spell_slots[i];
+        int fresh = spell->active && slot_kind[i] != spell->spell_id + 1;
+        long long who = ACTORS;
+
+        slot_kind[i] = spell->active ? spell->spell_id + 1 : 0;
+        if (!fresh || spell->spell_id >= KINDS) {
+            continue;
+        }
+        if (spell->owner >= active_actor_slots && spell->owner < active_actor_slots + ACTORS) {
+            who = spell->owner - active_actor_slots;
+        }
+        if (told[who][spell->spell_id] == 0 || now - told[who][spell->spell_id] > QUIET) {
+            port_log("watch: %lld: spell %d of %s %lld at %.0f,%.0f,%.0f", now, spell->spell_id,
+                     who == ACTORS ? "the player or nobody" : "actor", who == ACTORS ? 0 : who, spell->pos[0], spell->pos[1],
+                     spell->pos[2]);
+            told[who][spell->spell_id] = now;
+        }
+    }
+}
+
+void port_dev_watch(void) {
+    static s16 health;
+    long long now = (long long)port_vblank_count();
+
+    if (stage != current_stage_id) {
+        stage = current_stage_id;
+        memset(seen, 0, sizeof(seen));
+        memset(told, 0, sizeof(told));
+    }
+    watch_actors(now);
+    watch_spells(now);
+    if (game_work_state.cur_hp < health) {
+        port_log("watch: %lld: the player's health %d to %d", now, health, game_work_state.cur_hp);
+    }
+    health = game_work_state.cur_hp;
+}

@@ -58,6 +58,7 @@ typedef struct {
     int invincible;  /* --invincible: neither dies nor runs out of magic */
     int give_all;    /* --give all */
     int float_check; /* --float-check: port/dev/float_check.c */
+    int watch; /* --watch: port/dev/watch.c */
     int list_stages; /* --list-stages */
     int console;     /* --console: port/dev/console.c */
     const char *dump_state; /* --dump-state: port/dev/state_dump.c */
@@ -79,6 +80,8 @@ int dev_option_action(const char *text, DevAction *action); /* WHEN:VERB[:...], 
 int port_dev_list_stages(void);
 /* Lets the calling thread's float operations trap that the EE answers otherwise; again each frame. */
 void port_dev_float_check(void);
+/* --watch, each frame of play */
+void port_dev_watch(void);
 /* What the game knows of its sounds, for a recording (port_sound_describe). */
 void port_dev_describe_sounds(void (*line)(const char *text));
 /* --dump-state, at the end of the run */

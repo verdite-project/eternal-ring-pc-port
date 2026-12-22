@@ -1,0 +1,22 @@
+# Stage 90 with 13.6: the lift, the forge's own menu (left without a ring made), and the middle: stage 23's first scene,
+# which ends in stage 19
+stage 90
+now press:up:60
+until free = 0 within 600
+until free = 1 within 3000
+wait 400
+walk 0 80 20
+face 0 276
+now press:l2:18
+wait 40
+press cross@4
+until menu != 0 within 9000
+press circle@40 circle@80 circle@120
+until menu = 0 within 600
+until free = 1 within 9000
+walk 0 -2600 40
+until stage = 19 within 20000
+until free = 1 within 3000
+check flag23.1 = 1
+save 0
+end
