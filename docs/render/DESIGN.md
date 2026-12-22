@@ -76,7 +76,11 @@ for the blend (not on every GPU, and the sum still ends at 1), a capture for the
   cases. Unused textures are dropped after some seconds.
 - This is a decoder, not a GS: no pixel is ever drawn into it.
 - All textures are RGBA8 in one bindless array, holes marked by alpha 255 as on the disc.
-- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours.
+- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours. The
+  disc's own rule for the smaller copies goes by distance alone and was made for 640x224. Measured on the boat scene's
+  cliffs against a picture of 6400x4480 made small (root mean square, levels of 255, where the disc's rule takes a
+  smaller copy; four moments): ours 2.0 to 2.5 at 2x, no smaller copies 3.5 to 4.0 (it speckles), the disc's rule 5.4 to
+  8.6 (it blurs); at 4x 0.4 to 0.5, 0.7 to 0.9 and 3.8 to 6.7. (The disc's rule with our copies, not its own.)
 
 ## Depth
 

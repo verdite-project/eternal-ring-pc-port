@@ -15,7 +15,8 @@ STARTING
       { "disc": "D:/Games/Eternal Ring.iso" }
 
   --help lists the options. Windows 10 or 11, or Linux with glibc 2.35 or later (Ubuntu 22.04, Debian 12), 64-bit.
-  "--renderer native" draws with the graphics card (Vulkan 1.3). It is being worked on.
+  The picture is drawn by the graphics card, with Vulkan 1.3. Where that does not start, the game says so and the
+  processor draws, slowly: a newer graphics driver may be all it needs. The menu chooses too (Graphics, Renderer).
 
 KEYS (all can be changed in the menu that F1 opens)
   W A S D            Walk, step aside

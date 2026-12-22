@@ -110,7 +110,8 @@ static void flush_at_exit(void) {
     (void)port_settings_flush();
 }
 
-/* --renderer goes before the setting, and a renderer this build has not leaves gs.c its own default */
+/* --renderer goes before the setting, whose default is the native one. A renderer this build has not leaves gs.c the
+   first of its own. */
 static int renderer_chosen;
 
 void port_settings_renderer_is(const char *name) {
@@ -126,15 +127,13 @@ int port_settings_chose_renderer(void) {
 }
 
 static void choose_renderer(void) {
-    const PortSettingInfo *info = port_setting_info(SETTING_RENDERER);
     int value = port_setting(SETTING_RENDERER);
 
     port_settings_renderer_is(port_options.renderer);
-
-    if (port_options.renderer != NULL || value == info->standard) {
+    if (port_options.renderer != NULL) {
         return;
     }
-    for (const PortSettingName *n = info->names; n->name != NULL; n++) {
+    for (const PortSettingName *n = port_setting_info(SETTING_RENDERER)->names; n->name != NULL; n++) {
         if (n->value == value && port_gs_has_renderer(n->name)) {
             port_options.renderer = n->name;
             renderer_chosen = 1;

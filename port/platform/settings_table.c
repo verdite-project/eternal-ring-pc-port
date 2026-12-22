@@ -22,7 +22,7 @@ static const PortSettingName taps[] = {{"off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 
 static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_DISC] = {"disc", SETTING_IS_TEXT, 0, 0, 0, 0, SETTING_AT_NEXT_START, NULL},
 
-    [SETTING_RENDERER] = CHOICE("graphics.renderer", PORT_RENDERER_SOFT, SETTING_AT_NEXT_START, renderers),
+    [SETTING_RENDERER] = CHOICE("graphics.renderer", PORT_RENDERER_NATIVE, SETTING_AT_NEXT_START, renderers),
     /* the picture drawn: a multiple of the PS2's 448 lines, or the window's own */
     [SETTING_RESOLUTION] = {"graphics.resolution", SETTING_IS_NUMBER, 1, 10, 1, PORT_RESOLUTION_WINDOW, SETTING_AT_ONCE,
                             resolutions},

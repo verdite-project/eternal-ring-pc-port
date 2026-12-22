@@ -60,4 +60,5 @@ Kept current by each pull request.
 | Quick saves, save states | F2 and F4, anywhere in play, in the game's own save ([QUICK_SAVES.md](QUICK_SAVES.md)); F5 and F7, the exact moment, for the program that made it ([SAVE_STATES.md](SAVE_STATES.md)) |
 | Movies | done: all six play with picture and sound, in the software reference and the native renderer ([MOVIES.md](MOVIES.md)); the sound not judged by ear yet |
 | Game data | every data symbol the C leaves undefined has storage, filled from the disc at start ([GAME_DATA_SYMBOLS.md](GAME_DATA_SYMBOLS.md)) |
+| Native renderer | the default: every kind of draw, movies and menus; stages held against the software reference all round and in fights, what differs is named ([BRIDGE.md](render/BRIDGE.md)); seen on NVIDIA only, on a screen by nobody yet |
 | Software reference renderer | complete; checked against paraLLEl-GS on recordings of Eternal Ring (title, boat, 17 stages, spells, menu, movie): what differs is rounding and ties, none shown to be its fault; replay and compare tools ([SOFT_RENDERER.md](SOFT_RENDERER.md)) |
