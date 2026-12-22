@@ -17,6 +17,7 @@ import re
 import shutil
 import sys
 import time
+import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from console import Ended, Game, effects  # noqa: E402
@@ -1437,8 +1438,8 @@ def keep_and_return(c, g, name, away):
     c.same(different, {}, f"{name}: the game's numbers")
     c.same(g.shown(), texts, f"{name}: the page")
     c.texts(g, f"state-{name}", overlap=None)
-    c.check(not (g.folder / "data" / "quick_saves").exists() or
-            not list((g.folder / "data" / "quick_saves").rglob("*.er*")), f"{name}: a quick save was written")
+    c.check(not (g.folder / "data" / "quicksaves").exists() or
+            not list((g.folder / "data" / "quicksaves").rglob("*.er*")), f"{name}: a quick save was written")
 
 
 @case
@@ -1556,6 +1557,292 @@ def menu_sounds(c):
         for i, ((at, key), (until, _)) in enumerate(zip(pressed, pressed[1:])):
             want = [] if key[0] == "-" else [heard[key]]
             c.same([e for v, bank, e in asked if at <= v < until and bank == 0], want, f"{name}, press {i}, {key}")
+
+
+@case
+def report(c):
+    """the port's menu, Make a Report: what is in the zip, of a moment in play and of one in a shop"""
+    for name, there in (("play", True), ("shop", False)):
+        with c.game("--start-stage", 5, part=name, env={"ER_REPORT_NO_OPEN": "1"}) as g:
+            g.begin()
+            if not there:
+                open_shop(c, g, 5)
+            for key in ("player_menu", "menu.page.report", "menu.confirm"):
+                g.tell(f"key {key}")
+            folder = g.folder / "data" / "reports"
+            zips = []
+            for _ in range(60):
+                g.run(10)
+                zips = list(folder.glob("*.zip.url.txt"))
+                if zips:
+                    break
+            if not zips:
+                c.check(False, f"{name}: no report")
+                continue
+        with zipfile.ZipFile(str(zips[0])[:-len(".url.txt")]) as report:
+            files = {file: report.read(file) for file in report.namelist()}
+        want = {"README.txt", "system.txt", "environment.txt", "game.txt", "not-here.txt"}
+        c.same(set(files), want | ({"saves/quick-now.erquick"} if there else set()), f"{name}: what is in it")
+        c.check(b"Where: Stage 5 (" in files["game.txt"], f"{name}: where: {files['game.txt'][:80]}")
+        c.same(b"No quick save of this moment: a menu is open" in files["not-here.txt"], not there, f"{name}: what is not")
+        c.same(list(folder.glob("*.parts")), [], f"{name}: nothing is left over")
+
+
+@case
+def cheats(c):
+    """the port's menu, Cheats: what is given, no HP lost, taken to another place, and all only once in play"""
+    def menu(g, *keys):
+        for key in ("player_menu", "menu.page.cheats", *(f"menu.{k}" for k in keys), "menu.close"):
+            g.tell(f"key {key}")
+
+    down = ["down"]
+    with c.game("--start-stage", 5, "--set", "menu.show_cheats=true") as g:
+        g.begin()
+        g.do("hurt:10")
+        g.run(20)
+        hurt = g.state["hp"]
+        c.check(0 < hurt < g.state["max_hp"], f"hurt without the cheat: {hurt}")
+        menu(g, "confirm")
+        g.run(10)
+        g.do("hurt:30000")
+        g.run(20)
+        c.same((g.state["hp"], g.state["death"]), (g.state["max_hp"], 0), "invincible")
+        before = {t: list(g.state[t]) for t in ("items", "weapons", "rings", "gems")}
+        open_shop(c, g, 5)
+        menu(g, *down * 8, "confirm")
+        g.run(30)
+        c.same({t: list(g.state[t]) for t in before}, before, "nothing given while a shop is open")
+        g.press("circle", then=60)
+        c.check(g.until(lambda s: sum(s["gems"]) > 0, 300), "given once the shop is left")
+        names = g.names
+        named = {t: [i for i, n in enumerate(names[t]) if i > 0 and n["name"] and n["name"].isascii()] for t in before}
+        for table, most, first in (("weapons", 1, 1), ("rings", 1, 1), ("items", 99, 51), ("gems", 99, 1)):
+            want = list(before[table])
+            for i in named[table]:
+                if i >= first and not (table == "rings" and i > 100):
+                    want[i] = max(want[i], most)
+            c.same(list(g.state[table]), want, f"everything: {table}")
+        menu(g, *down, "right", *down, *down, "confirm")
+        c.check(g.until(lambda s: s["stage"] != 5, 900), "teleport")
+        c.same(g.state["hp"], g.state["max_hp"], "and still well")
+
+
+def where(c, g, text):
+    """a place on a text that is shown, or at a pair of numbers"""
+    if isinstance(text, tuple):
+        return text
+    for t in g.texts:
+        if t.text.strip() and (t.text.strip() == text.strip() or text.strip() in t.text):
+            return t.x + 14, t.y + 5
+    c.check(False, f"{text!r} is not shown: {g.shown()}")
+    return 1, 1
+
+
+def point(c, g, text, then=20):
+    g.tell("point %d %d" % where(c, g, text))
+    g.run(then)
+
+
+def click(c, g, text, then=20, button="left"):
+    g.tell("point %d %d" % where(c, g, text))
+    g.tell(f"click {button}")
+    g.run(2)
+    g.tell("release")
+    g.run(then)
+
+
+def wheel(g, notches, then=20):
+    g.tell(f"wheel {notches}")
+    g.run(then)
+
+
+@case
+def mouse_menu(c):
+    """the menu, its settings and its lists by the mouse alone"""
+    with c.game("--start-stage", 90, *give({n: 2 for n in range(1, 30)})) as g:
+        g.begin()
+        names = g.names
+        g.press("start", then=40)
+        main, second = names["menus"][0], names["menus"][4]
+        point(c, g, main[3])
+        c.same(g.state["page"], MAIN, "pointing chooses nothing")
+        click(c, g, main[3], then=60)
+        c.texts(g, "settings", *second)
+        click(c, g, second[0], then=70)
+        c.same(g.state["page"], OPTIONS, "the options")
+        for text, name in (("Walk effect", "walk_bob"), ("DUALSHOCK Vibration", "rumble"),
+                           ("DUALSHOCK 2 Analog", "analog"), ("Ring Display", "ring_window")):
+            start = g.state[name]
+            click(c, g, text)
+            c.same(g.state[name], int(start == 0), f"{name} by a click")
+            if name != "analog" or g.state[name] == 0:
+                click(c, g, text)
+        for x, end in ((0x194 + 26 + 126, 15), (0x194 + 26 + 1, 0), (0x194 + 26 + 60, 7)):
+            g.tell(f"point {x} {0x58}")
+            g.tell("click left")
+            g.run(60)
+            c.same(g.state["sensitivity"], end, "sensitivity by its bar")
+            g.tell("release")
+        g.set("gauge", 30)
+        g.run(4)
+        point(c, g, "30 %")
+        wheel(g, 3)
+        c.same(g.state["gauge"], 45, "the gauges by the wheel")
+        click(c, g, "45 %")
+        c.same(g.state["gauge"], 40, "the gauges by a click left of the middle")
+        click(c, g, (1, 1), button="right", then=60)
+        c.same(g.state["page"], MAIN, "back by the right button")
+        click(c, g, main[3], then=60)
+        click(c, g, second[1], then=70)
+        c.same(g.state["page"], SOUND, "the sound settings")
+        click(c, g, "Output Settings")
+        c.same(g.state["mono"], 1, "mono by a click")
+        click(c, g, "Output Settings")
+        for i in range(2):
+            for x, end in ((0x170 + 2, 0), (0x170 + 104, 16), (0x170 + 207, 32)):
+                g.tell(f"point {x} {0x40 + i * 0x14 + 6}")
+                g.tell("click left")
+                g.run(90)
+                c.same(g.state["volume"][i], end, f"volume {i} by its bar")
+                g.tell("release")
+        click(c, g, (1, 1), button="right", then=60)
+        click(c, g, main[3], then=60)
+        click(c, g, second[2], then=70)
+        c.same(g.state["page"], CONTROLLER, "the controller's page")
+        for x, kind in ((0x234, 1), (0x234, 2), (0x44, 1), (0x44, 0)):
+            click(c, g, (x, 0x28), then=50)
+            c.same(g.state["buttons"], kind, "the controller's type by its arrows")
+        click(c, g, (1, 1), button="right", then=60)
+        # a list longer than its page
+        click(c, g, main[0], then=60)
+        click(c, g, "Items", then=70)
+        rows = g.state["rows"]
+        c.check(rows > 12, f"{rows} things in the bag")
+        g.tell("point 1 1")
+        wheel(g, -8, then=30)
+        wheel(g, -8, then=30)
+        c.same(g.state["row"], 16, "the list by the wheel")
+        c.check(g.state["top"] > 0, "the list goes on with it")
+        for _ in range(4):
+            click(c, g, (1, 1), button="right", then=60)
+        c.check(g.until(lambda s: s["paused"] == 0, 300), "back in play")
+
+
+@case
+def mouse_shop(c):
+    """bought and paid by the mouse alone"""
+    with c.game("--start-stage", 5, *give({500 + g: 3 for g in GEMS})) as g:
+        g.begin()
+        open_shop(c, g, 5)
+        names, start = g.names, g.state
+        wares = goods(names, 0)
+        shown = [t for t in g.texts if t.text.strip() == wares[1][0].strip()]
+        c.check(shown, "the second of the wares is shown")
+        y = shown[0].y + 5
+        for times, want in ((1, 1), (2, 3)):
+            for _ in range(times):
+                click(c, g, (510, y), then=10)
+            c.same(g.state["gems_needed"], want * wares[1][2], "more by a click on its number's right")
+        click(c, g, (480, y), then=10)
+        c.same(g.state["gems_needed"], 2 * wares[1][2], "less on its left")
+        g.tell(f"point 490 {y}")
+        wheel(g, -1)
+        need = wares[1][2]
+        c.same(g.state["gems_needed"], need, "less by the wheel")
+        click(c, g, wares[1][0], then=40)
+        c.same(g.state["rows"], 26, "gems to pay with")
+        point(c, g, names["gems"][1]["name"])
+        for _ in range(60):
+            if g.state["gems_selected"] == need:
+                break
+            before = g.state["gems_selected"]
+            row = g.state["row"] - g.state["top"]
+            click(c, g, (510, 0x60 + 20 + row * 14 + 5), then=10)
+            if g.state["gems_selected"] == before:
+                g.tell("point 1 1")
+                wheel(g, -1, then=8)
+        c.same(g.state["gems_selected"], need, "gems chosen")
+        g.press("cross", then=12)
+        point(c, g, "Yes")
+        point(c, g, "No")
+        click(c, g, "Yes", then=90)
+        c.same(g.state["bought"], start["bought"] + 1, "things bought")
+        click(c, g, (1, 1), button="right", then=20)
+        c.check(g.until(lambda s: s["menu"] == 0 and s["paused"] == 0, 1200), "back in play")
+
+
+@case
+def mouse_forge(c):
+    """a ring made, and the collection, by the mouse alone"""
+    with c.game("--start-stage", 90, *give({501: 9, 502: 9, 301: 2, 341: 1})) as g:
+        g.begin()
+        open_forge(c, g)
+        names = g.names
+        titles = names["menus"][20]
+        click(c, g, titles[0], then=60)
+        start = g.state
+        click(c, g, (160 + 60, 32 + 9 + 5), then=60)  # (the ring to change)
+        for x, y in ((60, 80), (30, 114), (370, 80)):
+            click(c, g, (x + 40, y), then=30)
+            click(c, g, (200, 46), then=30)  # (the first gem)
+        c.same(g.state["gems"][1], start["gems"][1] - 3, "three gems in their places")
+        point(c, g, (420, 148))
+        c.same(g.state["forge_slot"], 5, "the place that is pointed at")
+        click(c, g, "Reset")
+        c.same(g.state["gems"][1], start["gems"][1], "Reset, by its picture")
+        for x, y in ((60, 80), (370, 80)):
+            click(c, g, (x + 40, y), then=30)
+            click(c, g, (200, 46), then=30)  # (the first gem)
+        click(c, g, "Combine", then=30)
+        c.texts(g, "ask", "Is this thy wish?")
+        click(c, g, "Back", then=30)
+        click(c, g, "Combine", then=30)
+        for t in g.texts:
+            if t.text.strip() == "Combine" and t.y < 120:
+                click(c, g, (t.x + 14, t.y + 5), then=30)
+                break
+        c.check(g.until_text("acquired", 3000), "a ring made")
+        g.press("cross", then=60)
+        c.same(sum(g.state["rings"]), sum(start["rings"]), "one ring for another")
+        click(c, g, titles[2], then=60)
+        point(c, g, (80 + 5 * 32 + 9, 28 + 2 * 16 + 6))
+        c.same(g.state["forge"], 3, "the collection")
+        for at in range(41, 45):  # (the ring of 41 to 44 there is, in the third row)
+            click(c, g, (80 + (at - 41) * 32 + 9, 28 + 2 * 16 + 6), then=60)
+        c.texts(g, "detail", names["rings"][41]["name"])
+        g.press("circle", then=20)
+        c.same(g.state["forge"], 3, "back from the ring's page")
+        click(c, g, "Back", then=40)
+        c.same(g.state["forge"], 0, "left it, by its picture")
+
+
+@case
+def mouse_saves(c):
+    """a save, and one loaded from the title, by the mouse alone"""
+    with c.game("--start-stage", 90, *saves(c), part="save") as g:
+        g.begin()
+        g.set("level", 33)
+        g.do("save:1", 60)
+        cards = [t.text for t in g.texts if "Slot 1" in t.text or "Slot 2" in t.text]
+        c.check(len(cards) == 2, f"two cards: {cards}")
+        click(c, g, cards[0], then=120)
+        first = [t for t in g.texts if t.text.strip().startswith("No3")] or g.texts[-1:]
+        click(c, g, (first[0].x + 14, first[0].y + 5), then=20)
+        c.texts(g, "ask", "Save?", overlap=None)
+        click(c, g, "Yes", then=120)
+        close_menu(c, g, "saved")
+    with c.game(*saves(c), part="load") as g:
+        g.run(900)
+        for _ in range(30):
+            click(c, g, (300, 168), then=30)  # (Continue; before that the films)
+            if g.until_text("MEMORY CARD Slot 1", 60):
+                break
+        g.run(40)
+        click(c, g, "MEMORY CARD Slot 1", then=150)
+        click(c, g, "LV33", then=20)
+        c.texts(g, "load", "Load?", overlap=None)
+        click(c, g, "Yes", then=60)
+        c.check(g.until(lambda s: s["level"] == 33 and s["paused"] == 0, 3000, 20), "loaded")
 
 
 def main():

@@ -8,9 +8,11 @@
 #include <string.h>
 #include <time.h>
 
+#include "port/card_import.h"
 #include "port/copies.h"
 #include "port/crash.h"
 #include "port/console.h"
+#include "port/cheats.h"
 #include "port/dev_options.h"
 #include "port/disc_check.h"
 #include "port/disc_page.h"
@@ -21,12 +23,16 @@
 #include "port/mc_fault.h"
 #include "port/log_file.h"
 #include "port/log_ring.h"
+#include "port/menu_sounds.h"
 #include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
 #include "port/play_priority.h"
 #include "port/play_input.h"
+#include "port/problem_report.h"
+#include "port/quick_game.h"
 #include "port/quicksave.h"
+#include "port/save_data.h"
 #include "port/savestate.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
@@ -97,6 +103,8 @@ static void usage(FILE *out) {
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
         "  --saves DIR        the memory cards are the folders DIR/mc0 and DIR/mc1 (the data folder's saves/mc0, mc1)\n"
+        "  --import-card F    first, the saves of this game on an emulator's memory card (a .ps2 file, or a folder card of\n"
+        "                     PCSX2) go into free saves of memory card 1; F is only read, no save is replaced\n"
         "  --settings FILE    this run's settings, in place of the data folder's settings.json (docs/SETTINGS.md)\n"
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
@@ -176,7 +184,7 @@ static const char *quick_save_at, *quick_load;
 static const char *state_save_at, *state_load;
 
 /* --shots and --shot-sizes */
-static const char *shots, *shot_sizes;
+static const char *shots, *shot_sizes, *import_card;
 static int hidden_window; /* --window-sizes */
 
 static void bad_option(const char *option, const char *wants, const char *got) {
@@ -222,7 +230,7 @@ static void parse_options(int argc, char **argv) {
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
         {"--quick-load", &quick_load},            {"--shots", &shots},
-        {"--shot-sizes", &shot_sizes},
+        {"--shot-sizes", &shot_sizes},          {"--import-card", &import_card},
         {"--state-save-at", &state_save_at},      {"--state-load", &state_load},
         {"--record-gs", &port_options.record_gs},
         {"--dump-state", &dev_options.dump_state},
@@ -393,6 +401,46 @@ static void run_without_window(void) {
     port_options.headless = 1;
 }
 
+/* --import-card; the player menu's Gameplay page does the same (port/ui/card_saves.cpp) */
+static void import_saves(const char *from) {
+    PortCardSaves *saves = calloc(1, sizeof(*saves));
+    const char *folder = port_card_folder(0);
+    PortCardResult result;
+
+    if (saves == NULL || folder == NULL) {
+        PORT_FATAL("--import-card: there is no memory card 1");
+    }
+    result = port_card_read(from, port_save_whole, saves);
+    if (result != PORT_CARD_OK) {
+        fprintf(stderr, "--import-card: %s: %s\n", from, port_card_problem(result));
+        exit(2);
+    }
+    for (int i = 0; i < saves->count; i++) {
+        const PortCardSave *save = &saves->saves[i];
+        const int held = save->whole ? port_card_held_in(folder, save) : -1;
+        const int line = save->whole && held < 0 ? port_card_import(folder, save) : -1;
+
+        if (!save->whole) {
+            port_log("card import: save %d is damaged", save->number + 1);
+        } else if (held >= 0) {
+            port_log("card import: save %d is there already, as save %d", save->number + 1, held + 1);
+        } else if (line >= 0) {
+            port_log("card import: save %d (level %d, %s) is save %d now", save->number + 1, save->level,
+                     port_save_place(save->area), line + 1);
+        } else {
+            port_log("card import: save %d: no free save, or it could not be written", save->number + 1);
+        }
+    }
+    for (int i = 0; i < saves->others && i < PORT_CARD_OTHERS; i++) {
+        port_log("card import: not for this version of the game: %s", saves->other_names[i]);
+    }
+    if (saves->count == 0) {
+        port_log("card import: no saves of this game on it");
+    }
+    port_card_free(saves);
+    free(saves);
+}
+
 /* A PORT_FATAL in a played run: the page with the reason, or a box where there can be none */
 static void say_fatal(const char *text) {
     if (!port_crash_page(text)) {
@@ -465,6 +513,9 @@ int main(int argc, char **argv) {
     if (!port_data_init(read_disc, NULL)) {
         PORT_FATAL("the game's data: %s", port_data_error());
     }
+    if (import_card != NULL) {
+        import_saves(import_card);
+    }
     if (dev_options.list_stages) {
         return port_dev_list_stages();
     }
@@ -492,6 +543,9 @@ int main(int argc, char **argv) {
     }
     /* a headless run is silent */
     port_sound_describe = port_dev_describe_sounds;
+    port_menu_sound_play = port_game_menu_sound;
+    port_report_here = port_quick_here;
+    port_cheat_stages = port_cheats_stages;
     if (dev_options.console) {
         port_console_start();
     }

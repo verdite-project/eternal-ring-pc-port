@@ -33,7 +33,7 @@ retail compiled their printing out, and none of them chooses a stage or gives th
 - `--route FILE` walks by itself: it looks at the game's floors, walls and people for a way, and presses the pad's
   buttons to go it, nothing else. One a line: `stage N` (wait until that stage is being played), `walk X Z [NEAR [FLOOR]]`
   (FLOOR: the height of the floor to arrive on, where storeys lie over each other),
-  `meet X Z [NEAR]` (the same, or until a scene begins on the way), `face X Z`, `use prop|actor|item N` (goes there and presses cross), `use drop ID` (takes the
+  `meet X Z [NEAR]` (the same, or until a scene begins on the way), `drop X Z` (straight on, over an edge), `face X Z`, `use prop|actor|item N` (goes there and presses cross), `use drop ID` (takes the
   thing of kind ID that an enemy left), `talk` (cross until the player is free again),
   `fight on|well|off` (what comes near is fought; `well` casts the worn ring and eats herbs too), `press B[+B][@LATER] ...`, `wait N`, `controls modern` (from there on it plays by
   the port's own actions and the mouse, as `--act` and `--mouse`); `#` starts a comment. It stops the
@@ -42,17 +42,18 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   `use KIND N item ID` uses an item of the bag on it instead, as the menu's item page does when it closes.
 - A route also takes these, for longer chains (port/dev/story.c): `do VERB...` (any action of `--do`, once the player is
   free) and `now VERB...` (at once), `check NAME OP N`, `until NAME OP N [within V]` (presses cross through what is said
-  meanwhile), `boss ACTOR [spells] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low),
-  `item ID` (uses it on nothing), `ring SLOT ID` (6 to 10: the rings only worn) (wears one the player has), `level N` (gives the experience for it), `hour N` (sets the game's clock),
-  `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save), `die [within V]` (stands there
-  until something has killed the player; the lines after it are for the game begun next), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
+  meanwhile), `boss ACTOR [spells|stand] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low;
+  `spells`: only casts, from where it can; `stand`: stays where it is), `shoot ACTOR until COND` (casts at it from range),
+  `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has; slots 6 to 10 are the rings only worn), `level N` (gives the experience for it), `hour N` (sets the game's clock),
+  `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save; asked for again while it is refused), `die [within V]` (stands
+  there until something has killed the player; the lines after it are for the game begun next), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
   `awakeI`, `statusI` of actor I, `stage`, `free`, `level`, `hp`, `menu`, `message`. What does not come true in time
   stops the program with the state it was in.
 - `--float-check` logs each place that does a float operation the EE answers otherwise than SSE (a division by zero, a
   NaN, a number too large for an int). Use it with the sanitizer build: an optimised build converts whole vectors, and
   what is in their unused lanes counts too.
-- `--watch` logs what enemies do: each new function an enemy's controller runs, each kind of spell it casts, and the health
-  it and the player lose. `tools/watch_names.py EXE LOG` puts the functions' names in. For fights with bosses: an attack
+- `--watch` logs what enemies do: each new function an enemy's controller runs, each kind of spell it casts, the health
+  it and the player lose, and where the player's own spells end. `tools/watch_names.py EXE LOG` puts the functions' names in. For fights with bosses: an attack
   that never ends, or one that never comes, shows there and not in who wins.
 - `--draw-for-dumps` lets the software renderer draw only what the pictures of `--dump-frames` need. Not for pictures
   of menus: the game copies the frame it drew when a menu opens, and that one was skipped, so what is behind the
@@ -177,14 +178,33 @@ game's 2,765 functions 566 were never entered:
 |---|---|---|
 | The card | `McSave_ShowInsertCard`, `McSave_ShowNoCard` | they are for a PlayStation card or a PocketStation in the slot, which the port never says there is |
 | | `McSave_ShowFormatFailed` | no fault for it can be asked for; a card of the port's is always formatted |
-| Enemies and their attacks | the drake with its breath, wind zones, `Flyer_DiveDrop`, some reactions of wyverns, stalkers and guardians to a blow, the turns of `model_combat_*` | no fight brought them about |
-| Spells | `FanBolt*`, `ForwardShockwave_Update`, `WaveSpell_*`, `ClusterSpell_*`, `BurstSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update` | none of the 127 rings casts them. Probably enemies that did not here |
+| Enemies and their attacks | wind zones, `Flyer_DiveDrop`, some reactions of stalkers and guardians to a blow, the turns of `model_combat_*` | no stage has the wind zones; no fight brought the others about |
+| Spells | `FanBolt*`, `WaveSpell_*`, `ClusterSpell_*`, `BurstSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update` | none of the 127 rings casts them, and no enemy was found that does: see below |
 | Particles and effects | `Particle_UpdateRingBurst`, `Particle_UpdateFlyFade`, `Particle_UpdateGlide`, `Particle_UpdateArc` and others | probably of those same spells |
 | Scenes | the camera aimed at someone (`ScriptCameraAim_*`), things that spin (`ScriptOp_Spin*`), `ScriptOp_StopAllVms` | no script that ran asks for them |
 | The native renderer's hooks | `NativeModel_*` | they need a renderer |
 
 Of the menus, the shops, the ring forge, the levels, the ailments and the player's death nothing else is left in this list. A
 function that was entered is not thereby tested in all it does.
+
+Since then the end of the game was played with `--routes finale` and some fights beside it, and looked at in both renderers.
+The numbers above are from before that. Of what the list had as probably the bosses':
+
+- **Seen:** the orb of 23 with its children, its shots, sweep and charge; the winged boss's volley and its beam (`HeldOrbSpell`);
+  the drake of 12 with its breath; the diving boss of 18; the first boss's wave (`ForwardShockwave`); the burning
+  blade that ring 320 gives (`BeamEffect`); the death camera.
+- **No caller found:** about 70 functions. The enemies' and the rings' spells are 176 records on the disc, and a kind of
+  spell is cast by a record, by its number in the code, or by a stage's script. Kinds 3, 20, 21, 31, 32, 35, 40 to 42, 44,
+  97, 126, 127 and 141 have none of these (`TripleRingSpell`, `ClusterSpell`, `WaveSpell`, `RadialBurstSpell`,
+  `WindBladeSpell` and others). This was found by reading, not by running.
+- **A record has them, no caller of the record was found:** `FanSpell` with `FanBolt` (1), `StarShotSpell` (166, 173).
+- **Scripts ask for them, not yet seen:** kinds 94 and 95 in stage 12, particle 37 in stage 0.
+- **No stage has the enemy:** 16, 25 and 49 (the wind zones).
+- The winged boss's flinch: a blow at level 99 with weapon 208 is not hard enough for it.
+
+A number compared with an exact value after a sine, a root or a sum was looked for in all of the game: where it ends or starts
+something. Two such places hung on the library's rounding, the orb's sweep and `Sentinel_TurnAndHop`; both go on since the
+sines are rounded to the nearest number. The others count whole steps or have a margin.
 
 ## Found on the way
 

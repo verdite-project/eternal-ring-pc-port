@@ -23,6 +23,8 @@ void port_window_pixels(int *width, int *height);
 void port_window_present(const PortGsFrame *frame);
 /* Its events alone, as port_window_present does them. */
 void port_window_events(void);
+/* The picture's shape, at least 4:3: the native renderer's word to the window, for where the mouse is in the picture. */
+extern float port_window_picture_shape;
 /* While the window holds the mouse in play: how far it moved, for port_play_mouse_motion. 0 when it does not. */
 int port_window_read_mouse(void);
 /* For a test: a key, a notch of the wheel or a button of a made-up controller, named as a binding is ("key:Escape",
@@ -47,6 +49,10 @@ void port_window_resize(int width, int height);
 void port_window_quit(void);
 /* 1: SDL has been told to use a driver that shows nothing (a test): nobody would click a box or a page away. */
 int port_window_unseen(void);
+/* The screens, the window, the sound's device and the controllers, a line each, for a problem report */
+void port_window_describe(char *out, size_t size);
+/* A web page or a folder (file://) opened by the system: 1 when it is. Never in a run nobody sees (port_window_unseen). */
+int port_window_open_link(const char *link);
 /* A last word to the player before the program ends: in a box over the window, in the log without a visible one. */
 void port_window_say(const char *text);
 /* The same before there is a window too, and not logged: for a player's PORT_FATAL (port/host.h) */

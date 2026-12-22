@@ -1,0 +1,23 @@
+#! --frames 60000
+# Stage 18: the lift to the roof, where the boss (actor 0) flies between three places round it: for some 700 of each 1400
+# vblanks it stays at one, within reach of a spell from the roof's edge and of no weapon. Then the key (item slot 0, kind
+# 7) and the lift down (18.22)
+level 34
+do give:56:20
+do give:344
+ring 1 344
+fight well
+safe on
+controls modern
+meet -1200 1800 40 -4250
+until free = 1 within 9000
+boss 0 spells within 40000
+until free = 1 within 9000
+use item 0
+until have7 = 1
+until free = 1 within 9000
+meet -1200 1800 40 -7840
+until free = 1 within 9000
+until flag18.22 = 1
+save 0
+end

@@ -1,0 +1,22 @@
+#! --frames 140000
+# Stage 17: the chest at its far end (prop 2, 17.5) holds the key of kind 8. By the entrance somebody speaks
+# First down to the foot of the tower, where the key of kind 7 opens door 2 (18.2), behind which stage 17 lies
+safe on
+fight well
+walk -1200 -1700 60 0
+use prop 2 item 7
+until flag18.2 = 1
+walk -1200 -4250 40
+stage 17
+until free = 1 within 3000
+level 36
+fight on
+safe on
+meet -5130 6560 30
+talk
+use prop 2
+until flag17.5 = 1
+use item 0
+until have8 = 1
+save 0
+end

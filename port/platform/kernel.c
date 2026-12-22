@@ -25,12 +25,14 @@
 #include <string.h>
 
 #include "port/dev_options.h"
+#include "port/game_speed.h"
 #include "port/host.h"
 #include "port/hold.h"
 #include "port/host_keys.h"
 #include "port/pacing.h"
 #include "port/platform.h"
 #include "port/play_input.h"
+#include "port/problem_report.h"
 #include "port/quicksave.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
@@ -325,8 +327,13 @@ static void zone_resume(void) {
 /* Until the vblank is due on the wall clock (not with --fast): port/include/port/pacing.h */
 static void pace(void) {
     static ZoneId zone;
-    double now = port_wall_seconds(), wait = port_pacing_step(&pacing, now), until = now + wait;
-    int zoned = wait > 0.0 && port_zone_begin(port_zone_named(&zone, "vblank: pacing the game's steps", ZONE_WAIT));
+    double now = port_wall_seconds(), wait, until;
+    int zoned;
+
+    port_pacing_speed(&pacing, port_game_speed());
+    wait = port_pacing_step(&pacing, now);
+    until = now + wait;
+    zoned = wait > 0.0 && port_zone_begin(port_zone_named(&zone, "vblank: pacing the game's steps", ZONE_WAIT));
 
     /* (the mouse is read all the while, for pictures that turn with the hand) */
     while ((wait = until - port_wall_seconds()) > 0.0) {
@@ -370,6 +377,7 @@ static void vblank_start(void) {
     port_settings_apply();
     port_host_keys_vblank();
     port_quick_vblank();
+    port_report_vblank();
     port_gs_vblank();
     if (port_hold_while_open()) {
         port_pacing_start(&pacing, port_wall_seconds());

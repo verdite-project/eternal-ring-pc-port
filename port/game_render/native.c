@@ -63,6 +63,7 @@ static RenderSettings settings_for(int width, int height, int is_window) {
 
     s.aspect = shape == PORT_SHAPE_WINDOW ? window_shape(width, height) : shapes[shape];
     s.side_area = port_hud_area_shape(port_setting(SETTING_HUD_AREA));
+    port_window_picture_shape = port_native_packets_too ? 4.0f / 3.0f : s.aspect;
     s.width = s.height = 0; /* (the renderer's own: as large as fits in the window) */
     if (scale != PORT_RESOLUTION_WINDOW) {
         s.height = 448 * scale;
@@ -621,6 +622,22 @@ int port_native_window_picture(uint32_t *rgba, int width, int height) {
 
 int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
     return port_native_picture_at(1.0f, strict, rgba, width, height);
+}
+
+int port_native_picture_within(int most, uint32_t *rgba, int *width, int *height) {
+    if (!started) {
+        return 0;
+    }
+    if (rgba == NULL) {
+        read_settings();
+        render_picture_size(width, height);
+        if (*height > most) {
+            *width = (int)((float)*width * (float)most / (float)*height + 0.5f);
+            *height = most;
+        }
+        return *width > 0 && *height > 0;
+    }
+    return render_read_picture(1.0f, rgba, *width, *height);
 }
 
 int port_native_picture_at(float t, int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {

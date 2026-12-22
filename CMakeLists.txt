@@ -205,9 +205,9 @@ if(ER_BUILD_GAME)
     endforeach()
     # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game, and the
     # checks of its save data (port/include/port/save_data.h): the port's, on the game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/dev_sound.c port/dev/stage_list.c port/dev/survey.c
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/cheats.c port/dev/dev_sound.c port/dev/stage_list.c port/dev/survey.c
         port/dev/route.c port/dev/story.c port/dev/console.c port/dev/watch.c port/game/quick_game.c port/game/save_data.c
-        port/game/wide_view.c port/game/hud_watch.c)
+        port/game/menu_sounds.c port/game/wide_view.c port/game/hud_watch.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
@@ -239,6 +239,7 @@ add_library(er_port STATIC
     port/dev/float_check.c
     port/dev/state_dump.c
     port/platform/crash_note.c
+    port/platform/card_import.c
     port/platform/copies.c
     port/platform/crash.c
     port/platform/data_dir.c
@@ -254,6 +255,8 @@ add_library(er_port STATIC
     port/platform/hold.c
     port/platform/host_keys.c
     port/platform/fps.c
+    port/platform/cheats.c
+    port/platform/game_speed.c
     port/platform/hud.c
     port/platform/host_time.c
     port/platform/input.c
@@ -268,6 +271,7 @@ add_library(er_port STATIC
     port/platform/pacing.c
     port/platform/play_input.c
     port/platform/play_priority.c
+    port/platform/menu_mouse.c
     port/platform/refresh_clock.c
     port/platform/screen_vblank.c
     port/platform/window_size.c
@@ -286,7 +290,12 @@ add_library(er_port STATIC
     port/platform/vif1.c
     port/platform/vu1.c
     port/report/log_file.cpp
+    port/report/pc_facts.cpp
+    port/report/problem_report.cpp
     port/report/redact.cpp
+    port/report/report_bundle.cpp
+    port/report/report_link.cpp
+    port/report/zip_archive.cpp
     port/math/libvu0.c
     port/sdk/libc_ps2.c
     port/sdk/libcdvd.c
@@ -298,11 +307,13 @@ add_library(er_port STATIC
     port/sdk/sif.c
     port/sdk/sifdev.c
     port/sdk/stubs.c
+    port/standin/save_none.c
     port/standin/state_none.c
     ${CMAKE_BINARY_DIR}/version.c)
 target_include_directories(er_port PUBLIC port/include)
 # the port's SDK stand-ins implement the decomp's SDK headers (sdk/libcdvd.h and the rest)
 target_include_directories(er_port PRIVATE ${ER_SRC}/include)
+target_include_directories(er_port SYSTEM PRIVATE third_party/libchdr) # its miniz (port/report/zip_archive.cpp)
 target_compile_options(er_port PRIVATE -Wall -Wextra -Wshadow)
 find_package(Threads REQUIRED)
 
@@ -365,7 +376,8 @@ target_sources(er_port PRIVATE port/platform/controls_json.c port/platform/play_
 # the window, keyboard and gamepad on SDL3 (without it: headless only)
 find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
-    target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/controls_sdl.c)
+    target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/window_facts.c
+        port/platform/controls_sdl.c)
     target_link_libraries(er_port PRIVATE SDL3::SDL3)
     include(cmake/ui.cmake) # the player menu (port/ui)
 else()
@@ -471,13 +483,14 @@ function(er_test name)
 endfunction()
 if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
-        LIBS er_cjson SDL3::SDL3 m)
+        port/platform/menu_mouse.c LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
         port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c port/platform/input.c port/platform/window_size.c port/platform/fps.c
-        LIBS SDL3::SDL3 er_cjson ${ER_CLOCK_LIBS} m)
+        port/platform/menu_mouse.c LIBS SDL3::SDL3 er_cjson ${ER_CLOCK_LIBS} m)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
+er_test(card_import port/platform/card_import.c port/platform/file_replace.c ARGS ${CMAKE_BINARY_DIR}/card_import_test_files)
 er_test(copies port/platform/copies.c port/platform/data_dir.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/copies_test_files)
 er_test(data_dir port/platform/data_dir.c)
@@ -503,6 +516,16 @@ foreach(name report crash)
     target_link_libraries(${name}_test PRIVATE Threads::Threads)
     add_test(NAME ${name} COMMAND ${name}_test ${CMAKE_BINARY_DIR}/${name}_test_files)
 endforeach()
+target_sources(crash_test PRIVATE port/platform/fiber.c)
+# the problem report's link, zip and files
+add_executable(problem_report_test tests/problem_report_test.cpp port/report/redact.cpp port/report/report_bundle.cpp
+    port/report/report_link.cpp port/report/zip_archive.cpp)
+target_include_directories(problem_report_test PRIVATE port/report)
+target_include_directories(problem_report_test SYSTEM PRIVATE third_party/libchdr)
+target_compile_options(problem_report_test PRIVATE -Wall -Wextra -Wshadow)
+set_target_properties(problem_report_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+target_link_libraries(problem_report_test PRIVATE er_chdr m)
+add_test(NAME problem_report COMMAND problem_report_test ${CMAKE_BINARY_DIR}/problem_report_test_files)
 er_test(mc_path port/sdk/mc_path.c)
 er_test(memcard port/sdk/libmc.c port/sdk/mc_fault.c port/sdk/mc_path.c port/platform/file_replace.c
     ARGS ${CMAKE_BINARY_DIR}/memcard_test.cards)
@@ -510,6 +533,8 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
+er_test(cheats port/platform/cheats.c)
+er_test(game_speed port/platform/game_speed.c)
 er_test(play_input port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c
     LIBS ${ER_CLOCK_LIBS} m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
@@ -517,6 +542,7 @@ er_test(profile LIBS er_profile)
 er_test(quick_history port/platform/quick_history_rules.c)
 er_test(quick_info port/platform/quick_info.c)
 er_test(refresh_clock port/platform/refresh_clock.c LIBS m)
+er_test(menu_mouse port/platform/menu_mouse.c)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
 er_test(state_file port/platform/state_file.c port/platform/lz4_block.c port/platform/file_replace.c

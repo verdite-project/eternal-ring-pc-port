@@ -52,7 +52,8 @@ stage starts in the first and its doors change it, so a load puts the saved laye
 A load moves the player where it would shut them in: from the two upper floors of stage 15 to the foot of their lifts, which
 a script moves that first waits for the player below. The same for a save made in a boss's arena before those were refused,
 in the two stages where there was no way out: in stage 18 the player stands at the foot of the lift to the boss, in stage 13
-the door starts the fight again. The player is told that they do not stand exactly where they saved.
+the door starts the fight again. And in stage 12's altar hall, before the scene at its end: the script that answers that scene
+starts only at the hall's entrance, and without it the game stayed paused for good. The player is told that they do not stand exactly where they saved.
 
 A load is refused in the game's menus and shops, and waits while the stage changes. It is not refused in an event, with
 a message on the screen or while dying.

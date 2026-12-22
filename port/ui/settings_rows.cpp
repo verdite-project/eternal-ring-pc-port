@@ -13,14 +13,17 @@
 #include <iterator>
 #include <optional>
 
+#include "card_saves.hpp"
 #include "key_glyphs.hpp"
 
 extern "C" {
+#include "port/cheats.h"
 #include "port/controls.h"
 #include "port/hud.h"
 #include "port/native.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
+#include "port/problem_report.h"
 #include "port/quick_history.h"
 #include "port/quicksave.h"
 #include "port/savestate.h"
@@ -252,9 +255,17 @@ WindowSize window_size(int index) {
     }
     return size;
 }
+// The one chosen last and what it made: a size that did not fit, or that the list has twice, would else be another's or
+// none's, and the next step begin from there
+struct {
+    int index = -1, width = 0, height = 0;
+} size_chosen;
 int get_window_size() {
     int width = 0, height = 0;
     port_window_size(&width, &height);
+    if (size_chosen.index >= 0 && size_chosen.width == width && size_chosen.height == height) {
+        return size_chosen.index;
+    }
     for (int i = 0; i < int(std::size(window_sizes)); i++) {
         if (window_size(i).width == width && window_size(i).height == height) {
             return i;
@@ -262,11 +273,18 @@ int get_window_size() {
     }
     return -1;
 }
-void set_window_size(int index) { port_window_resize(window_size(index).width, window_size(index).height); }
+void set_window_size(int index) {
+    port_window_resize(window_size(index).width, window_size(index).height);
+    size_chosen.index = index;
+    port_window_size(&size_chosen.width, &size_chosen.height);
+}
 void describe_window_size(int, char *out, size_t size) {
     int width = 0, height = 0;
     port_window_size(&width, &height);
-    std::snprintf(out, size, "%d x %d", width, height);
+    out[0] = 0; // (a run without a window)
+    if (width > 0) {
+        std::snprintf(out, size, "%d x %d", width, height);
+    }
 }
 bool windowed() { return port_window_is_open() != 0 && port_window_fullscreen() == 0; }
 
@@ -933,7 +951,22 @@ void state_load() {
     port_ui_toggle();
 }
 
+constexpr Choice game_speeds[] = {{"1x", 100}, {"1.25x", 125}, {"1.5x", 150}, {"1.75x", 175}, {"2x", 200}};
+
+// Saves from an emulator's memory card (card_saves.hpp): a row for each that is on it
+constexpr Choice card_choices[] = {{"Memory Card 1", 0}, {"Memory Card 2", 1}};
+template <int Save> SettingRow card_save_row() {
+    static_assert(Save < CARD_SAVES);
+    return {card_save_label(Save), card_save_help(Save), RowKind::action, {}, {}, nullptr, nullptr,
+            [] { card_save_import(Save); }, [](int, char *out, size_t size) { card_save_state(Save, out, size); },
+            [] { return card_save_listed(Save); }, [] { return card_save_importable(Save); }, card_save_note};
+}
+
 const SettingRow gameplay_rows[] = {
+    {"Game Speed",
+     "How fast the game goes while you play. Everything is faster alike: you, the creatures and the time of day.\nMessages, "
+     "menus, scenes, music and sounds are as before.",
+     RowKind::choice, game_speeds, {}, get<SETTING_GAME_SPEED>, set<SETTING_GAME_SPEED>},
     {"Quick Saves", "", RowKind::heading},
     {"Slot",
      "The slot that the quick save keys and the rows below use.\nA quick save is the game's own save, made where you "
@@ -958,11 +991,41 @@ const SettingRow gameplay_rows[] = {
      RowKind::action, {}, {}, nullptr, nullptr, state_save, nullptr, nullptr, nullptr, state_note},
     {"Load State", "Closes this menu and goes back to that very moment.", RowKind::action, {}, {}, nullptr, nullptr,
      state_load, nullptr, state_there, nullptr, state_note},
+    {"Saves from an Emulator", "", RowKind::heading},
+    {"Choose a Card File",
+     "Opens a file chooser to pick a memory card (.ps2) from PCSX2, RetroArch or another PS2 emulator. Its saves of this "
+     "game are listed here.\nThe card is only read, never changed.",
+     RowKind::action, {}, {}, nullptr, nullptr, card_saves_choose_file, nullptr, nullptr, nullptr, card_saves_note},
+    {"Choose a Card Folder",
+     "The same for a folder card of PCSX2: a folder with a name like Mcd001.ps2.\nThe card is only read, never changed.",
+     RowKind::action, {}, {}, nullptr, nullptr, card_saves_choose_folder, nullptr, nullptr, nullptr, card_saves_note},
+    {"Import To", "The memory card that the saves below go to, as the game's own menus count them.", RowKind::choice,
+     card_choices, {}, card_saves_target, card_saves_set_target, nullptr, nullptr, card_saves_any},
+    card_save_row<0>(), card_save_row<1>(), card_save_row<2>(), card_save_row<3>(),
+    card_save_row<4>(), card_save_row<5>(), card_save_row<6>(), card_save_row<7>(),
     {"This Menu", "", RowKind::heading},
     {"Pause While Open",
      "The game holds still while this menu is open, its sound too.\nOff: it goes on behind the menu, and you cannot "
      "move.",
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
+};
+
+// ---- Report a Problem (port/include/port/problem_report.h) -----------------------------------------------------------
+
+void make_report() {
+    port_report_start();
+    port_ui_toggle(); // (the quick save is made in play, and the browser gets the screen)
+}
+
+const SettingRow report_rows[] = {
+    {"Make a Report",
+     "Closes this menu, saves a report as one file and opens a form for it in your browser. Nothing is sent by the game: "
+     "you drag the file into the form, or you do not. The form is on GitHub, where everybody can read what is posted. The "
+     "browser opens it with your PC's facts filled in, which GitHub gets with the page's address.\n"
+     "In the file: the log, your PC's system, processor, memory, graphics card, screens and controllers, these settings, "
+     "the game's last picture, your saves, and a quick save of this moment.\n"
+     "Your name, your home folder's, your computer's and e-mail addresses are taken out of the texts.",
+     RowKind::action, {}, {}, nullptr, nullptr, make_report, nullptr, nullptr, nullptr, port_report_message},
 };
 
 // ---- Quit -----------------------------------------------------------------------------------------------------------
@@ -999,10 +1062,88 @@ void know_gpus() {
 }
 
 // A section's id is also its ring's name (ring_pictures.cpp)
+// ---- Cheats: hidden until the title's ring is clicked five times (player_menu.cpp), as in Holyland --------------------
+template <int Things> void give() { port_cheat_give(Things); }
+
+const PortCheatStage *cheat_stages = nullptr;
+int cheat_stage, cheat_entrance; // (the stage's place in the list)
+
+int cheat_stage_count() {
+    static int count = port_cheat_stages != nullptr ? port_cheat_stages(&cheat_stages) : 0;
+    return count;
+}
+bool stages_found() { return cheat_stage_count() > 0; }
+const PortCheatStage &chosen_stage() { return cheat_stages[cheat_stage]; }
+void set_cheat_stage(int stage) {
+    cheat_stage = stage;
+    cheat_entrance = 0;
+}
+// (some places are of several parts with one name: "Water Shrine (2)")
+void describe_stage(int stage, char *out, size_t size) {
+    const char *name = cheat_stages[stage].name;
+    int part = 1, parts = 0;
+    for (int i = 0; i < cheat_stage_count(); i++) {
+        if (std::strcmp(cheat_stages[i].name, name) == 0) {
+            parts++;
+            part += i < stage ? 1 : 0;
+        }
+    }
+    if (parts > 1) {
+        std::snprintf(out, size, "%s (%d)", name, part);
+    } else {
+        std::snprintf(out, size, "%s", name);
+    }
+}
+void describe_entrance(int entrance, char *out, size_t size) {
+    std::snprintf(out, size, "%d of %d", entrance + 1, chosen_stage().entrances);
+}
+const char *entrance_note() {
+    static char text[64];
+    if (!stages_found()) {
+        return nullptr;
+    }
+    std::snprintf(text, sizeof(text), "This one: from %s.", chosen_stage().from[cheat_entrance]);
+    return text;
+}
+
+constexpr char give_help[] = "Done once you are in play. A save made after keeps it.";
+
+const SettingRow cheats_rows[] = {
+    {"Invincible", "No HP lost. Off again at the next start.", RowKind::toggle, off_on, {},
+     [] { return port_cheat_invincible; }, [](int on) { port_cheat_invincible = on; }},
+    {"Teleport", "", RowKind::heading, {}, {}, nullptr, nullptr, nullptr, nullptr, stages_found},
+    {.label = "Place", .help = "Any place on the disc that a way leads to.", .kind = RowKind::number, .range = {0, 0, 1},
+     .get = [] { return cheat_stage; }, .set = set_cheat_stage, .describe = describe_stage, .shown = stages_found,
+     .range_max = [] { return cheat_stage_count() - 1; }},
+    {.label = "Way In", .help = "Where in that place you arrive, by the place one comes from.", .kind = RowKind::number,
+     .range = {0, 0, 1}, .get = [] { return cheat_entrance; }, .set = [](int entrance) { cheat_entrance = entrance; },
+     .describe = describe_entrance, .shown = stages_found, .note = entrance_note,
+     .range_max = [] { return chosen_stage().entrances - 1; }},
+    {.label = "Go There",
+     .help = "Takes you there when the menu closes, with all you have. The story does not know that you skipped a part: a "
+             "place you could not reach yet may not behave as in a real playthrough.",
+     .kind = RowKind::action, .act = [] { port_cheat_go(chosen_stage().stage, cheat_entrance); }, .shown = stages_found,
+     .note = port_cheat_message},
+    {"Give", "", RowKind::heading},
+    {.label = "All Weapons", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_WEAPONS>,
+     .note = port_cheat_message},
+    {.label = "All Rings", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_RINGS>,
+     .note = port_cheat_message},
+    {.label = "All Items (99 Each)", .help = "Not the keys and the other things of the story.\nDone once you are in play. "
+     "A save made after keeps it.", .kind = RowKind::action, .act = give<PORT_CHEAT_ITEMS>, .note = port_cheat_message},
+    {.label = "All Gems (99 Each)", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_GEMS>,
+     .note = port_cheat_message},
+    {.label = "Everything", .help = give_help, .kind = RowKind::action, .act = give<PORT_CHEAT_ALL>,
+     .note = port_cheat_message},
+};
+
+bool cheats_shown() { return port_setting(SETTING_SHOW_CHEATS) != 0; }
+
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"cheats", "Cheats", cheats_rows, cheats_shown},
+    {"report", "Report", report_rows},           {"quit", "Quit", quit_rows},
 };
 
 } // namespace

@@ -9,6 +9,8 @@
      key NAME           a key of the port's own (--keys), act ACTION[=AMOUNT][:HOLD] a play action (--act)
      device 1|0 BINDING a key, a notch of the wheel or a controller's button goes down or up ("device 1 key:Escape"); in a
                         window of SDL's dummy driver only
+     point X Y          the mouse is at that place of the game's 640 x 224 menus; click left|right,
+                        release (the left button), wheel N notches up (port/include/port/menu_mouse.h)
      state              numbers of the game, as JSON
      set NAME[.I] N     changes one of them
      flag N             world flag N (stage * 64 + number)
@@ -41,6 +43,7 @@
 #include "port/console.h"
 #include "port/dev_options.h"
 #include "port/mc_fault.h"
+#include "port/menu_mouse.h"
 #include "port/host_keys.h"
 #include "port/play_input.h"
 #include "port/platform.h"
@@ -557,6 +560,27 @@ static int command(char *line, long long vblank) {
         int down;
 
         known = sscanf(rest, "%d %39[^\n]", &down, binding) == 2 && port_window_test_input(binding, down);
+    } else if (strcmp(line, "point") == 0) {
+        double x, y;
+
+        known = sscanf(rest, "%lf %lf", &x, &y) == 2;
+        if (known) {
+            port_menu_mouse_at((x + 0.5) / 640.0, (y + 0.5) / 224.0);
+        }
+    } else if (strcmp(line, "click") == 0) {
+        known = strcmp(rest, "left") == 0 || strcmp(rest, "right") == 0;
+        if (known) {
+            port_menu_mouse_button(rest[0] == 'r', 1);
+        }
+    } else if (strcmp(line, "release") == 0) {
+        port_menu_mouse_button(0, 0);
+    } else if (strcmp(line, "wheel") == 0) {
+        int notches;
+
+        known = sscanf(rest, "%d", &notches) == 1;
+        if (known) {
+            port_menu_mouse_wheel(notches);
+        }
     } else if (strcmp(line, "act") == 0) {
         known = timed(rest, port_play_script_add);
     } else if (strcmp(line, "crowd") == 0) {

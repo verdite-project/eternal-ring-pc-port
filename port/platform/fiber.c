@@ -132,12 +132,17 @@ __asm__(".pushsection .text\n" /* and back to the section the compiler was in, a
         ".globl port_fiber_trampoline\n"
         ".def port_fiber_trampoline; .scl 2; .type 32; .endef\n"
         ".p2align 4\n"
+        ".seh_proc port_fiber_trampoline\n"
+        ".seh_handler port_fiber_exception, @except\n"
         "port_fiber_trampoline:\n"
         "    movq %r12, %rcx\n"
         "    andq $-16, %rsp\n"
         "    subq $32, %rsp\n"
+        "    .seh_stackalloc 32\n"
+        "    .seh_endprologue\n"
         "    call port_fiber_start\n"
         "    ud2\n"
+        ".seh_endproc\n"
         ".popsection\n");
 #elif defined(__aarch64__) && defined(__APPLE__)
 /* arm64 macOS (AAPCS64): x19..x28, the frame pointer x29, the link register x30 and the low halves of
@@ -256,6 +261,24 @@ static void asan_fresh_stack(PortFiber *fiber, unsigned char *top) {
     fiber->asan_bottom = top - fiber->stack_size;
     fiber->asan_size = fiber->stack_size;
     port_unpoison(top - fiber->stack_size, fiber->stack_size);
+}
+#endif
+
+#ifdef _WIN32
+/* An exception that nothing called from a fiber took: the system asks the callers one after the other, and the trampoline
+   is the last. (On a thread's own stack that is where Windows calls the unhandled exception filter.) */
+long (*port_fiber_unhandled)(void *exception_pointers);
+
+__attribute__((used)) EXCEPTION_DISPOSITION port_fiber_exception(EXCEPTION_RECORD *record, void *frame, CONTEXT *context,
+                                                                 void *dispatcher) {
+    EXCEPTION_POINTERS e = {record, context};
+
+    (void)frame;
+    (void)dispatcher;
+    if ((record->ExceptionFlags & EXCEPTION_UNWIND) == 0 && port_fiber_unhandled != NULL) {
+        (void)port_fiber_unhandled(&e);
+    }
+    return ExceptionContinueSearch;
 }
 #endif
 

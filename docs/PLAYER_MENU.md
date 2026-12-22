@@ -17,11 +17,13 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 
 | Section | Its rows |
 | --- | --- |
-| Graphics | fullscreen, the renderer; with the native renderer its picture settings, as it learns to take them |
+| Graphics | fullscreen, the window's size, the frame rate counter, the renderer; with the native renderer its picture settings, as it learns to take them |
 | Sound | the volumes, mute |
 | Controls | the triggers' press point, back to the default controls |
-| Key Bindings | two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
-| Gameplay | quick saves: the slot, save, load, the history; whether the game waits while the menu is open |
+| Key Bindings | all back to the preset's; a changed one is marked; two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
+| Gameplay | the game's speed; quick saves: the slot, save, load, the history; save states; saves from an emulator's memory card ([SAVES.md](SAVES.md)); whether the game waits while the menu is open |
+| Cheats | hidden: click the title's ring five times in a row, each within 1.5 s, and five times more to hide it again (as in Holyland). No HP lost, until the next start; to any place by any way in; all weapons, all rings, 99 of each item (no keys) and gem. What is asked for is done once the player is in control. A save made after keeps it, and nothing marks it |
+| Report | Make a Report: a file with the log, the PC's facts, the settings and the saves, and a form for it ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)) |
 | Quit | Quit to Desktop, as closing the window: nothing is saved. Pressed twice, so that one press loses nothing (Holyland's closes at the first) |
 
 A change works at once, but for the renderer (the next start; its row says what is running now), and is kept in `settings.json`
@@ -41,11 +43,11 @@ The page is `port/ui/disc_page.cpp`; a run by script or without a window ends wi
 
 A run a person plays writes what it says to `game.log` in the data folder, with the seconds since the start; the log of
 the run before is `game.prev.log` (`port/report/log_file.cpp`: all of stderr, so the graphics driver's words too). The
-player's name, home folder, data folder and e-mail addresses are replaced before a line is written. A log ends at 20 MB. A
+player's name and computer's name, home folder, data folder and e-mail addresses are replaced before a line is written. A log ends at 20 MB. A
 second copy of the game on the same data folder, a test and a developer's run write none.
 
-When such a run crashes or cannot go on, a page says so, shows the end of the log and offers to start again or to open
-the log's folder (`port/ui/stopped_page.cpp`). The page is the program started anew with the reason in `ER_CRASH_WHY`
+When such a run crashes or cannot go on, a page says so, shows the end of the log and offers to start again, to report
+the problem ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)) or to open the log's folder (`port/ui/stopped_page.cpp`). The page is the program started anew with the reason in `ER_CRASH_WHY`
 (`port/platform/crash.c`): nothing of the broken run is needed for it.
 A crash never becomes a hang: when the report is not done in five seconds the page is started all the same, and on Windows
 the program is ended at eight.
@@ -58,6 +60,7 @@ it. The design is this port's own; nothing in it is from the game. Its parts:
 | File in `port/ui` | |
 | --- | --- |
 | `settings_rows.cpp` | **every section and row**: label, help, how it reads and sets its value. A new row is an entry here. |
+| `card_saves.cpp` | the saves on an emulator's memory card, for their rows; the file chooser. `ER_CHOOSE_CARD=PATH` is its answer in a run without a window |
 | `menu_model.cpp` | which section, row, list and slot has the focus, and what an input does to that |
 | `player_menu.cpp` | the keys, mouse and controller given to the model; the page written |
 | `rows_rml.cpp`, `res/menu.rcss` | a page's rows as RML, and their look |
@@ -77,6 +80,12 @@ the menu is closed. No vblank passes meanwhile, so the game, a movie and the att
 shows as many pictures as its screen does. The game's clock starts anew afterwards: it does not hurry to catch up. The
 sound fades out in a hundredth of a second and in again, and its time stands still between. A volume that is changed
 meanwhile is heard by a tone of the port's own (`sound_clock_sample`).
+
+**The menu's sounds** are the game's, those its own menus make for the same presses (`port/game/menu_sounds.c`); a press
+that does nothing makes none, as there. The game's sound stands still meanwhile, so the effect is made apart: the sound's
+whole state is kept, the driver is run once with the effect and once without, the difference is the effect, and the state
+is put back to the bit (`sound_effect_alone`). It takes about 15 ms, once for each sound each time the menu is opened. The
+effects' and the master volume apply. The mouse passing over rows is silent, and so is a run without a sound device.
 
 **A new setting.** A row in `port/platform/settings_table.c`, then a row in `settings_rows.cpp`. One that nothing uses
 yet is `SETTING_NOT_YET` in the table, and its graphics row hides itself until that changes.
@@ -106,4 +115,3 @@ the whole menu by SDL's events; `window`; and the renderer's `render_menu` and `
 ## Not there yet
 
 - Rows for mouse look, stick speeds, the presets and the play actions: with the parts that use them.
-- Sounds for the menu.

@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <string>
 
+#include "card_saves.hpp"
 #include "key_glyphs.hpp"
 #include "menu_hint.hpp"
 #include "menu_model.hpp"
@@ -21,7 +22,9 @@
 
 extern "C" {
 #include "port/controls.h"
+#include "port/menu_sounds.h"
 #include "port/platform.h"
+#include "port/settings.h"
 #include "port/version.h"
 }
 
@@ -118,6 +121,19 @@ bool is_input(Uint32 type) {
     }
 }
 
+// The clicks on the title's ring that show the page Cheats, or hide it again: Holyland's five in a row
+constexpr int CLICKS_FOR_CHEATS = 5;
+constexpr Uint64 CLICK_GAP_MS = 1500; // a click later than this after the last starts the count again
+
+bool inside(Rml::Element *element, const char *id) {
+    for (; element != nullptr; element = element->GetParentNode()) {
+        if (element->GetId() == id) {
+            return true;
+        }
+    }
+    return false;
+}
+
 // The number in the attribute of the element or its nearest parent that has it
 bool find_attribute(Rml::Element *element, const char *name, int &out) {
     for (; element != nullptr; element = element->GetParentNode()) {
@@ -164,6 +180,8 @@ struct PlayerMenu::State final : Rml::EventListener {
     void press(MenuInput input);
     void set_open(bool now);
     void hold(int input);
+    void play_cue();
+    void toggle();
     bool chord(const SDL_Event &event);
     void stick_moved(const SDL_Event &event);
     void write(float dp);
@@ -175,6 +193,9 @@ struct PlayerMenu::State final : Rml::EventListener {
     std::string prompts_rml() const;
     void part(const char *id, std::string &shown, std::string now);
     void click(int x, int y);
+    void click_emblem();
+    int emblem_clicks = 0;
+    Uint64 emblem_clicked_ms = 0;
 };
 
 namespace {
@@ -202,6 +223,31 @@ void PlayerMenu::State::press(MenuInput input) {
     follow_focus = true;
     if (model.press(input) == MenuResult::close) {
         set_open(false);
+    }
+    play_cue();
+}
+
+// By its own key: opened or closed, with the sound for it
+void PlayerMenu::State::toggle() {
+    set_open(!open);
+    port_menu_sound(open ? PORT_MENU_SOUND_CONFIRM : PORT_MENU_SOUND_BACK);
+}
+
+// The game's sound for what the last input did
+void PlayerMenu::State::play_cue() {
+    switch (model.take_cue()) {
+    case MenuCue::move:
+        port_menu_sound(PORT_MENU_SOUND_MOVE);
+        break;
+    case MenuCue::confirm:
+        port_menu_sound(PORT_MENU_SOUND_CONFIRM);
+        break;
+    case MenuCue::back:
+        port_menu_sound(PORT_MENU_SOUND_BACK);
+        break;
+    case MenuCue::refused: // (the game makes none)
+    case MenuCue::none:
+        break;
     }
 }
 
@@ -279,6 +325,7 @@ void PlayerMenu::State::set_open(bool now) {
             rows.set_pad_family(pad_family);
         }
         SDL_free(pads);
+        card_saves_menu_opened();
         model.open_at(model.tab());
         shown_page = -1; // (from the top)
         document->Show(Rml::ModalFlag::None, Rml::FocusFlag::None);
@@ -308,7 +355,7 @@ bool PlayerMenu::State::chord(const SDL_Event &event) {
     }
     if (down && l3 && r3) {
         use_pad(event.gbutton.which);
-        set_open(!open);
+        toggle();
         return true;
     }
     return open;
@@ -350,6 +397,7 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
     if (event.GetId() == Rml::EventId::Mouseover) {
         if (find_attribute(target, "data-row", value)) {
             model.point_at_row(value);
+            model.take_cue(); // (silent: the mouse passes over many)
         }
         return;
     }
@@ -358,6 +406,10 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
         return;
     }
     pad_used = false;
+    if (inside(target, "emblem")) {
+        click_emblem();
+        return;
+    }
     int row = 0;
     if (find_attribute(target, "data-tab", value)) {
         model.click_tab(value);
@@ -372,6 +424,23 @@ void PlayerMenu::State::ProcessEvent(Rml::Event &event) {
     } else {
         model.click_row(-1); // outside the rows: closes an open list
     }
+    play_cue();
+}
+
+// The page that is open stays open; Cheats itself, as it goes, gives way to the first
+void PlayerMenu::State::click_emblem() {
+    const Uint64 now = SDL_GetTicks();
+    emblem_clicks = now - emblem_clicked_ms <= CLICK_GAP_MS ? emblem_clicks + 1 : 1;
+    emblem_clicked_ms = now;
+    if (emblem_clicks < CLICKS_FOR_CHEATS) {
+        port_menu_sound(PORT_MENU_SOUND_MOVE);
+        return;
+    }
+    emblem_clicks = 0;
+    const char *page = rows.tab(model.tab()).id;
+    port_setting_choose(SETTING_SHOW_CHEATS, port_setting(SETTING_SHOW_CHEATS) == 0);
+    model.open_at(rows.tab_of(page));
+    port_menu_sound(PORT_MENU_SOUND_CONFIRM);
 }
 
 // One part of the page written again, if it changed
@@ -550,7 +619,7 @@ bool PlayerMenu::event(const SDL_Event &event) {
     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: {
         s.use_pad(event.gbutton.which);
         if (event.gbutton.button == SDL_GAMEPAD_BUTTON_START) {
-            s.set_open(false);
+            s.toggle();
             break;
         }
         const int input = pad_input(event.gbutton.button);
@@ -593,7 +662,7 @@ bool PlayerMenu::event(const SDL_Event &event) {
     return is_input(event.type);
 }
 
-void PlayerMenu::toggle() { state_->set_open(!state_->open); }
+void PlayerMenu::toggle() { state_->toggle(); }
 
 void PlayerMenu::State::click(int x, int y) {
     context->ProcessMouseMove(x, y, 0);
@@ -703,6 +772,7 @@ void PlayerMenu::update(float dp) {
         s.pad_next_ms = now + PAD_REPEAT_MS;
         s.press(MenuInput(s.pad_held));
     }
+    card_saves_update();
     s.model.rows_changed(); // (a row may have gone dim or come back: a setting changed elsewhere)
     if (s.open) {
         s.write(dp);

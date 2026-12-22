@@ -13,6 +13,8 @@
 #include "game/save.h"
 #include "game/script.h"
 #include "game/ui.h"
+#include "port/cheats.h"
+#include "port/game_speed.h"
 #include "port/platform.h"
 #include "port/quick_game.h"
 #include "port/quicksave.h"
@@ -92,6 +94,10 @@ static void leave_dead_end(void) {
         WORLD_FLAG(13, 4) = 0;
     } else if (current_stage_id == 18 && WORLD_FLAG(18, 22) == 0 && pos[1] < -5000.0f) {
         put_player(-1100.0f, -4250.0f, 1300.0f); /* as well: from the roof to the foot of its lift, which leads to the boss */
+    } else if (current_stage_id == 12 && loaded_layer == 1 && WORLD_FLAG(12, 21) == 0) {
+        /* the hall before the drake: the script that answers the scene at its altar begins as the player comes in, so
+           without it that scene stopped the game for good */
+        put_player(-3200.0f, 0.0f, 11700.0f);
     } else if (current_stage_id == 15 && pos[1] < -2000.0f) {
         /* the two upper floors: a script moves their lifts, and it begins with waiting for the player below */
         put_player(pos[0] < 600.0f ? -700.0f : 1900.0f, -600.0f, 0.0f);
@@ -187,6 +193,21 @@ static void try_load(void) {
     }
 }
 
+/* Whether play goes on by the player's hand: no menu, message, scene, load or death */
+static int in_control(void) {
+    const GameWork *work = &game_work_state;
+    const PlayerRenderWork *player = &player_render_work;
+
+    return player->death_frames == 0 && work->cur_hp > 0 && work->menu_request == 0 && work->ring_menu_open_timer == 0 &&
+           work->cam_anchor_flag_b == 0 && message_window.state == 0 && work->clock_pause_b == 0 &&
+           player->cam_path.active == 0 && player->cam_path.look_active == 0 && work->fade_mode == 0 &&
+           (player->input_lock_frames == 0 || !event_runs()) && !stage_begins();
+}
+
+void port_quick_here(PortQuickInfo *info) {
+    *info = describe();
+}
+
 void port_quick_play_frame(void) {
     if (loading) {
         PortQuickInfo info = describe();
@@ -194,6 +215,8 @@ void port_quick_play_frame(void) {
         loading = 0;
         port_quick_placed(&info);
     }
+    port_game_speed_play(in_control());
+    port_cheats_frame(in_control());
     switch (port_quick_wanted()) {
     case PORT_QUICK_SAVE:
         try_save();
@@ -208,7 +231,7 @@ void port_quick_play_frame(void) {
 
 int port_quick_title_frame(void) {
     if (port_quick_wanted() == PORT_QUICK_SAVE) {
-        port_quick_refuse("only in play");
+        port_quick_refuse(PORT_QUICK_ONLY_IN_PLAY);
     }
     return port_quick_wanted() == PORT_QUICK_LOAD;
 }

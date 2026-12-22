@@ -1,0 +1,14 @@
+# The boss breathes at who stands before it, two hits of 120 to 140 at a time: a player steps aside, the route does not (safe).
+level 28
+do weapon:204
+fight well
+safe on
+do give:52:5
+use prop 2
+until free = 1
+meet 5000 -300
+until free = 1 within 9000
+boss 6
+until free = 1 within 9000
+save 0
+end

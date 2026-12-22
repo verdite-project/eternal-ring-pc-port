@@ -5,21 +5,31 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <string_view>
 #include <vector>
 
+#include "card_saves.hpp"
 #include "settings_rows.hpp"
 
 extern "C" {
+#include "port/cheats.h"
 #include "port/controls.h"
 #include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
 #include "port/play_controls.h"
+#include "port/save_data.h"
 #include "port/settings.h"
 #include "port/ui.h"
+#include "port/window.h"
 }
 
 namespace {
+
+constexpr float EMBLEM_X = 130, EMBLEM_Y = 110; // on the title's ring, in a picture of 1280x720
 
 int failures;
 
@@ -231,6 +241,60 @@ void drawn() {
     CHECK(!port_ui_is_open());
 }
 
+// Saves from an emulator's memory card: chosen, listed, imported once, and never over one
+void card_saves() {
+    namespace fs = std::filesystem;
+    const fs::path here = "ui_open_test_files", card = here / "Mcd001.ps2";
+    fs::remove_all(here);
+    fs::create_directories(card / "BISLUS-2001502");
+    fs::create_directories(card / "BESLES-00000");
+    std::string data(PORT_SAVE_BYTES, 1), title(976, 0);
+    title[0xC0 + 0x27] = 0x50;
+    title[0xC0 + 0x29] = 0x51;
+    std::ofstream(card / "BISLUS-2001502" / "BISLUS-2001502", std::ios::binary) << data;
+    std::ofstream(card / "BISLUS-2001502" / "icon.sys", std::ios::binary) << title;
+    const std::string saves = (here / "saves").string();
+    port_options.saves = saves.c_str();
+
+    const ui::SettingsRows rows;
+    const int tab = rows.tab_of("gameplay");
+    const auto row_of = [&](std::string_view label) {
+        for (int row = 0; row < rows.row_count(tab); row++) {
+            if (label == rows.row(tab, row).label) {
+                return row;
+            }
+        }
+        return -1;
+    };
+    CHECK(row_of("Import To") < 0);
+    rows.row(tab, row_of("Choose a Card File")).act(); // (without a window: no chooser, and it says so)
+    CHECK(rows.row(tab, row_of("Choose a Card File")).note()[0] != 0 && row_of("Import To") < 0);
+    ui::card_saves_take(card.string());
+    CHECK(std::strstr(rows.row(tab, row_of("Choose a Card Folder")).note(), "BESLES-00000") != nullptr);
+    CHECK(row_of("Save 3, Level 12") > 0 && rows.value_text(tab, row_of("Save 3, Level 12")) == "Import as save 1");
+    CHECK(port_ui_input("page.gameplay"));
+    show();
+    port_ui_toggle();
+    rows.row(tab, row_of("Save 3, Level 12")).act();
+    CHECK(rows.value_text(tab, row_of("Save 3, Level 12")) == "Imported as save 1");
+    CHECK(!rows.shape(tab, row_of("Save 3, Level 12")).enabled);
+    CHECK(fs::file_size(here / "saves/mc0/BISLUS-2001500/BISLUS-2001500") == PORT_SAVE_BYTES);
+    ui::card_saves_take(card.string());
+    CHECK(rows.value_text(tab, row_of("Save 3, Level 12")) == "Already there as save 1");
+    ui::card_saves_set_target(1);
+    for (int line = 0; line < 8; line++) {
+        fs::create_directories(here / "saves/mc1" / ("BISLUS-200150" + std::to_string(line)));
+    }
+    ui::card_saves_menu_opened();
+    CHECK(rows.value_text(tab, row_of("Save 3, Level 12")) == "No free save");
+    ui::card_saves_set_target(0);
+    ui::card_saves_take((here / "nothing.ps2").string());
+    CHECK(std::strstr(rows.row(tab, row_of("Choose a Card File")).note(), "cannot be read") != nullptr);
+    CHECK(row_of("Save 3, Level 12") > 0); // (the card before is listed still)
+    port_options.saves = nullptr;
+    fs::remove_all(here);
+}
+
 void names() {
     CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("page.quit") &&
           port_ui_input_known("click.10.20"));
@@ -243,12 +307,80 @@ void notice() {
     show();
 }
 
+// Every size of the list can be stepped to, also where the screen has no room for it, or the list has it twice
+void window_sizes() {
+    CHECK(SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE) && port_window_open(0));
+    ui::SettingsRows rows;
+    const int tab = rows.tab_of("graphics");
+    int row = 0;
+    while (row < rows.row_count(tab) - 1 && std::string_view(rows.row(tab, row).label) != "Window Size") {
+        row++;
+    }
+    const int count = rows.shape(tab, row).choice_count;
+    CHECK(count > 5);
+    rows.choose(tab, row, 0);
+    for (int at = 1; at < count; at++) {
+        CHECK(rows.shape(tab, row).current == at - 1);
+        rows.choose(tab, row, rows.shape(tab, row).current + 1);
+    }
+    CHECK(rows.shape(tab, row).current == count - 1);
+}
+
 } // namespace
 
 // (the program's own, main_host.c)
 extern "C" PortOptions port_options;
 PortOptions port_options;
 extern "C" void port_log(const char *, ...) {}
+
+// The page Cheats: not there until the title's ring is clicked five times in a row, and gone after five more
+void cheats_hidden() {
+    static const char *const from[] = {"One", "Two"};
+    static const PortCheatStage stages[] = {{3, "First Place", 1, from}, {7, "Second Place", 2, from}};
+    const auto clicks = [](int count) {
+        for (int i = 0; i < count; i++) {
+            CHECK(mouse(SDL_BUTTON_LEFT, EMBLEM_X, EMBLEM_Y));
+            show();
+        }
+    };
+
+    port_cheat_stages = [](const PortCheatStage **list) {
+        *list = stages;
+        return 2;
+    };
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0 && ui::SettingsRows().tab_of("cheats") < 0);
+    CHECK(port_ui_input("page.quit"));
+    show();
+    clicks(4);
+    SDL_Delay(1600); // (too late for the fifth)
+    clicks(1);
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0);
+    clicks(4);
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 1 && ui::SettingsRows().tab_of("cheats") >= 0);
+    key(SDL_SCANCODE_PAGEUP); // (Quit stayed the open page: Report, then Cheats, are before it)
+    key(SDL_SCANCODE_PAGEUP);
+    show();
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_invincible == 1);
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_invincible == 0);
+    key(SDL_SCANCODE_DOWN); // Place
+    key(SDL_SCANCODE_RIGHT);
+    key(SDL_SCANCODE_DOWN); // Way In
+    key(SDL_SCANCODE_RIGHT);
+    show();
+    key(SDL_SCANCODE_DOWN); // Go There
+    key(SDL_SCANCODE_RETURN);
+    int stage = 0, entrance = 0;
+    CHECK(port_cheat_take_place(&stage, &entrance) && stage == 7 && entrance == 1);
+    key(SDL_SCANCODE_DOWN); // All Weapons
+    key(SDL_SCANCODE_RETURN);
+    CHECK(port_cheat_take_things() == PORT_CHEAT_WEAPONS);
+    clicks(5); // (hides the page that is open: the first one then)
+    CHECK(port_setting(SETTING_SHOW_CHEATS) == 0 && ui::SettingsRows().tab_of("cheats") < 0 && port_ui_is_open());
+    port_ui_toggle();
+    port_setting_reset(SETTING_SHOW_CHEATS);
+}
 
 int main() {
     const PortControls defaults = port_controls_defaults();
@@ -263,7 +395,10 @@ int main() {
     quit_asks();
     counter();
     drawn();
+    card_saves();
+    cheats_hidden();
     notice();
+    window_sizes();
     port_ui_shutdown();
     std::printf(failures == 0 ? "ui_open: all passed\n" : "ui_open: %d failed\n", failures);
     return failures != 0;

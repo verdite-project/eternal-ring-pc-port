@@ -43,6 +43,9 @@ extern PortOptions port_options;
 
 /* The data folder (port/include/port/data_dir.h): saves, settings, captures */
 const char *port_data_dir(void);
+/* The folder that is a memory card (0 or 1), made when it is not there; NULL when it cannot be (port/sdk/libmc.c). Until the
+   next call. */
+const char *port_card_folder(int port);
 
 /* ---- Host time (port/platform/host_time.c) --------------------------------------------------- */
 
@@ -69,6 +72,11 @@ void port_fiber_delete(PortFiber *fiber);
 void port_fiber_switch(PortFiber *from, PortFiber *to);
 /* Whether an address is in the EE threads' fibers' stacks (a crash there has no thread start to report it). */
 int port_fiber_stack_has(const void *address);
+#ifdef _WIN32
+/* Told of an exception on a fiber that nobody took (its EXCEPTION_POINTERS), as SetUnhandledExceptionFilter's is of a
+   thread's (port/platform/crash.c) */
+extern long (*port_fiber_unhandled)(void *exception_pointers);
+#endif
 
 /* ---- The EE's integer division (port/platform/int_divide.c) --------------------------------
    INT_MIN / -1 gives INT_MIN and remainder 0, as the EE's DIV does, where x86's IDIV traps; a division
