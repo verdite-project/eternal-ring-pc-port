@@ -7,3 +7,4 @@ build/
 *.gsdump
 __pycache__/
 .vscode/
+dist/

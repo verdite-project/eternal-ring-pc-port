@@ -26,5 +26,8 @@ ctest --test-dir out/linux-gcc --output-on-failure
 out/linux-gcc/eternal-ring --disc PATH     # --help lists the options
 ```
 
+[docs/PACKAGING.md](docs/PACKAGING.md) says how a package for players is made; the workflow `package` makes one for every
+change of `main`.
+
 The decomp in `decomp/` is never edited: the port's changes to it are the patches in `patches/`, made with
 `tools/patches.py` (`apply`, edit `work/`, `save`).
