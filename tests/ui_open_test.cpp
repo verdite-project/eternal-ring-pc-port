@@ -132,6 +132,21 @@ void rows_changed() {
     port_setting_reset(SETTING_PAUSE_WHEN_OPEN);
 }
 
+// One press of Quit to Desktop only asks, and a double click is one press
+void quit_asks() {
+    const ui::SettingsRows rows;
+    const int tab = rows.tab_count() - 1;
+    const ui::SettingRow &row = rows.row(tab, 0);
+    CHECK(std::strcmp(row.label, "Quit to Desktop") == 0 && row.note() == nullptr);
+    ui::row_activate(row);
+    CHECK(row.note() != nullptr);
+    ui::row_activate(row);
+    CHECK(row.note() != nullptr);
+    SDL_Delay(400);
+    ui::row_activate(row);
+    CHECK(row.note() == nullptr); // (it has quit; there is no window here)
+}
+
 // The graphics cards' row, as the menu asks for it: only what there is, by its name, also once the names are others
 void graphics_cards() {
     const ui::SettingsRows rows;
@@ -181,7 +196,8 @@ void drawn() {
 }
 
 void names() {
-    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("click.10.20"));
+    CHECK(port_ui_input_known("up") && port_ui_input_known("page.gameplay") && port_ui_input_known("page.quit") &&
+          port_ui_input_known("click.10.20"));
     CHECK(!port_ui_input_known("page.nothing") && !port_ui_input_known("jump") && !port_ui_input_known("click.10"));
 }
 
@@ -207,6 +223,7 @@ int main() {
     opened_and_closed();
     graphics_cards();
     rows_changed();
+    quit_asks();
     drawn();
     notice();
     port_ui_shutdown();

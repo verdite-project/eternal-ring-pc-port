@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -656,6 +657,31 @@ const SettingRow gameplay_rows[] = {
      RowKind::toggle, off_on, {}, get<SETTING_PAUSE_WHEN_OPEN>, set<SETTING_PAUSE_WHEN_OPEN>},
 };
 
+// ---- Quit -----------------------------------------------------------------------------------------------------------
+
+// Asked for twice, since nothing is saved: within some seconds, and not by one double click
+using Clock = std::chrono::steady_clock;
+constexpr std::chrono::milliseconds quit_soonest{350}, quit_latest{6000};
+std::optional<Clock::time_point> quit_asked;
+
+bool quit_waits() { return quit_asked && Clock::now() - *quit_asked < quit_latest; }
+void quit() {
+    if (!quit_waits()) {
+        quit_asked = Clock::now();
+    } else if (Clock::now() - *quit_asked >= quit_soonest) {
+        quit_asked.reset();
+        port_window_quit();
+    }
+}
+const char *quit_note() { return quit_waits() ? "Press again to quit." : nullptr; }
+
+const SettingRow quit_rows[] = {
+    {"Quit to Desktop",
+     "Closes Eternal Ring, when pressed twice.\nNothing is saved for you: what you did since your last save or quick "
+     "save is lost.",
+     RowKind::action, {}, {}, nullptr, nullptr, quit, nullptr, nullptr, nullptr, quit_note},
+};
+
 void know_gpus() {
     for (SettingRow &row : graphics_rows) {
         if (row.get == get_gpu) {
@@ -668,7 +694,7 @@ void know_gpus() {
 const SettingTab tabs[] = {
     {"graphics", "Graphics", graphics_rows},     {"sound", "Sound", sound_rows},
     {"controls", "Controls", controls_rows},     {"bindings", "Key Bindings", binding_rows},
-    {"gameplay", "Gameplay", gameplay_rows},
+    {"gameplay", "Gameplay", gameplay_rows},     {"quit", "Quit", quit_rows},
 };
 
 } // namespace

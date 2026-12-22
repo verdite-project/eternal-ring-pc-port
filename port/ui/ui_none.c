@@ -2,6 +2,8 @@
 #include <stddef.h>
 
 #include "port/disc_page.h"
+#include "port/platform.h"
+#include "port/stopped_page.h"
 #include "port/ui.h"
 
 void port_ui_init(int hint) {
@@ -62,6 +64,12 @@ int port_disc_page(const char *why, char *path, size_t size) {
     (void)path;
     (void)size;
     return -1;
+}
+
+PortStopped port_stopped_page(const char *why, const char *folder) {
+    (void)folder;
+    port_log("Eternal Ring stopped: %s", why);
+    return PORT_STOPPED_CLOSED;
 }
 
 void port_ui_textures_lost(void) {

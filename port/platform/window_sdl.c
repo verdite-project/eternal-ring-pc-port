@@ -195,11 +195,24 @@ void port_window_set_fullscreen(int on) {
     }
 }
 
-/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
-static void show_box(const char *title, const char *text) {
+void port_window_quit(void) {
+    SDL_Event quit = {0};
+
+    quit.type = SDL_EVENT_QUIT;
+    if (window != NULL && !SDL_PushEvent(&quit)) {
+        port_log("window: %s", SDL_GetError());
+    }
+}
+
+int port_window_unseen(void) {
     const char *driver = SDL_GetHint(SDL_HINT_VIDEO_DRIVER);
 
-    if (size_count > 0 || (driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0))) {
+    return driver != NULL && (strcmp(driver, "dummy") == 0 || strcmp(driver, "offscreen") == 0);
+}
+
+/* Not where nobody sees the window: SDL shows the system's own box even with its drivers that show nothing */
+static void show_box(const char *title, const char *text) {
+    if (size_count > 0 || port_window_unseen()) {
         return;
     }
     if (window != NULL) {

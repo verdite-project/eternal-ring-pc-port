@@ -17,7 +17,7 @@ add_library(er_ui_pictures STATIC port/ui/key_pictures.cpp port/ui/key_letters.c
 target_include_directories(er_ui_pictures PUBLIC port/ui port/render)
 
 add_library(er_ui STATIC port/ui/ui.cpp port/ui/ui_render.cpp port/ui/ui_ties.cpp port/ui/ui_pixels.cpp
-    port/ui/ui_sdl.cpp port/ui/disc_page.cpp
+    port/ui/ui_sdl.cpp port/ui/page.cpp port/ui/disc_page.cpp port/ui/stopped_page.cpp
     port/ui/player_menu.cpp port/ui/menu_model.cpp port/ui/menu_hint.cpp port/ui/settings_rows.cpp
     port/ui/setting_row.cpp port/ui/rows_rml.cpp port/ui/pad_glyphs.cpp ${CMAKE_BINARY_DIR}/ui_assets.cpp)
 target_include_directories(er_ui PRIVATE port/include)

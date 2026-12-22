@@ -38,6 +38,10 @@ void port_window_place(PortWindowPlace *place);
 /* The window over the whole screen or not (F11, and the setting graphics.fullscreen); nothing without a window. */
 int port_window_fullscreen(void);
 void port_window_set_fullscreen(int on);
+/* Ends the program as closing the window does, at the window's next events. */
+void port_window_quit(void);
+/* 1: SDL has been told to use a driver that shows nothing (a test): nobody would click a box or a page away. */
+int port_window_unseen(void);
 /* A last word to the player before the program ends: in a box over the window, in the log without a visible one. */
 void port_window_say(const char *text);
 /* The same before there is a window too, and not logged: for a player's PORT_FATAL (port/host.h) */
