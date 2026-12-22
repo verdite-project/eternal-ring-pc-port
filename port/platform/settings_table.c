@@ -12,6 +12,7 @@ static const PortSettingName shapes[] = {{"4:3", PORT_SHAPE_4_3},     {"16:9", P
                                          {"16:10", PORT_SHAPE_16_10}, {"21:9", PORT_SHAPE_21_9},
                                          {"32:9", PORT_SHAPE_32_9},   {"window", PORT_SHAPE_WINDOW},
                                          {NULL, 0}};
+static const PortSettingName distances[] = {{"1x", 1}, {"2x", 2}, {NULL, 0}};
 static const PortSettingName samples[] = {{"off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {NULL, 0}};
 static const PortSettingName taps[] = {{"off", 1}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}, {NULL, 0}};
 
@@ -31,6 +32,8 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     /* degrees across a 4:3 picture */
     [SETTING_FIELD_OF_VIEW] = {"graphics.field_of_view", SETTING_IS_NUMBER, 50, 110, 2, PORT_FIELD_OF_VIEW_GAME,
                                SETTING_AT_ONCE, NULL},
+    /* how many times as far as the game's own the stage is drawn; its fog stays */
+    [SETTING_DRAW_DISTANCE] = CHOICE("graphics.draw_distance", 2, SETTING_AT_ONCE, distances),
     [SETTING_ANTIALIASING] = CHOICE("graphics.antialiasing", 4, SETTING_AT_ONCE, samples),
     [SETTING_ANISOTROPY] = CHOICE("graphics.anisotropic_filtering", 16, SETTING_AT_ONCE, taps),
     /* pictures a second */

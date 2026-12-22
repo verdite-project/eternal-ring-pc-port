@@ -23,6 +23,7 @@ version reaches everyone who never touched that setting.
 | `graphics.fullscreen` | `true`, `false` | `false` | at once |
 | `graphics.shape` | `"4:3"`, `"16:9"`, `"16:10"`, `"21:9"`, `"32:9"`, `"window"` | `"4:3"` | at once |
 | `graphics.field_of_view` | 50 to 110, degrees across a 4:3 picture | 64, the game's | at once |
+| `graphics.draw_distance` | `"1x"`, the game's own, or `"2x"`: how far away the stage is drawn | `"2x"` | at once |
 | `graphics.antialiasing` | `"off"`, `"2x"`, `"4x"`, `"8x"` | `"4x"` | at once |
 | `graphics.anisotropic_filtering` | `"off"`, `"2x"`, `"4x"`, `"8x"`, `"16x"` | `"16x"` | at once |
 | `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |

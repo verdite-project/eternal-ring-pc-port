@@ -59,6 +59,10 @@ void native_camera(NativeMatrix view, NativeMatrix screen);
 /* How many times wider and higher than the PS2's the view is, by the player's settings; 1 when pictures are compared. */
 float native_view_widening(void);
 float native_view_heightening(void);
+/* How many times as far as the game's own the stage is drawn; 1 when pictures are compared. */
+float native_draw_distance(void);
+/* While on, nothing the game draws is seen (another draw stands for it). */
+void native_quiet(int on);
 /* The next frame of the world does not follow from the ones before: a stage begins. */
 void native_camera_cut(void);
 
