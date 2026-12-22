@@ -36,12 +36,14 @@ struct SceneInstance {
     uint8_t fog_colour[3];
     std::shared_ptr<const Solid> solid;
     uint8_t layer = 0; // over how many it lies in one plane (layers.h)
+    bool above_one = false; // "over" with an alpha that may pass 1.0
 };
 
 struct SceneFlat {
     RenderStyle2d style;
     uint32_t first_point, count;
     bool stretch;
+    bool above_one = false; // as an instance's
 };
 
 struct ScenePoint {

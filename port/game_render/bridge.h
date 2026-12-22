@@ -44,6 +44,7 @@ uint32_t bridge_frame_number(void);
 bool bridge_world_camera(RenderCameraId *id);
 /* The place of its eye, and its matrix. */
 const float (*bridge_view(void))[4];
+const RenderCamera *bridge_camera(void);
 /* A camera made of a view-screen matrix, for a draw in the eye's own space. */
 RenderCameraId bridge_eye_camera(NativeMatrix screen, float z_scale, float z_offset, float lines_up, uint64_t id);
 void bridge_camera_numbers(NativeMatrix screen, RenderCamera *camera);
