@@ -52,6 +52,15 @@ void port_window_set_fullscreen(int on) {
     (void)on;
 }
 
+void port_window_size(int *width, int *height) {
+    *width = *height = 0;
+}
+
+void port_window_resize(int width, int height) {
+    (void)width;
+    (void)height;
+}
+
 void port_window_quit(void) {
 }
 

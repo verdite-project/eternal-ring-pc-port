@@ -3059,7 +3059,7 @@ index 77dd1bf175ee756ba78baf0fc1da9c4ba23e99ea..18ae42ee8b4724eea249cdba4354eeb8
  void Movie_Yield(void);
  void Movie_StopPlayback(void);
 diff --git a/include/game/sound.h b/include/game/sound.h
-index 39b2d6ab4902078692f4c7051e7fa140a38a2900..f48d660806388be71cafa098d083a6e26a25b4f4 100644
+index 39b2d6ab4902078692f4c7051e7fa140a38a2900..9a9820cf38ed90f23eb6631d6ff539709e4efbf4 100644
 --- a/include/game/sound.h
 +++ b/include/game/sound.h
 @@ -59,7 +59,7 @@ typedef struct {
@@ -3071,6 +3071,14 @@ index 39b2d6ab4902078692f4c7051e7fa140a38a2900..f48d660806388be71cafa098d083a6e2
      s32 args[63];
  } SoundRpcRequest;
  
+@@ -240,6 +240,7 @@ s32 SoundDriver_SetSequenceVolume(s32 bank_index, s16 value);
+ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, char note,
+         char volume, s16 bend, char pan);
+ s32 SoundDriver_NoteOff(u32 key_index);
++s32 SoundDriver_WriteNote(s32 *list, s32 voice_index, char program, char note, char volume); /* PC */
+ s32 SoundDriver_SetNoteControl(s32 kind, u32 slot, s32 value);
+ s32 SoundDriver_ProgramChange(s32 voice_index, char first_value, char second_value);
+ s32 SoundDriver_FlushCommands(void);
 diff --git a/include/game_work.h b/include/game_work.h
 index 189a8b0aece2208b46c8d06ee4b9895f6a1c1b13..52ca7e732ff9460187779ace77e052b8954a681e 100644
 --- a/include/game_work.h

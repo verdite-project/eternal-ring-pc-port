@@ -42,6 +42,8 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_FRAME_RATE] = {"graphics.frame_rate", SETTING_IS_NUMBER, 30, 500, 10, PORT_FRAME_RATE_SCREEN,
                             SETTING_AT_ONCE, frame_rates},
     [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_AT_ONCE),
+    /* a counter of the pictures shown a second, in the corner */
+    [SETTING_SHOW_FPS] = BOOL("graphics.show_fps", 0, SETTING_AT_ONCE),
     /* people, effects and the sky without perspective in their textures, as the PS2 drew them */
     [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_AT_ONCE),
     [SETTING_NATIVE_FAILED] = {"graphics.native_failed_on", SETTING_IS_TEXT, 0, 0, 0, 0, SETTING_AT_ONCE, NULL},

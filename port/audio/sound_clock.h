@@ -35,6 +35,11 @@ void sound_clock_hold(int on);
 /* Held: the device gets a soft tone of a third of a second, at this gain (0 to 1), so that a player who changes a volume
    hears it. Another one while it sounds begins it again, without a click. */
 void sound_clock_sample(float gain);
+/* Held: one of the game's effects over the silence, at the player's volumes: a sound of the menu that holds the game.
+   `list`: as for sound_effect_alone; made at its first time in each hold, and `which` (0 to SOUND_CUES - 1) names it for
+   the next. The one before fades out. It sounds on when the hold ends. 0: not yet, the sound is still fading; ask again. */
+#define SOUND_CUES 4
+int sound_clock_cue(int which, const void *list, int size);
 /* The device's thread: the next frames */
 void sound_clock_pull(int16_t *out, int frames);
 

@@ -2,6 +2,7 @@
 #include "sound_clock.h"
 
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
@@ -113,8 +114,110 @@ void sound_clock_leave(void) {
     sound_unlock(&lock);
 }
 
+/* ---- The menu's sounds: the game's effects, made while its sound stands still ----------------------------------------- */
+#define CUE_FRAMES SOUND_RATE /* the longest */
+static struct {
+    int16_t *frames;
+    int count; /* 0: not made in this hold */
+} cues[SOUND_CUES];
+static SoundRest cue_rest;
+static struct {
+    int which, at, left; /* left: frames until it is silent, when another one has begun; FADE: it goes on */
+} sounding[SOUND_CUES];
+
+/* The sound's, unused while it is held: no lock, so that the device goes on meanwhile */
+static void make_cue(int which, const void *list, int size) {
+    int16_t *to = cues[which].frames;
+    int count = CUE_FRAMES;
+
+    if (to == NULL) {
+        to = cues[which].frames = malloc(CUE_FRAMES * 2 * sizeof(*to));
+    }
+    if (to == NULL || !sound_effect_alone(list, size, to, CUE_FRAMES, &cue_rest)) {
+        return;
+    }
+    while (count > FADE && to[2 * count - 1] == 0 && to[2 * count - 2] == 0) {
+        count--;
+    }
+    for (int i = 0; i < FADE; i++) { /* (one that is longer) */
+        to[2 * (count - 1 - i)] = (int16_t)(to[2 * (count - 1 - i)] * i / FADE);
+        to[2 * (count - 1 - i) + 1] = (int16_t)(to[2 * (count - 1 - i) + 1] * i / FADE);
+    }
+    cues[which].count = count;
+}
+
+int sound_clock_cue(int which, const void *list, int size) {
+    int ready;
+    int free_one = 0;
+
+    sound_lock(&lock);
+    if (!held || !device_clock || (unsigned)which >= SOUND_CUES) {
+        sound_unlock(&lock);
+        return 1;
+    }
+    if (fade > 0) {
+        sound_unlock(&lock);
+        return 0;
+    }
+    ready = cues[which].count > 0;
+    for (int i = 0; i < SOUND_CUES && !ready; i++) {
+        if (sounding[i].which == which) { /* (from before this hold: its frames are made anew) */
+            sounding[i].left = 0;
+        }
+    }
+    sound_unlock(&lock);
+    if (!ready) {
+        make_cue(which, list, size);
+    }
+    sound_lock(&lock);
+    for (int i = 0; i < SOUND_CUES; i++) {
+        sounding[i].left -= sounding[i].left == FADE;
+        free_one = sounding[i].left < sounding[free_one].left ? i : free_one;
+    }
+    sounding[free_one].which = which;
+    sounding[free_one].at = 0;
+    sounding[free_one].left = cues[which].count > 0 ? FADE : 0;
+    sound_unlock(&lock);
+    return 1;
+}
+
+static void add_cues(int16_t *out, int frames) {
+    static float gain;
+    float wanted = sound_get_volume(SOUND_MASTER) * sound_get_volume(SOUND_EFFECTS);
+
+    for (int i = 0; i < frames; i++) {
+        gain += (wanted - gain) * 0.01f;
+        for (int k = 0; k < SOUND_CUES; k++) {
+            const int16_t *from;
+
+            if (sounding[k].left <= 0) {
+                continue;
+            }
+            from = cues[sounding[k].which].frames + 2 * sounding[k].at;
+            for (int side = 0; side < 2; side++) {
+                float all = (float)out[2 * i + side] + (float)from[side] * gain * (float)sounding[k].left / FADE;
+
+                out[2 * i + side] = (int16_t)(all > 32767.0f ? 32767.0f : all < -32768.0f ? -32768.0f : all);
+            }
+            sounding[k].left -= sounding[k].left < FADE;
+            if (++sounding[k].at >= abs(cues[sounding[k].which].count)) {
+                sounding[k].left = 0;
+            }
+        }
+    }
+}
+
 void sound_clock_hold(int on) {
     sound_lock(&lock);
+    if (on && !held) { /* (another place's effects may be loaded by now) */
+        for (int i = 0; i < SOUND_CUES; i++) {
+            if (cues[i].count > 0) {
+                cues[i].count = -cues[i].count; /* one that still sounds has its frames until it is made anew */
+            }
+        }
+        free(cue_rest.frames);
+        memset(&cue_rest, 0, sizeof(cue_rest));
+    }
     held = on;
     sound_unlock(&lock);
 }
@@ -204,6 +307,7 @@ void sound_clock_pull(int16_t *out, int frames) {
         device_clock = has_device;
         n = render(out, n);
         add_tone(out, n);
+        add_cues(out, n);
         sound_unlock(&lock);
         out += n * 2;
         frames -= n;

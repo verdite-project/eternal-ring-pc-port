@@ -92,6 +92,9 @@ void port_sound_volume(PortSoundVolume which, float gain);
 void port_sound_hold(int on);
 /* While the sound is held: a short soft tone at this gain (0 to 1), to judge a volume by. Nothing without a device. */
 void port_sound_sample(float gain);
+/* While the sound is held: one of the game's effects (a list as for command 0x1080) all the same, for the menu; `which`,
+   0 to 3, names it. 0: not yet, ask again. Nothing without a device. */
+int port_sound_cue(int which, const void *list, int size);
 
 /* For a recording (ER_AUDIO_RECORD, port/audio/sound_record.h): asked before each frame's list of effects is played; it
    gives `line` a text for each thing worth knowing. Set by port/dev/dev_sound.c, NULL without the game. */

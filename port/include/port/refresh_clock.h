@@ -62,6 +62,10 @@ double refresh_clock_next_s(const RefreshClock *clock, double at_s);
    refresh always falls on the same ones until the clock starts again */
 double refresh_clock_next_of_s(const RefreshClock *clock, double at_s, int every);
 
+/* How many of the screen's refreshes each picture of a limit is shown for, when that is a whole number (120 Hz and 40: 3):
+   such a limit keeps in step with the screen. 0: it is none, or the limit is about the screen's rate or above it. */
+int refresh_clock_every(double screen_hz, double limit_hz);
+
 #ifdef __cplusplus
 }
 #endif

@@ -21,7 +21,8 @@ the game, `patches/game/player.patch` and `core.patch` take it into the game.
 | use the chosen item | R | back |
 | the game's menu | Escape, Tab | start |
 
-The rest is in `controls_sdl.c`. The presets `original_a` to `original_d` are the game's own four layouts. The game's
+F1 is the port's menu, F2 and F4 quick save and load, F3 the frame rate counter, F5 and F7 save and load a state, F11
+fullscreen; all can be bound to others. The rest is in `controls_sdl.c`. The presets `original_a` to `original_d` are the game's own four layouts. The game's
 Controller Configuration screen therefore changes nothing; it is still there.
 
 - **Walking** goes by how far the stick is pushed, as the PS2 game's went by how hard a button was pressed. It starts and
