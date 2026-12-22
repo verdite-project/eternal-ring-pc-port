@@ -39,6 +39,6 @@ What no hidden window can show. Nobody has tried these yet:
 4. Minimise for a while and come back: picture and sound go on.
 5. Drag the window between two screens of different scale or refresh rate; unplug the second screen.
 6. `graphics.frame_rate` at the screen's rate, a limit and 60, each with VSync on and off: turning slowly by the stick
-   and by the mouse is even; no tearing with VSync.
+   and by the mouse is even; no tearing with VSync. On a FreeSync or G-Sync screen the same with VSync on Adaptive.
 7. Drag and resize for some seconds (Windows holds the program while it does): the game's speed is right afterwards.
 8. A controller: plugged in while the game runs, pulled out while its stick is pushed, plugged in again; rumble.

@@ -12,11 +12,11 @@ was **missing or worse here**. "Now" is kept current.
 | H: frame rates of 30, 40 and 45 too, for 90 and 120 Hz screens (Steam Deck) | from 60 up in the menu; lower ones only in `settings.json`, and not kept in step with the screen | done |
 | H: frame-rate counter, F3 | none | done |
 | H: window sizes to choose from | only by dragging the edges | done |
-| H, C: adaptive sync (FreeSync, G-Sync): the rate kept just under the screen's | none | to do, 2 |
-| H, C: screen shaders: scanlines, two CRTs, Hyllian's CRT and "Retro", with their settings | none | to do, 2 |
-| H: sharpening, 0 to 100% | none | to do, 2 |
-| H, C: the HUD in a wide picture at the edges, or in a middle of 21:9, 16:9 or 4:3 | always at the edges | to do, 3 |
-| H, C: the HUD fades when idle: off, dim, hide | none | to do, 3 |
+| H, C: adaptive sync (FreeSync, G-Sync): the rate kept just under the screen's | none | done: Graphics, VSync, Adaptive |
+| H, C: screen shaders: scanlines, two CRTs, Hyllian's CRT and "Retro", with their settings | none | done: Graphics, Screen Shader |
+| H: sharpening, 0 to 100% | none | done |
+| H, C: the HUD in a wide picture at the edges, or in a middle of 21:9, 16:9 or 4:3 | always at the edges | done: Graphics, HUD Area |
+| H, C: the HUD fades when idle: off, dim, hide | none | done: Graphics, HUD Fade |
 
 ## Controls
 

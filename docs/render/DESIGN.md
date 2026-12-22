@@ -180,9 +180,18 @@ not needed: the next frame draws all of it.
   4:3; 16:9 still looks whole, wider shows where sea and cliffs end and the backs of the painted scenery. So such a scene is
   no wider than 16:9, with black at the sides that comes in and goes as the game's bars do, and has the game's own field of
   view. The rule goes by the bars: a led camera without them is as wide as play.
+- **In the window** (`port/render/screen.cpp`, off by default, after Holyland): the finished picture can be sharpened as large
+  as it is shown, or drawn as an old screen shows it (`port/include/port/screen_look.h`), instead of scaled plainly. The
+  screen's lines are the game's 448 where the picture has 3 window pixels for each (1344 high), else 224 of two each, so that
+  the gaps show. The player menu is over it, untouched. The picture that is compared with the software renderer never has
+  it. In a 2560x1440 window it costs 1 to 4.2 ms on the Radeon of a desktop Ryzen, a tenth of a millisecond on an RTX
+  5080; the picture that is drawn smaller by itself (Speed) does not count that.
 - **HUD**: the gauges go to the picture's left edge, the ring bar to its right (`native_anchor`), as in Holyland. Messages,
   conversations and the game's menus stay in the middle in 4:3; the menus' background is the frame at its full width. The
   title and the movies are 4:3 pictures with black sides.
+  `RenderSettings.side_area` keeps both sides within a shape in the middle (`graphics.hud_area`). `native_fade` scales the
+  alpha of what is drawn between two calls, for the HUD's fade when idle (`port/platform/hud.c`; what wakes it is read in
+  `port/game/hud_watch.c`). Messages do not fade. With `--compare` there is no fade: both renderers draw the game's HUD.
 - **Glows** that the game puts at a place of the world by its own arithmetic (`native_in_world`) follow the field of view.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
   themselves. Fades and tints therefore fill any shape; so does the menus' textured dimming (`native_whole_width`). What
@@ -208,6 +217,8 @@ On an idle PC a picture is about 22 ms behind the step it shows, 17 of them the 
 (`refresh_clock.c`, `screen_vblank.c`, from Holyland): the rate a system names is never quite the real one, and pictures
 timed by it beat against the screen. Else the program's own clock. With VSync the newest picture is shown at each refresh
 (MAILBOX) where the driver can, so no picture waits in a queue; else FIFO, and after a late picture one is left out.
+With adaptive sync the screen waits for the pictures: FIFO, the program's own clock, and never more pictures than a little
+under the screen's rate (`adaptive_sync_most`), above which they would wait for the screen after all.
 
 **What moves, and what jumps** (`port/render/between.cpp`):
 

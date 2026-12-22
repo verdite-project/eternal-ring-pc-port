@@ -160,3 +160,9 @@ int refresh_clock_every(double screen_hz, double limit_hz) {
     /* (a 59.94 Hz screen shows 30 as 29.97) */
     return whole >= 2 && fabs(times - whole) < 0.01 * whole ? whole : 0;
 }
+
+double adaptive_sync_most(double screen_hz) {
+    const int hz = (int)(screen_hz + 0.5);
+
+    return hz > 1 ? hz - (hz * hz + 3599) / 3600 : 1;
+}

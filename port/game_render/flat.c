@@ -20,6 +20,12 @@ void native_whole_width(int on) {
     anchor = on ? RENDER_ANCHOR_STRETCH : RENDER_ANCHOR_MIDDLE;
 }
 
+static float seen = 1.0f;
+
+void native_fade(float share) {
+    seen = share;
+}
+
 void native_in_world(int on) {
     anchor = on ? RENDER_ANCHOR_WORLD : RENDER_ANCHOR_MIDDLE;
 }
@@ -41,7 +47,7 @@ static int style_of(const char *tag, uint64_t tex0, uint32_t prim, int nearest, 
     BridgeState s = bridge_state(prim & PRIM_CONTEXT_2 ? 2 : 1, prim);
     bool of_frame = false;
 
-    if (s.nothing) {
+    if (s.nothing || seen <= 0.0f) {
         return 0;
     }
     *style = (RenderStyle2d){0};
@@ -73,6 +79,9 @@ static RenderPoint2d point_of(const int32_t vert[4], const int32_t colour[4], fl
     RenderPoint2d p = {(float)(vert[0] & 0xFFFF) / 16.0f - ORIGIN_X, (float)(vert[1] & 0xFFFF) / 16.0f - ORIGIN_Y, s, t,
                        1.0f, {byte_of(colour[0]), byte_of(colour[1]), byte_of(colour[2]), byte_of(colour[3])}};
 
+    if (seen < 1.0f) {
+        p.colour[3] = (uint8_t)((float)p.colour[3] * seen + 0.5f);
+    }
     return p;
 }
 
