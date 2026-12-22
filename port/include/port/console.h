@@ -13,4 +13,6 @@ extern void (*port_pad_at_read)(void);
    and how many of its letters have no picture. */
 void port_console_text(char kind, int x, int y, int end_x, int end_y, int unknown, const char *text);
 
+/* once a frame of play, where the game takes hits: what the console was told of actors */
+void port_console_frame(void);
 #endif

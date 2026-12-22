@@ -18,6 +18,7 @@
 #include "game/script.h"
 #include "game/ui.h"
 #include "port/dev_game.h"
+#include "port/console.h"
 #include "port/dev_options.h"
 #include "port/game_data.h"
 #include "port/platform.h"
@@ -328,6 +329,7 @@ static void do_action(const DevAction *action) {
     case DEV_WEAR:
         if (wear_ring(action->number - 1, action->count)) {
             ready_ring();
+            Ring_UpdateAccessoryFlags(); /* (slots 6 to 10: the rings that are only worn) */
         }
         break;
     case DEV_USE:
@@ -463,6 +465,7 @@ void port_dev_frame(void) {
     if (dev_options.watch) {
         port_dev_watch();
     }
+    port_console_frame();
     if (!dev_options.active) {
         return;
     }

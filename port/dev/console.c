@@ -350,7 +350,7 @@ static void print_names(void) {
 /* ---- The stage's actors, and what is cast --------------------------------------------------------- */
 static void print_actors(void) {
     printf("> [");
-    for (int i = 0, n = 0; i < stage_control->active_slots; i++) {
+    for (int i = 0, n = 0; stage_control != NULL && i < stage_control->active_slots; i++) {
         const ActorCtrl *ctrl = &active_actor_slots[i];
         const ModelInstance *model = &stage_actor_model_slots[i];
         long long step = ctrl->step_fn == NULL ? 0 : (long long)((intptr_t)ctrl->step_fn - (intptr_t)Actor_Update);
@@ -359,9 +359,10 @@ static void print_actors(void) {
             continue;
         }
         printf("%s{\"actor\":%d,\"enemy\":%d,\"active\":%d,\"health\":%d,\"step\":%lld,\"timer\":%d,"
-               "\"pos\":[%.1f,%.1f,%.1f],\"yaw\":%.4f,\"flags\":%d,\"radius\":%.1f,\"height\":%.1f}",
+               "\"pos\":[%.1f,%.1f,%.1f],\"yaw\":%.4f,\"flags\":%d,\"gone\":%d,\"reacts\":%d,\"flinches\":%d,\"radius\":%.1f,\"height\":%.1f}",
                n++ ? "," : "", i, ctrl->entity_id, ctrl->active, ctrl->health, step, ctrl->step_timer, model->pos[0],
-               model->pos[1], model->pos[2], model->rot[1], model->flags, model->radius, model->height);
+               model->pos[1], model->pos[2], model->rot[1], model->flags, ctrl->motion.fields.flags >> 7,
+               (int)(ACTOR_ACTION_BITS(ctrl) >> 49 & 3), model->data != NULL ? model->data->stats[7] : 0, model->radius, model->height);
     }
     printf("]\n");
 }
@@ -381,22 +382,33 @@ static void print_spells(void) {
     printf("]\n");
 }
 
+static char changes[8][64]; /* wait for the game to come to where it takes hits */
+static int change_count;
+
 /* actor I health N, actor I hurt N (as by the player), actor I step N (the function at that distance from Actor_Update,
    as the game's own functions queue it), actor I ill K N, actor I awake 0|1 */
-static int change_actor(const char *text) {
+static int change_actor(const char *text, int now) {
     char what[16];
     long long a = 0, b = 0;
     int index, count = sscanf(text, "%d %15s %lld %lld", &index, what, &a, &b);
     ActorCtrl *ctrl;
 
-    if (count < 3 || index < 0 || index >= stage_control->active_slots || active_actor_slots[index].entity_id == 0) {
+    if (count < 3 || stage_control == NULL || index < 0 || index >= stage_control->active_slots || active_actor_slots[index].entity_id == 0) {
         return 0;
     }
     ctrl = &active_actor_slots[index];
+    if (!now) {
+        if (change_count == 8) {
+            return 0;
+        }
+        snprintf(changes[change_count++], sizeof(changes[0]), "%s", text);
+        return 1;
+    }
     if (strcmp(what, "health") == 0) {
         ctrl->health = (s16)a;
     } else if (strcmp(what, "hurt") == 0) {
         ctrl->hit_damage = ctrl->player_damage = (s16)a;
+        ctrl->unk_60 |= 1; /* (a weapon's hit: Collision_CheckWeaponHits) */
     } else if (strcmp(what, "awake") == 0) {
         ctrl->active = a != 0;
     } else if (strcmp(what, "ill") == 0 && count == 4 && a >= 0 && a < 8) {
@@ -407,6 +419,15 @@ static int change_actor(const char *text) {
         return 0;
     }
     return 1;
+}
+
+void port_console_frame(void) {
+    for (int i = 0; i < change_count; i++) {
+        if (!change_actor(changes[i], 1)) {
+            port_log("console: actor %s: not understood", changes[i]);
+        }
+    }
+    change_count = 0;
 }
 
 /* ---- The commands -------------------------------------------------------------------------------- */
@@ -501,7 +522,7 @@ static int command(char *line, long long vblank) {
     } else if (strcmp(line, "act") == 0) {
         known = timed(rest, port_play_script_add);
     } else if (strcmp(line, "actor") == 0) {
-        known = change_actor(rest);
+        known = change_actor(rest, 0);
     } else if (strcmp(line, "set") == 0) {
         known = set_number(rest);
     } else {

@@ -155,7 +155,7 @@ int dev_option_action(const char *text, DevAction *action) {
         return read_number(&text, &action->number) &&
                (*text == 0 || (read_number(&text, &action->count) && *text == 0));
     case DEV_WEAR:
-        return read_number(&text, &action->number) && action->number >= 1 && action->number <= 5 &&
+        return read_number(&text, &action->number) && action->number >= 1 && action->number <= 10 &&
                read_number(&text, &action->count) && *text == 0;
     case DEV_CAST:
     case DEV_USE:
