@@ -34,7 +34,7 @@ static void action(int action) {
 }
 
 /* ---- --keys: the same, from the command line ------------------------------------------------------------------------ */
-#define MOST_KEYS 256
+#define MOST_KEYS 1024
 static struct {
     long long vblank;
     int action;
