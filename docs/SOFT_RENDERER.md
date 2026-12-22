@@ -78,7 +78,8 @@ renderer's own answer for 600 random primitives and is there to prove that compi
 the address, undefined-behaviour and thread sanitizers.
 
 `ER_SOFT_NO_MIPMAPS=1` makes it read textures at their full size only, for comparing with the native renderer, which makes
-its own mipmaps ([render/BRIDGE.md](render/BRIDGE.md)).
+its own mipmaps, and `ER_SOFT_ALL_PALETTES=1` makes every indexed texture load its own palette
+([render/BRIDGE.md](render/BRIDGE.md)).
 
 **Another implementation:** [paraLLEl-GS](https://github.com/Arntzen-Software/parallel-gs), on the same packets. Build
 `gs_replay` with `-DER_GS_PARALLEL_DIR=<its checkout, with submodules>` and run
