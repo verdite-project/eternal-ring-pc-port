@@ -3038,6 +3038,19 @@ index 3f70f66a30d3d3df0d895fc62f8b017a067f0131..4d2637a806c4703d0ec10cc2c38e0e1c
  } Particle;
  
  /* A kind's init or update callback. */
+diff --git a/include/sdk/eekernel.h b/include/sdk/eekernel.h
+index a063adc4337e81475ca3b757297a7e12af33c07d..f30840628b824c31cbe97aeec5a5e100d22f4364 100644
+--- a/include/sdk/eekernel.h
++++ b/include/sdk/eekernel.h
+@@ -82,6 +82,8 @@ void ExitDeleteThread(void);
+ int TerminateThread(int id);
+ int ChangeThreadPriority(int id, int priority);
+ int RotateThreadReadyQueue(int priority);
++/* PC: Windows has a GetThreadId of its own, which the C runtime linked into the program calls */
++#define GetThreadId ps2_GetThreadId
+ int GetThreadId(void);
+ int ReferThreadStatus(int id, struct ThreadParam *info);
+ int SleepThread(void);
 diff --git a/include/sdk/eeregs.h b/include/sdk/eeregs.h
 index badf626c3fc770b58de78da13d7281e2c3b72684..506c68b07319a41a15595e5b79ca474e940b2bea 100644
 --- a/include/sdk/eeregs.h
