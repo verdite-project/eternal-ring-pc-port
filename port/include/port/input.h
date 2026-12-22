@@ -47,6 +47,14 @@ PortPadState port_input_last(void);
 
 /* The host's devices' part (port/platform/window_sdl.c when there is a window; none otherwise): what they hold. */
 PortPadState port_input_host_state(void);
+/* The same devices through the play actions (port/include/port/controls.h), each one's amount, PLAY_ACTION_COUNT of
+   them; 0 while the player's menu has the input. */
+int port_input_host_play(float *amounts);
+/* What the devices hold now is not the pad's until it is let go (play gave way to one of the game's menus). */
+void port_input_hold_over(void);
+/* The controller's motors, 0 to 1, while the game goes on asking (libpad.c, each vblank); the player's setting is
+   looked at here. */
+void port_input_host_rumble(float strong, float weak);
 
 /* The modes the pad's report comes in: analog (sticks), or pressure once the game has entered it (libpad's
    scePadEnterPressMode), which the game walks and turns by. */
