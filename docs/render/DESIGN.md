@@ -117,6 +117,9 @@ not needed: the next frame draws all of it.
 - **2D**: every texture is read by a filter that goes through its texels (Catmull-Rom), sharp at any size, where the PS2 read
   most of it unfiltered. It never looks past the part of the sheet a quad shows, so tiles have no seams, and the game's
   "0.13 to 127.87" is put on the texels' edges where each was one of the PS2's pixels. Strict pictures keep all of the PS2's.
+- **Bent textures** (`bent_textures`): off, every texture is laid with depth. Some kinks stay, as in the planks along the
+  boat's hull in the opening: they are in the models' own texture coordinates, which turn by more than 4 degrees at those
+  edges even with the two triangles laid flat.
 - **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
   around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
 - **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
