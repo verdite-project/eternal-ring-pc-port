@@ -31,8 +31,6 @@
 #define TICK_USEC 4167
 
 /* The driver's buffers, whose addresses the game is given and sends data to: any place the IOP's heap does not use */
-#define SE_STREAM_ADDR 0xF0000u /* gSeStreamBf: the sound-effect messages */
-#define SE_STREAM_SIZE 0x400
 #define PACKET_ADDR 0xF0400u /* gPacket: headers and sequences on their way to a heap block */
 #define PACKET_SIZE 0x4000
 

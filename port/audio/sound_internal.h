@@ -11,6 +11,8 @@
 
 /* The host address of an IOP address (wrapped to the 2 MB, as the IOP's bus does) */
 uint8_t *sound_iop_ptr(uint32_t iop_address);
+#define SE_STREAM_ADDR 0xF0000u /* gSeStreamBf: the sound-effect messages (command 0x1080) */
+#define SE_STREAM_SIZE 0x400
 int sound_disc_find(const char *name, uint32_t *lsn, uint32_t *size);
 /* 0 when it could not be read: the caller goes on with silence */
 int sound_disc_read(uint32_t lsn, uint32_t sectors, void *buffer);

@@ -59,6 +59,7 @@ const char *fault(const char *kind);
 class Gpu {
 public:
     static constexpr uint32_t SLOTS = 2;
+    static constexpr uint32_t TIMES = 4; // timestamps in each
 
     bool init(const GpuConfig &config);
     void shutdown();
@@ -78,9 +79,12 @@ public:
     // `wait` and `signal` are a swapchain's semaphores, or null.
     void submit(VkSemaphore wait = VK_NULL_HANDLE, VkSemaphore signal = VK_NULL_HANDLE);
     void wait_idle();
-    // The end of what `picture_seconds` counts, which begins at begin(): the GPU's own time for the last picture done.
+    // The GPU's own time for the last picture done, `picture_seconds`: from begin() to picture_drawn(), and what is between
+    // the two calls of screen_shader(), `shader_seconds` of it. (Not what is between those: there the window is waited for.)
     void picture_drawn();
+    void screen_shader(bool done);
     std::atomic<double> picture_seconds{0}; // 0: none yet, or this GPU cannot say
+    std::atomic<double> shader_seconds{0};
     std::atomic<uint32_t> pictures_timed{0};
     uint32_t slot() const { return slot_; }
 
@@ -129,7 +133,7 @@ private:
         VkCommandPool pool = VK_NULL_HANDLE;
         VkCommandBuffer cmd = VK_NULL_HANDLE;
         uint64_t serial = 0;
-        bool timed = false; // its two timestamps are written
+        uint32_t times = 0; // how many of its timestamps are written: 1, 2, or with a screen shader 4
         std::vector<Buffer> chunks;
         size_t chunk = 0;
         VkDeviceSize used = 0;
@@ -155,6 +159,7 @@ private:
     VkPhysicalDeviceMemoryProperties memory_{};
     std::mutex mutex_; // pools_, serial_, later_
     std::vector<Pool> pools_;
+    void time_now(uint32_t which);
     Slot slots_[SLOTS];
     uint32_t slot_ = 0;
     uint64_t serial_ = 1; // of the submission being recorded, or the next

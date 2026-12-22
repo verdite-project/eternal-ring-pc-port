@@ -278,6 +278,7 @@ public:
         stats.validation_messages = gpu.validation_messages;
         stats.gpu_memory = gpu.allocated;
         stats.gpu_seconds = gpu.picture_seconds;
+        stats.gpu_shader_seconds = gpu.shader_seconds;
         stats.gpu_pictures = gpu.pictures_timed;
     }
     void picture_size(const RenderSettings &with, int &w, int &h);
@@ -1669,6 +1670,10 @@ bool Renderer::by_shader(VkCommandBuffer cmd, VkImage to, VkFormat format, uint3
         }
         if (!scaled_.image)
             return false;
+    }
+    gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, TRANSFER, 0, DRAWN, DRAWN_ANY);
+    gpu.screen_shader(false);
+    if (!looks && (picture_.width != w || picture_.height != h)) {
         copy(cmd, scaled_.image, w, h, {{0, 0}, {w, h}});
         from = &scaled_;
     }
@@ -1676,9 +1681,9 @@ bool Renderer::by_shader(VkCommandBuffer cmd, VkImage to, VkFormat format, uint3
     gpu.barrier(from->image, from == &picture_ ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
                 VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, from == &picture_ ? DRAWN | TRANSFER : TRANSFER,
                 from == &picture_ ? DRAWN_WRITE : VK_ACCESS_2_TRANSFER_WRITE_BIT, READ, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
-    gpu.barrier(to, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, TRANSFER, 0, DRAWN, DRAWN_ANY);
     const bool drawn = screen.draw(cmd, shader, settings.screen, settings.sharpening, *from, shape,
                                    config.now ? config.now() : 0, to, format, width, height, place);
+    gpu.screen_shader(true);
     if (from == &picture_)
         gpu.barrier(picture_.image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, READ,
                     0, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);

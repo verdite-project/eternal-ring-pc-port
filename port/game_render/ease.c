@@ -19,7 +19,7 @@ static const struct {
 } levels[] = {{0, 0}, {1440, 4}, {1080, 4}, {1080, 2}, {720, 2}, {720, 1}};
 #define LAST_LEVEL ((int)(sizeof(levels) / sizeof(levels[0])) - 1)
 
-int ease_see(Ease *ease, uint32_t picture, double gpu_seconds, double rate) {
+int ease_see(Ease *ease, uint32_t picture, double gpu_seconds, double shader_seconds, double rate) {
     /* (a GPU with time to spare runs slower to save power: at 30 pictures a second it is not late with 20 ms) */
     const double in_time = SHARE / (rate > 1 && rate < 60 ? rate : 60);
     int late, calm;
@@ -30,19 +30,31 @@ int ease_see(Ease *ease, uint32_t picture, double gpu_seconds, double rate) {
     ease->seen = picture;
     ease->pictures++;
     ease->slow += gpu_seconds > in_time;
-    ease->over += gpu_seconds > in_time * ease->room;
+    ease->slow_anyway += gpu_seconds - shader_seconds > in_time;
+    ease->over += gpu_seconds - shader_seconds > (in_time - shader_seconds / SURE) * ease->room;
     if (ease->pictures < PICTURES) {
         return EASE_STAY;
     }
     late = ease->slow >= MOST_SLOW;
     calm = ease->level > 0 && ease->tried < MOST_TRIES && ease->over <= MOST_OVER;
     ease->quiet = calm ? ease->quiet + 1 : 0;
-    ease->pictures = ease->slow = ease->over = 0;
+    if (late || ease->level == 0) {
+        ease->for_shader = late && ease->slow_anyway < MOST_SLOW;
+    }
+    ease->pictures = ease->slow = ease->over = ease->slow_anyway = 0;
     if (late) {
         return EASE_SLOW;
     }
     /* (one picture a vblank is seen at the most) */
     return ease->quiet * PICTURES >= QUIET_SECONDS * (rate > 1 && rate < 60 ? rate : 60) ? EASE_ROOM : EASE_STAY;
+}
+
+void ease_other_shader(Ease *ease) {
+    if (ease->for_shader) {
+        ease->level = 0;
+        ease->for_shader = 0;
+    }
+    ease->pictures = ease->slow = ease->over = ease->slow_anyway = ease->quiet = 0;
 }
 
 /* How much more there is to draw for the one than for the other */

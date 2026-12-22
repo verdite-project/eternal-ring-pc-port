@@ -29,7 +29,8 @@ version reaches everyone who never touched that setting.
 | `graphics.draw_distance` | `"1x"`, the game's own, or `"2x"`: how far away the stage is drawn | `"2x"` | at once |
 | `graphics.antialiasing` | `"off"`, `"2x"`, `"4x"`, `"8x"` | `"4x"` | at once |
 | `graphics.anisotropic_filtering` | `"off"`, `"2x"`, `"4x"`, `"8x"`, `"16x"` | `"16x"` | at once |
-| `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |
+| `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second. A rate that goes into the screen's evenly keeps step with it: 40 on a 120 Hz screen is every third refresh | `"screen"` | at once |
+| `graphics.show_fps` | `true`, `false`: pictures a second in the window's corner (F3) | `false` | at once |
 | `graphics.vsync` | `true`, `false` | `true` | at once |
 | `graphics.bent_textures` | `true`: people, effects and the sky without perspective, as on the PS2 | `false` | at once |
 | `graphics.adaptive_sync` | `true`: the screen waits for the pictures (FreeSync, G-Sync), whatever `vsync` says; no rate goes over a little under the screen's (138 at 144 Hz) | `false` | at once |
