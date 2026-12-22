@@ -6,8 +6,11 @@
 
 #include "port/gs_backend.h"
 
-/* Opens the window; 0 when there is none (built without SDL3, or SDL could not make one: it says why). */
-int port_window_open(void);
+/* Opens the window; 0 when there is none (built without SDL3, or SDL could not make one: it says why). With for_vulkan
+   the native renderer draws in it, and port_window_present only handles its events. */
+int port_window_open(int for_vulkan);
+/* The SDL_Window, NULL while there is none. */
+void *port_window_handle(void);
 void port_window_close(void);
 /* 1 while the window is open. */
 int port_window_is_open(void);

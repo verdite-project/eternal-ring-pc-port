@@ -1,0 +1,24 @@
+/* The native renderer's place in the program (--renderer native). It is not a GS renderer: it is told what to draw by
+   the game's patched draw functions (port/game_render) and never sees a GIF packet. A game function that draws asks
+   port_native_on whether to say so. With --compare a GS renderer is given the packets of the same frames too. */
+#ifndef PORT_NATIVE_H
+#define PORT_NATIVE_H
+
+#include <stdint.h>
+
+/* 1: this run draws with the native renderer. Set before the game starts; it does not change after. */
+extern int port_native_on;
+/* 1: the packets are drawn as well (--compare), so the game's functions must go on making them. */
+extern int port_native_packets_too;
+
+/* Starts it on an SDL window, or headless (NULL); 0 when it cannot (it is said why). */
+int port_native_open(void *sdl_window);
+void port_native_close(void);
+/* Shows the newest frame in the window (nothing when there is none). */
+void port_native_present(void);
+/* The newest frame's picture; 0 when there is none yet. For comparing (strict) it is drawn as the PS2 would, for the
+   field (0 even, 1 odd), at 640x224 whatever the settings; otherwise at the settings' size. rgba has room for
+   PORT_GS_FRAME_PIXELS. */
+int port_native_picture(int strict, int field, uint32_t *rgba, uint32_t *width, uint32_t *height);
+
+#endif

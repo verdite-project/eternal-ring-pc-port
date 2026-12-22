@@ -13,7 +13,6 @@
 # the library named here:
 #   port/gs/soft      er_gs_soft      exports port_gs_soft (port/include/port/gs_backend.h)
 #   port/gs/parallel  er_gs_parallel  exports port_gs_parallel
-#   port/gs/native    er_gs_native    exports port_gs_native
 #   port/audio        er_audio        port/include/port/sound_iop.h; without it port/standin/sound_none.c
 #   port/data         er_data         port/include/port/game_data.h and the game's data symbols; without it
 #                                     port/standin's zeroed ones
@@ -287,7 +286,13 @@ endif()
 
 # ---- The parts in folders of their own (the list at the top) ----------------------------------------
 enable_testing()
-foreach(renderer soft parallel native)
+# the player's renderer (docs/render/DESIGN.md) and what tells it the game's drawing (port/include/port/native.h)
+set(ER_RENDER_TESTS ON CACHE BOOL "Build the renderer's tests")
+add_subdirectory(port/render)
+add_subdirectory(port/game_render)
+target_link_libraries(er_port PUBLIC er_game_render)
+target_link_libraries(er_game_render PRIVATE er_port)
+foreach(renderer soft parallel)
     if(EXISTS ${CMAKE_SOURCE_DIR}/port/gs/${renderer}/CMakeLists.txt)
         add_subdirectory(port/gs/${renderer})
         string(TOUPPER ${renderer} name)

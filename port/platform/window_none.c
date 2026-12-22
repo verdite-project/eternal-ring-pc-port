@@ -2,8 +2,13 @@
 #include "port/input.h"
 #include "port/window.h"
 
-int port_window_open(void) {
+int port_window_open(int for_vulkan) {
+    (void)for_vulkan;
     return 0;
+}
+
+void *port_window_handle(void) {
+    return NULL;
 }
 
 void port_window_close(void) {
