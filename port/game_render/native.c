@@ -7,8 +7,10 @@
 #include "port/host.h"
 #include "port/native_draw.h"
 #include "port/platform.h"
+#include "port/ui.h"
 #include "bridge.h"
 #include "render.h"
+#include "ui.h"
 
 static int started;
 static RenderSettings settings;
@@ -63,8 +65,17 @@ void port_native_close(void) {
 
 void port_native_present(void) {
     if (started) {
+        render_ui(port_ui_window_frame());
         (void)render_present(1.0f);
     }
+}
+
+int port_native_window_picture(uint32_t *rgba, int width, int height) {
+    if (!started) {
+        return 0;
+    }
+    render_ui(port_ui_frame(width, height));
+    return render_read_window(1.0f, rgba, width, height);
 }
 
 int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {

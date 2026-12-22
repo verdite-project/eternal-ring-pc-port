@@ -64,6 +64,9 @@ typedef struct PortGsRenderer {
     void (*skip_drawing)(int skip);
 } PortGsRenderer;
 
+/* The GS renderer's last picture (port/platform/gs.c), for --shots: good until the next vblank. */
+PortGsFrame port_gs_last_picture(void);
+
 #ifdef __cplusplus
 }
 #endif

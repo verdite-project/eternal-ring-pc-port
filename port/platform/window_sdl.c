@@ -1,16 +1,21 @@
 /* The window on SDL3 (port/include/port/window.h): the scanned-out picture drawn 4:3 and letterboxed, and the keyboard
    and the first gamepad as the DualShock 2, through the player's table (port/include/port/controls.h). After Citadel's. */
 #include <SDL3/SDL.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "port/controls.h"
 #include "port/host.h"
 #include "port/input.h"
 #include "port/platform.h"
+#include "port/play_input.h"
 #include "port/window.h"
+#include "port/window_size.h"
 
-#define WINDOW_WIDTH 1280
-#define WINDOW_HEIGHT 960
+#define LEAST_WIDTH 320 /* a window cannot be made smaller */
+#define LEAST_HEIGHT 240
+#define CURSOR_HIDES_MS 2000 /* fullscreen: the cursor goes this long after it moved last */
 
 static SDL_Window *window;
 static SDL_Renderer *renderer; /* NULL: the native renderer draws in the window */
@@ -18,6 +23,10 @@ static SDL_Texture *texture;
 static int texture_width, texture_height;
 static SDL_Gamepad *gamepad;
 static const PortWindowMenu *menu;
+static int cursor_hidden;
+static uint64_t cursor_moved_ms;
+static int held_back; /* what is held now is not play's until it is let go */
+static int mouse_held; /* mouse look: the cursor is hidden and its motion turns the view */
 
 void port_window_set_menu(const PortWindowMenu *its) {
     menu = its;
@@ -27,14 +36,72 @@ static int menu_open(void) {
     return menu != NULL && menu->is_open();
 }
 
+/* ---- A hidden window (developers: --window-sizes) -------------------------------------------------------------- */
+#define MOST_SIZES 64
+static struct {
+    long long step; /* a count of the pictures given to the window */
+    int width, height;
+} sizes[MOST_SIZES];
+static int size_count;
+
+int port_window_hidden_sizes(const char *text) {
+    while (*text != '\0') {
+        long long step;
+        int width, height, used = 0;
+
+        if (size_count == MOST_SIZES || sscanf(text, "%lld:%dx%d%n", &step, &width, &height, &used) != 3 || step < 0 ||
+            width < 1 || height < 1 || width > 8192 || height > 8192 || (text[used] != ',' && text[used] != '\0')) {
+            return 0;
+        }
+        sizes[size_count].step = step;
+        sizes[size_count].width = width;
+        sizes[size_count].height = height;
+        size_count++;
+        text += used + (text[used] == ',');
+    }
+    return size_count > 0;
+}
+
+static void follow_sizes(void) {
+    static long long step;
+
+    for (int i = 0; i < size_count; i++) {
+        if (sizes[i].step == step) {
+            if (!SDL_SetWindowSize(window, sizes[i].width, sizes[i].height)) {
+                port_log("window: %s", SDL_GetError());
+            }
+            port_log("window: %dx%d from picture %lld on", sizes[i].width, sizes[i].height, step);
+        }
+    }
+    step++;
+}
+
+/* ---- The window ------------------------------------------------------------------------------------------------- */
+static PortWindowSize size_now; /* as the player left it, fullscreen apart */
+
+static PortWindowSize first_size(void) {
+    SDL_DisplayID display = SDL_GetPrimaryDisplay();
+    SDL_Rect room = {0, 0, 0, 0};
+    PortWindowSize none = {0, 0, 0};
+
+    if (!SDL_GetDisplayUsableBounds(display, &room)) {
+        port_log("window: the screen's size: %s", SDL_GetError());
+    }
+    return port_window_first_size(room.w, room.h, SDL_GetDisplayContentScale(display),
+                                  size_count > 0 ? none : port_window_kept_size());
+}
+
 int port_window_open(int for_vulkan) {
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
+    SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (for_vulkan ? SDL_WINDOW_VULKAN : 0);
+
+    /* (a hidden window's run is a test: no controller of the machine's) */
+    if (!SDL_Init(size_count > 0 ? SDL_INIT_VIDEO : SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         port_log("window: SDL did not start: %s", SDL_GetError());
         return 0;
     }
-    window = SDL_CreateWindow("Eternal Ring", WINDOW_WIDTH, WINDOW_HEIGHT,
-                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY |
-                                  (for_vulkan ? SDL_WINDOW_VULKAN : 0));
+    size_now = first_size();
+    flags |= size_count > 0 ? SDL_WINDOW_HIDDEN : size_now.maximized ? SDL_WINDOW_MAXIMIZED : 0;
+    window = SDL_CreateWindow("Eternal Ring", size_now.width, size_now.height, flags);
     if (window != NULL && !for_vulkan) {
         renderer = SDL_CreateRenderer(window, NULL);
     }
@@ -47,6 +114,9 @@ int port_window_open(int for_vulkan) {
         SDL_Quit();
         return 0;
     }
+    if (size_count == 0 && !SDL_SetWindowMinimumSize(window, LEAST_WIDTH, LEAST_HEIGHT)) {
+        port_log("window: %s", SDL_GetError());
+    }
     return 1;
 }
 
@@ -58,14 +128,42 @@ int port_window_is_open(void) {
     return window != NULL;
 }
 
+static void open_gamepad(SDL_JoystickID id) {
+    gamepad = SDL_OpenGamepad(id);
+    if (gamepad == NULL) {
+        port_log("window: a gamepad that did not open: %s", SDL_GetError());
+    }
+}
+
+static void close_gamepad(void) {
+    if (gamepad != NULL) {
+        (void)SDL_RumbleGamepad(gamepad, 0, 0, 0); /* (one without motors, or gone) */
+        SDL_CloseGamepad(gamepad);
+        gamepad = NULL;
+    }
+}
+
+/* the first of the gamepads still there, after the one in use went away */
+static void next_gamepad(void) {
+    int count = 0;
+    SDL_JoystickID *ids = SDL_GetGamepads(&count);
+
+    for (int i = 0; i < count && gamepad == NULL; i++) {
+        open_gamepad(ids[i]);
+    }
+    SDL_free(ids);
+}
+
 void port_window_close(void) {
     if (window == NULL) {
         return;
     }
-    if (gamepad != NULL) {
-        SDL_CloseGamepad(gamepad);
-        gamepad = NULL;
+    if (size_count == 0) {
+        port_window_keep_size(size_now);
     }
+    close_gamepad();
+    mouse_held = 0;
+    cursor_hidden = 0;
     if (texture != NULL) {
         SDL_DestroyTexture(texture);
         texture = NULL;
@@ -79,24 +177,69 @@ void port_window_close(void) {
     SDL_Quit();
 }
 
-static void toggle_fullscreen(void) {
-    if (!SDL_SetWindowFullscreen(window, (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) == 0)) {
+int port_window_fullscreen(void) {
+    return window != NULL && (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN) != 0;
+}
+
+void port_window_set_fullscreen(int on) {
+    /* (a hidden window stays hidden) */
+    if (window != NULL && size_count == 0 && port_window_fullscreen() != (on != 0) && !SDL_SetWindowFullscreen(window, on != 0)) {
         port_log("window: %s", SDL_GetError());
     }
+}
+
+double port_window_refresh_rate(void) {
+    const SDL_DisplayMode *mode = window != NULL ? SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(window)) : NULL;
+
+    return mode != NULL && mode->refresh_rate >= 1.0f ? (double)mode->refresh_rate : 60.0;
+}
+
+static uint16_t held_over; /* what was held when a menu took over or closed: not the pad's until let go */
+
+void port_input_hold_over(void) {
+    held_over = 0xFFFF;
+}
+
+/* What is held now is neither the pad's nor play's until it is let go */
+static void hold_back(void) {
+    held_over = 0xFFFF;
+    held_back = 1;
 }
 
 /* An event goes to the slot that waits for a key, else to the menu, else it may press one of the port's own actions */
 static void handle_input(const SDL_Event *event) {
     int action;
 
+    /* Alt and Enter: fullscreen, as F11, on most games' example (Enter alone says yes in the menus) */
+    if (event->type == SDL_EVENT_KEY_DOWN && event->key.scancode == SDL_SCANCODE_RETURN &&
+        (event->key.mod & SDL_KMOD_ALT) != 0 && !port_controls_listening(NULL, NULL)) {
+        if (!event->key.repeat && menu != NULL) {
+            menu->action(ACTION_FULLSCREEN);
+        }
+        hold_back();
+        return;
+    }
     if (port_controls_event(event) || (menu != NULL && menu->event(event))) {
         return;
     }
     action = port_controls_host_action(event);
-    if (action == ACTION_FULLSCREEN) {
-        toggle_fullscreen();
-    } else if (action >= 0 && menu != NULL) {
+    if (action >= 0 && menu != NULL) {
         menu->action(action);
+    }
+}
+
+/* The size to open with the next time: not that of fullscreen, nor of a maximized window */
+static void note_size(void) {
+    SDL_WindowFlags flags = SDL_GetWindowFlags(window);
+    int width, height;
+
+    if ((flags & (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MINIMIZED)) != 0) {
+        return;
+    }
+    size_now.maximized = (flags & SDL_WINDOW_MAXIMIZED) != 0;
+    if (!size_now.maximized && SDL_GetWindowSize(window, &width, &height)) {
+        size_now.width = width;
+        size_now.height = height;
     }
 }
 
@@ -111,16 +254,37 @@ static void handle_events(void) {
             exit(0);
         case SDL_EVENT_GAMEPAD_ADDED:
             if (gamepad == NULL) {
-                gamepad = SDL_OpenGamepad(event.gdevice.which);
-                if (gamepad == NULL) {
-                    port_log("window: a gamepad that did not open: %s", SDL_GetError());
-                }
+                open_gamepad(event.gdevice.which);
             }
             break;
         case SDL_EVENT_GAMEPAD_REMOVED:
             if (gamepad != NULL && SDL_GetGamepadID(gamepad) == event.gdevice.which) {
-                SDL_CloseGamepad(gamepad);
-                gamepad = NULL;
+                close_gamepad();
+                next_gamepad();
+            }
+            break;
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_MAXIMIZED:
+        case SDL_EVENT_WINDOW_RESTORED:
+            note_size();
+            break;
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+        case SDL_EVENT_WINDOW_FOCUS_GAINED:
+            hold_back(); /* (the click or the keys that switched windows are not the game's) */
+            break;
+        case SDL_EVENT_RENDER_TARGETS_RESET:
+        case SDL_EVENT_RENDER_DEVICE_RESET:
+            /* the graphics driver began anew: the picture's texture is made again with the next picture */
+            port_log("window: the graphics device was reset");
+            if (texture != NULL) {
+                SDL_DestroyTexture(texture);
+                texture = NULL;
+            }
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            cursor_moved_ms = SDL_GetTicks();
+            if (mouse_held) {
+                port_play_mouse_motion(event.motion.xrel, event.motion.yrel);
             }
             break;
         default:
@@ -130,9 +294,40 @@ static void handle_events(void) {
     }
 }
 
+/* In play, with the window in front and no menu of the port's open, the window holds the mouse */
+static void hold_mouse(void) {
+    int want = port_controls()->mouse_look && port_play_active() && !menu_open() && SDL_GetKeyboardFocus() == window;
+
+    if (want == mouse_held) {
+        return;
+    }
+    if (!SDL_SetWindowRelativeMouseMode(window, want)) {
+        port_log("window: the mouse: %s", SDL_GetError());
+        return;
+    }
+    mouse_held = want;
+    if (want) {
+        (void)SDL_GetRelativeMouseState(NULL, NULL);
+    } else {
+        port_play_mouse_released();
+    }
+}
+
+/* In fullscreen a cursor that nobody moves is out of the picture, but not in the port's menu, which it works in */
+static void hide_cursor(void) {
+    int want = port_window_fullscreen() && !menu_open() && SDL_GetTicks() - cursor_moved_ms > CURSOR_HIDES_MS;
+
+    if (want != cursor_hidden) {
+        if (!(want ? SDL_HideCursor() : SDL_ShowCursor())) {
+            port_log("window: the cursor: %s", SDL_GetError());
+        }
+        cursor_hidden = want;
+    }
+}
+
 /* the largest 4:3 rectangle in the window, centred */
 static SDL_FRect picture_rect(void) {
-    int width = WINDOW_WIDTH, height = WINDOW_HEIGHT;
+    int width = LEAST_WIDTH, height = LEAST_HEIGHT;
     SDL_FRect rect;
 
     if (!SDL_GetRenderOutputSize(renderer, &width, &height)) {
@@ -174,7 +369,10 @@ void port_window_present(const PortGsFrame *frame) {
     if (window == NULL) {
         return;
     }
+    follow_sizes();
     handle_events();
+    hold_mouse();
+    hide_cursor();
     if (renderer == NULL) {
         return;
     }
@@ -183,24 +381,68 @@ void port_window_present(const PortGsFrame *frame) {
     }
     rect = picture_rect();
     if (!SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255) || !SDL_RenderClear(renderer) ||
-        (texture != NULL && !SDL_RenderTexture(renderer, texture, NULL, &rect)) || !SDL_RenderPresent(renderer)) {
+        (texture != NULL && !SDL_RenderTexture(renderer, texture, NULL, &rect))) {
+        port_log("window: %s", SDL_GetError());
+    }
+    if (menu != NULL && menu->draw != NULL) {
+        menu->draw(renderer);
+    }
+    if (!SDL_RenderPresent(renderer)) {
         port_log("window: %s", SDL_GetError());
     }
 }
 
 /* ---- The host's devices ------------------------------------------------------------------------- */
+/* The game has the input: the window is in front and the port's menu closed */
+static int has_input(void) {
+    return SDL_GetKeyboardFocus() == window && !menu_open();
+}
+
+int port_input_host_play(float *amounts) {
+    int play;
+
+    if (window == NULL || size_count > 0) { /* (a hidden window has no input but the scripts') */
+        memset(amounts, 0, PLAY_ACTION_COUNT * sizeof(*amounts));
+        return 1;
+    }
+    port_controls_read_play(SDL_GetKeyboardFocus() == window, gamepad, amounts);
+    play = has_input() && !held_back;
+    held_back = 0;
+    return play;
+}
+
+#define RUMBLE_MS 120      /* a motor stops by itself this long after the last word */
+#define RUMBLE_AGAIN_MS 50 /* the same strength is said again only this often */
+
+void port_input_host_rumble(float strong, float weak) {
+    static uint16_t strong_last, weak_last;
+    static uint64_t said_ms;
+    uint64_t now_ms = SDL_GetTicks();
+    int on = port_controls()->rumble && window != NULL && has_input();
+    uint16_t strong_now = on ? (uint16_t)(strong * 65535.0f) : 0, weak_now = on ? (uint16_t)(weak * 65535.0f) : 0;
+
+    if (gamepad == NULL ||
+        (strong_now == strong_last && weak_now == weak_last &&
+         ((strong_now == 0 && weak_now == 0) || now_ms - said_ms < RUMBLE_AGAIN_MS))) {
+        return;
+    }
+    (void)SDL_RumbleGamepad(gamepad, strong_now, weak_now, RUMBLE_MS); /* (0 when it has no motors) */
+    strong_last = strong_now;
+    weak_last = weak_now;
+    said_ms = now_ms;
+}
+
 PortPadState port_input_host_state(void) {
-    static uint16_t held_over; /* what was held when the menu closed: not the game's until let go */
     PortPadState state = {0, 0x80, 0x80, 0x80, 0x80};
 
     if (window == NULL) {
         return state;
     }
-    if (menu_open()) {
+    if (!has_input()) {
         held_over = 0xFFFF;
         return state;
     }
-    state = port_controls_read(SDL_GetKeyboardFocus() == window, gamepad);
+    state = port_controls_read(1, gamepad);
     held_over &= state.buttons;
     state.buttons &= (uint16_t)~held_over;
     return state;

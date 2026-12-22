@@ -240,12 +240,14 @@ add_library(er_port STATIC
     port/platform/data_dir.c
     port/platform/data_folder.c
     port/platform/disc.c
+    port/platform/disc_check.c
     port/platform/disc_image.c
     port/platform/dmac.c
     port/platform/ee_address.c
     port/platform/fiber.c
     port/platform/file_replace.c
     port/platform/gs.c
+    port/platform/hold.c
     port/platform/host_keys.c
     port/platform/host_time.c
     port/platform/input.c
@@ -256,6 +258,8 @@ add_library(er_port STATIC
     port/platform/memory.c
     port/platform/notice.c
     port/platform/pacing.c
+    port/platform/play_input.c
+    port/platform/window_size.c
     port/platform/png.c
     port/platform/quick_history.c
     port/platform/quick_history_rules.c
@@ -264,6 +268,7 @@ add_library(er_port STATIC
     port/platform/settings.c
     port/platform/settings_apply.c
     port/platform/settings_table.c
+    port/platform/shots.c
     port/platform/vblank_list.c
     port/platform/vif1.c
     port/platform/vu1.c
@@ -332,9 +337,11 @@ find_package(SDL3 CONFIG)
 if(SDL3_FOUND)
     target_sources(er_port PRIVATE port/platform/window_sdl.c port/platform/controls_sdl.c)
     target_link_libraries(er_port PRIVATE SDL3::SDL3)
+    include(cmake/ui.cmake) # the player menu (port/ui)
 else()
     message(STATUS "SDL3 not found: no window (headless only)")
-    target_sources(er_port PRIVATE port/platform/window_none.c port/platform/controls_none.c)
+    target_sources(er_port PRIVATE port/platform/window_none.c port/platform/controls_none.c
+        port/ui/ui_none.c)
 endif()
 
 # ---- The parts in folders of their own (the list at the top) ----------------------------------------
@@ -372,6 +379,8 @@ endif()
 target_link_libraries(er_audio PUBLIC er_port)
 target_link_libraries(er_data PUBLIC er_port)
 target_link_libraries(er_port PUBLIC er_audio er_data)
+# (round the circle once more than CMake's twice: GNU ld takes from each only what is wanted when it comes by)
+set_target_properties(er_port PROPERTIES LINK_INTERFACE_MULTIPLICITY 3)
 
 # the movies (port/include/port/movie.h), which the game's code calls
 add_subdirectory(port/movie)
@@ -425,10 +434,15 @@ if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
-        LIBS SDL3::SDL3 m)
+        port/platform/play_input.c port/platform/input.c port/platform/window_size.c
+        LIBS SDL3::SDL3 er_cjson m)
+    set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
+er_test(window_size port/platform/window_size.c LIBS er_cjson)
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
+er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
+    ARGS ${CMAKE_BINARY_DIR}/disc_check_test.iso)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
@@ -440,12 +454,33 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
+er_test(play_input port/platform/play_input.c LIBS m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
 er_test(quick_history port/platform/quick_history_rules.c)
 er_test(quick_info port/platform/quick_info.c)
 er_test(settings port/platform/settings.c port/platform/settings_table.c port/platform/data_dir.c
     port/platform/file_replace.c LIBS er_cjson ARGS ${CMAKE_BINARY_DIR}/settings_test_files)
+# the player menu's parts (port/ui): tests/ui_NAME_test.cpp
+function(er_ui_test name)
+    cmake_parse_arguments(T "" "" "LIBS" ${ARGN})
+    add_executable(ui_${name}_test ${CMAKE_SOURCE_DIR}/tests/ui_${name}_test.cpp ${T_UNPARSED_ARGUMENTS})
+    target_include_directories(ui_${name}_test PRIVATE port/ui port/render port/include)
+    target_link_libraries(ui_${name}_test PRIVATE ${T_LIBS})
+    set_target_properties(ui_${name}_test PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON)
+    target_compile_options(ui_${name}_test PRIVATE -Wall -Wextra -Wshadow)
+    add_test(NAME ui_${name} COMMAND ui_${name}_test)
+endfunction()
+er_ui_test(menu port/ui/menu_model.cpp)
+er_ui_test(rows port/ui/menu_model.cpp port/ui/setting_row.cpp port/ui/rows_rml.cpp port/platform/controls_none.c
+    port/platform/play_controls.c)
+if(SDL3_FOUND) # (SDL's controller types and labels)
+    er_ui_test(pad_glyphs port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
+    er_ui_test(menu_hint port/ui/menu_hint.cpp port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
+    er_ui_test(key_glyphs LIBS er_ui_pictures)
+    er_ui_test(disc_page LIBS er_port SDL3::SDL3 m) # the first start's page
+    er_ui_test(open LIBS er_port SDL3::SDL3 m) # the whole menu, by SDL's events
+endif()
 er_test(vblank_list port/platform/vblank_list.c)
 er_test(vu0_macro LIBS er_port m)
 er_test(vu1 port/platform/vu1.c port/platform/vif1.c LIBS er_profile m)

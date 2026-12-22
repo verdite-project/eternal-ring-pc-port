@@ -98,10 +98,10 @@ bool Window::make() {
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_->physical, gpu_->surface, &n, formats.data());
     if (formats.empty())
         return false;
-    VkSurfaceFormatKHR format = formats[0];
+    VkSurfaceFormatKHR chosen = formats[0];
     for (auto &f : formats) // (the picture is as the PS2's bytes: no conversion wanted)
         if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) {
-            format = f;
+            chosen = f;
             break;
         }
     vkGetPhysicalDeviceSurfacePresentModesKHR(gpu_->physical, gpu_->surface, &n, nullptr);
@@ -119,11 +119,12 @@ bool Window::make() {
     info.minImageCount = std::max(caps.minImageCount, 3u);
     if (caps.maxImageCount)
         info.minImageCount = std::min(info.minImageCount, caps.maxImageCount);
-    info.imageFormat = format.format;
-    info.imageColorSpace = format.colorSpace;
+    info.imageFormat = format = chosen.format;
+    info.imageColorSpace = chosen.colorSpace;
     info.imageExtent = size;
     info.imageArrayLayers = 1;
-    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    attachable = caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+    info.imageUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | (attachable ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : 0);
     info.preTransform = caps.currentTransform;
     info.compositeAlpha = caps.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
                               ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR

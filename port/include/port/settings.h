@@ -32,6 +32,7 @@ typedef enum {
     SETTING_ANISOTROPY,
     SETTING_FRAME_RATE,
     SETTING_VSYNC,
+    SETTING_BENT_TEXTURES,
     SETTING_VOLUME_MASTER,
     SETTING_MUTE,
     SETTING_VOLUME_MUSIC,
@@ -60,6 +61,8 @@ typedef enum {
 typedef enum {
     SETTING_AT_ONCE,       /* a change is seen at the next picture */
     SETTING_AT_NEXT_START, /* a change is kept, and this run goes on as it was */
+    SETTING_NOT_YET,       /* nothing uses it yet: kept, but the menu does not offer it. Whoever makes it work says so in
+                              settings_table.c, and its row appears. */
 } PortSettingWhen;
 
 typedef struct {
@@ -135,6 +138,13 @@ const char *port_settings_take_problem(void);
    --set's changes, and gives port_options the renderer and the disc the command line did not name. NULL, or the change
    that names no setting or value. */
 const char *port_settings_start(const char *const *assignments, int count);
+/* 1 when this run is one a person plays. A test or a measurement must be the same whatever the player chose, and change
+   nothing. */
+int port_run_is_played(void);
+/* 1 when settings.json, not the command line, named the renderer: the start may then go on with another. */
+int port_settings_chose_renderer(void);
+/* The renderer this run draws with after all, by its name in the table, for the menu to say. NULL: as set. */
+void port_settings_renderer_is(const char *name);
 /* Puts the settings that changed since the last call into effect (each one the first time), and has the file written.
    The game's thread, each vblank, once the window and the sound are there. */
 void port_settings_apply(void);

@@ -1,0 +1,30 @@
+/* The "how to open" hint (port/ui/menu_hint.hpp): a small plate in the top right corner. menu.rcss gives the key and
+   controller pictures their look. */
+body.hint {
+	width: 100%;
+	height: 100%;
+	pointer-events: none;
+}
+
+#hint {
+	display: flex;
+	flex-direction: row;
+	align-items: center;
+	position: absolute;
+	top: 20dp;
+	right: 20dp;
+	padding: 5dp 14dp;
+	font-size: 18dp;
+	color: #e8e2d2;
+	background-color: #0a1111d8;
+	border: 1dp #4a4a38;
+}
+
+#hint words {
+	margin-left: 6dp;
+}
+
+#hint words.plus {
+	margin: 0 3dp;
+	color: #98978a;
+}

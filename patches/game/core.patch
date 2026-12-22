@@ -366,19 +366,23 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..60e9a56f5661ef1380fe80190580954e32ef07af 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..e2d48cca16f0bdb24f2a3942cd31fda9f153b060 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
-@@ -21,6 +21,8 @@
+@@ -21,8 +21,12 @@
  #include "game/save.h"
  #include "game/sound.h"
  #include "game/ui.h"
 +#include "port/dev_game.h"
++#include "port/play_input.h"
 +#include "port/quick_game.h"
  
  s32 main(void) {
++    u32 play_buttons;
      s32 from_ending;
-@@ -69,9 +71,10 @@ card_check:
+     s32 choice;
+     s32 result;
+@@ -69,9 +73,10 @@ card_check:
                  UiPanel_DrawFrameAtDepth(0x50, 100, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
                  Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
                  Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
@@ -391,7 +395,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..60e9a56f5661ef1380fe80190580954e
                  Hud_DrawText(0x14A, 0xA0, "Re-check");
              }
  
-@@ -116,7 +119,19 @@ card_check:
+@@ -116,7 +121,19 @@ card_check:
  title:
      Texture_PreloadArea();
  menu:
@@ -412,7 +416,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..60e9a56f5661ef1380fe80190580954e
      if (result != 1) {
          System_ClearWorkBuffers();
          Movie_PlayText0();
-@@ -153,6 +168,7 @@ new_game:
+@@ -153,6 +170,7 @@ new_game:
      save_camera_anchor.vec1[2] = 0.0f;
      save_camera_anchor.vec1[3] = 1.0f;
      Player_UpdateElemPower();
@@ -420,15 +424,23 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..60e9a56f5661ef1380fe80190580954e
  load_stage:
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
-@@ -198,6 +214,7 @@ load_stage:
+@@ -198,6 +216,15 @@ load_stage:
          GamePad_Update();
          pad_buttons_held = PAD_REPORT_HELD(pad_report);
          pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
++        /* PC: in play the player's own bindings, not the pad's buttons */
++        if (port_play_frame(game_work_state.clock_pause_b == 0 && game_work_state.menu_request == 0 &&
++                                    game_work_state.ring_menu_open_timer == 0 &&
++                                    game_work_state.cam_anchor_flag_b == 0,
++                    &play_buttons)) {
++            pad_buttons_held = play_buttons;
++        }
++
 +        port_quick_play_frame(); /* PC: quick saves; a load ends the loop below */
          if (game_work_state.cam_anchor_flag_b == 4) {
              break;
          }
-@@ -215,6 +232,7 @@ load_stage:
+@@ -215,6 +242,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();

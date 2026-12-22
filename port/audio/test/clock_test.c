@@ -146,6 +146,62 @@ static void test_device(void) {
     check(s.device_clock && sound_time() == before + 1024, "the device is back", (double)sound_time(), (double)before + 1024);
 }
 
+/* Held (the player menu), the device gets silence and the sound's time stands still, but for the 480 frames of the fade
+   each way */
+static void test_hold(void) {
+    static int16_t frames[1024 * 2];
+    uint64_t before;
+    int silent = 1;
+
+    rig_start(&rig_port);
+    sound_clock_start(1, NULL);
+    sound_clock_pull(frames, 1024);
+    before = sound_time();
+    sound_clock_hold(1);
+    sound_clock_pull(frames, 1024);
+    check(sound_time() == before + 480, "held: only the fade is made", (double)(sound_time() - before), 480);
+    for (int i = 480 * 2; i < 1024 * 2; i++) {
+        silent = silent && frames[i] == 0;
+    }
+    memset(frames, 0x55, sizeof(frames));
+    sound_clock_pull(frames, 1024);
+    for (int i = 0; i < 1024 * 2; i++) {
+        silent = silent && frames[i] == 0;
+    }
+    check(silent, "held: silence after the fade", silent, 1);
+    check(sound_time() == before + 480, "held: the sound stands still", (double)(sound_time() - before), 480);
+    /* a volume's tone: heard as loud as asked, the sound still standing; nothing at 0 */
+    {
+        int loudest[3] = {0, 0, 0};
+        static const float gains[3] = {1.0f, 0.5f, 0.0f};
+
+        for (int k = 0; k < 3; k++) {
+            sound_clock_sample(gains[k]);
+            for (int pull = 0; pull < 40; pull++) {
+                sound_clock_pull(frames, 1024);
+                for (int i = 0; i < 1024 * 2; i++) {
+                    int size = abs(frames[i]);
+                    int step = i < 2 ? 0 : abs(frames[i] - frames[i - 2]);
+
+                    loudest[k] = size > loudest[k] ? size : loudest[k];
+                    if (step > 1000) {
+                        check(0, "the tone clicks: a step of", step, 1000);
+                    }
+                }
+            }
+            check(frames[2047] == 0, "the tone ends", frames[2047], 0);
+        }
+        check(loudest[0] > 5000 && loudest[0] < 10000, "the tone's loudest", loudest[0], 7000);
+        check(abs(loudest[1] * 2 - loudest[0]) < loudest[0] / 20, "half of it", loudest[1], loudest[0] / 2);
+        check(loudest[2] == 0, "none at 0", loudest[2], 0);
+        check(sound_time() == before + 480, "the tone: the sound stands still", (double)(sound_time() - before), 480);
+    }
+    sound_clock_hold(0);
+    sound_clock_sample(1.0f); /* (only while held) */
+    sound_clock_pull(frames, 1024);
+    check(sound_time() == before + 480 + 1024, "let go: it goes on from there", (double)(sound_time() - before), 1504);
+}
+
 /* The reader: any order of reads gives the disc's bytes, and one that goes on does not wait */
 #define SECTORS 4000u
 
@@ -198,6 +254,7 @@ int main(void) {
     check(game_run(0) == first, "the game's clock: the same sound each time", 0, 0);
     game_run(1);
     test_device();
+    test_hold();
     test_reader();
     printf("%d checks, %d failed\n", checks, failures);
     return failures != 0;

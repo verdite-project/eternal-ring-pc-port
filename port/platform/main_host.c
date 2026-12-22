@@ -9,6 +9,8 @@
 
 #include "port/crash_note.h"
 #include "port/dev_options.h"
+#include "port/disc_check.h"
+#include "port/disc_page.h"
 #include "port/game_data.h"
 #include "port/host.h"
 #include "port/host_keys.h"
@@ -16,12 +18,16 @@
 #include "port/mc_fault.h"
 #include "port/log_ring.h"
 #include "port/native.h"
+#include "port/notice.h"
 #include "port/platform.h"
+#include "port/play_input.h"
 #include "port/quicksave.h"
 #include "port/sanitize.h"
 #include "port/settings.h"
+#include "port/shots.h"
 #include "port/sound_iop.h"
 #include "port/thread_name.h"
+#include "port/ui.h"
 #include "port/vblank_list.h"
 #include "port/version.h"
 #include "port/window.h"
@@ -57,8 +63,9 @@ void port_log(const char *fmt, ...) {
 
 static void usage(FILE *out) {
     fputs(
-        "usage: eternal-ring --disc PATH [options]\n"
-        "  --disc PATH        your Eternal Ring disc (USA, SLUS-20015) as an .iso or .chd\n"
+        "usage: eternal-ring [--disc PATH] [options]\n"
+        "  --disc PATH        your Eternal Ring disc (USA, SLUS-20015) as an .iso or .chd; without it the one chosen at\n"
+        "                     the first start\n"
         "  --frames N         stop after N vblanks\n"
         "  --fast             do not hold the game to 59.94 vblanks a second\n"
         "  --headless         no window, and no sound device\n"
@@ -79,9 +86,16 @@ static void usage(FILE *out) {
         "  --set NAME=VALUE   a setting for this run alone, e.g. sound.music=50 (repeatable)\n"
         "  --quick-save-at V[:SLOT],...  quick save as soon as the game can from vblank V (slots 0 to 9)\n"
         "  --quick-load [V:]SLOT,...  quick load, the same way; or a quick save's file (docs/QUICK_SAVES.md)\n"
-        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4)\n"
+        "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4); or the\n"
+        "                     menu's: menu.down, menu.page.sound...; or shot[=NAME] (docs/PLAYER_MENU.md)\n"
+        "  --shots DIR        where --keys' shots go: pictures of the window's contents, menu included, in the sizes\n"
+        "                     of --shot-sizes WxH,... (1280x720)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --press @FILE      the same from a file, one a line\n"
+        "  --window-sizes P:WxH,...  (developers) a hidden window, this large from picture P on\n"
+        "  --act V:ACTION[=AMOUNT][:H]  (developers) a play action by its name in settings.json, e.g.\n"
+        "                     700:walk_forward=0.5:60 (repeatable); play then goes by the port's controls\n"
+        "  --mouse V:DX,DY[:H] (developers) the mouse moved so many pixels over H vblanks (1), in play\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
         "  --skip-movies      (developers) every movie ends at once\n"
         "  --card-fault WHAT  (developers) a memory card that is not there (none), says it has little room (free:KB),\n"
@@ -137,6 +151,10 @@ static int set_count;
 /* --quick-save-at and --quick-load */
 static const char *quick_save_at, *quick_load;
 
+/* --shots and --shot-sizes */
+static const char *shots, *shot_sizes;
+static int hidden_window; /* --window-sizes */
+
 static void bad_option(const char *option, const char *wants, const char *got) {
     fprintf(stderr, "%s wants %s, not %s\n", option, wants, got);
     exit(2);
@@ -175,7 +193,8 @@ static void parse_options(int argc, char **argv) {
         {"--compare", &port_options.compare},     {"--dump-frames", &port_options.dump_frames},
         {"--dump-at", &port_options.dump_at},     {"--saves", &port_options.saves},
         {"--settings", &port_options.settings},   {"--quick-save-at", &quick_save_at},
-        {"--quick-load", &quick_load},
+        {"--quick-load", &quick_load},            {"--shots", &shots},
+        {"--shot-sizes", &shot_sizes},
         {"--record-gs", &port_options.record_gs},
     };
     static const struct {
@@ -234,6 +253,23 @@ static void parse_options(int argc, char **argv) {
             } else if (strcmp(arg, "--start-stage") == 0) {
                 if (!dev_option_start_stage(value)) {
                     bad_option(arg, "N[:ENTRANCE] or N:X,Y,Z[,YAW[,PITCH]]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--window-sizes") == 0) {
+                if (!port_window_hidden_sizes(value)) {
+                    bad_option(arg, "PICTURE:WIDTHxHEIGHT,... (and a build with SDL3)", value);
+                }
+                hidden_window = 1;
+                port_options.no_audio = 1; /* (nobody is there to hear it) */
+                known = 1;
+            } else if (strcmp(arg, "--act") == 0) {
+                if (!port_play_script_add(value)) {
+                    bad_option(arg, "VBLANK:ACTION[=AMOUNT][:HOLD]", value);
+                }
+                known = 1;
+            } else if (strcmp(arg, "--mouse") == 0) {
+                if (!port_play_script_mouse(value)) {
+                    bad_option(arg, "VBLANK:DX,DY[:HOLD]", value);
                 }
                 known = 1;
             } else if (strcmp(arg, "--card-fault") == 0) {
@@ -377,6 +413,35 @@ static int read_disc(void *disc, uint32_t lsn, uint32_t sectors, void *buffer) {
     return port_disc_read(lsn, sectors, buffer);
 }
 
+/* The disc: the command line's, the one kept in the settings, or in a run a person plays the one they choose now */
+static void choose_disc(void) {
+    static char path[4096];
+    char problem[4096 + 256] = "";
+    const char *why = port_options.disc != NULL ? port_disc_check(port_options.disc) : NULL;
+
+    if (why != NULL) {
+        snprintf(problem, sizeof(problem), "%s: %s", port_options.disc, why);
+    }
+    if (port_options.disc != NULL && why == NULL) {
+        return;
+    }
+    if (port_run_is_played()) {
+        int chosen = port_disc_page(problem, path, sizeof(path));
+
+        if (chosen == 0) {
+            exit(0); /* (the page was closed) */
+        }
+        if (chosen > 0) {
+            port_options.disc = path;
+            port_setting_choose_text(SETTING_DISC, path);
+            return;
+        }
+    }
+    if (why != NULL) {
+        PORT_FATAL("%s", problem);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *bad_set;
 
@@ -387,7 +452,7 @@ int main(int argc, char **argv) {
 #endif
     parse_options(argc, argv);
 #ifdef _WIN32
-    if (port_options.headless) { /* nobody is there to click a box away */
+    if (port_options.headless || hidden_window) { /* nobody is there to click a box away */
         SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     }
 #endif
@@ -400,9 +465,13 @@ int main(int argc, char **argv) {
     if (!port_quick_options(quick_save_at, quick_load)) {
         bad_option("--quick-save-at", "V[:SLOT],... and --quick-load [V:]SLOT|FILE,..., slots 0 to 9, in order", "this");
     }
+    if (!port_shots_options(shots, shot_sizes)) {
+        bad_option("--shot-sizes", "WIDTHxHEIGHT,...", shot_sizes);
+    }
     port_memory_init();
     port_address_init();
     port_int_divide_init();
+    choose_disc();
     port_disc_open(port_options.disc);
     if (!port_data_init(read_disc, NULL)) {
         PORT_FATAL("the game's data: %s", port_data_error());
@@ -411,13 +480,25 @@ int main(int argc, char **argv) {
         return port_dev_list_stages();
     }
     port_gs_init();
+    port_ui_init(port_run_is_played());
     port_host_keys_start();
     if (!port_options.headless && !port_window_open(port_native_on)) {
         port_log("no window: running headless");
         port_options.headless = 1;
     }
     if (port_native_on && !port_native_open(port_window_handle())) {
-        PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
+        if (!port_settings_chose_renderer() || !port_gs_has_renderer("soft")) {
+            PORT_FATAL("the native renderer did not start (it needs Vulkan 1.3; --renderer soft draws without a GPU)");
+        }
+        /* (the setting stays: a driver's update may be all it needs) */
+        port_notice("The modern renderer needs Vulkan 1.3, which did not start here: using the software renderer");
+        port_window_close();
+        port_options.renderer = "soft";
+        port_settings_renderer_is("soft");
+        port_gs_init();
+        if (!port_options.headless && !port_window_open(0)) {
+            PORT_FATAL("no window");
+        }
     }
     /* a headless run is silent */
     port_sound_init(!port_options.headless && !port_options.no_audio);

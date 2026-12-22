@@ -28,6 +28,11 @@ void sound_clock_vblank(uint64_t game_frame);
    game's clock) and keeps the device's thread out */
 void sound_clock_enter(uint64_t game_frame);
 void sound_clock_leave(void);
+/* Held, the device gets silence and the sound's time stands still; it fades out and in again */
+void sound_clock_hold(int on);
+/* Held: the device gets a soft tone of a third of a second, at this gain (0 to 1), so that a player who changes a volume
+   hears it. Another one while it sounds begins it again, without a click. */
+void sound_clock_sample(float gain);
 /* The device's thread: the next frames */
 void sound_clock_pull(int16_t *out, int frames);
 

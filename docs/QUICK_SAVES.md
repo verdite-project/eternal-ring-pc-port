@@ -4,7 +4,8 @@
 Citadel's. A quick save holds the game's own save, the bytes a save point writes to the memory card, so every build of
 the port reads it, also after an update. The memory card itself is not touched.
 
-There are ten slots; the keys use the one that the setting `quick_saves.slot` names (0).
+There are ten slots. The menu ([PLAYER_MENU.md](PLAYER_MENU.md), Gameplay) chooses the one the keys use, and loads from
+the history.
 
 ## What it keeps
 
@@ -66,4 +67,3 @@ last four of those (`port/include/port/quick_history.h`).
 
 - Save states (F5 and F7): the exact moment, for the build that made it. The parts of the PC's PS2 can already write
   their state (`port/include/port/savestate.h`).
-- Choosing the slot, and loading from the history, in the player menu.

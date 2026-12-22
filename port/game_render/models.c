@@ -247,12 +247,14 @@ static RenderVertex *new_strip(uint32_t prim, uint64_t tex0, uint64_t tex1, uint
     return &made.vertices[s->first];
 }
 
+static bool same_place(const RenderVertex *a, const RenderVertex *b) {
+    return a->bone == b->bone && !memcmp(a->position, b->position, sizeof a->position);
+}
+
 static void add_triangle(const Strip *s, uint32_t base, uint32_t a, uint32_t b, uint32_t c) {
     const RenderVertex *v = &made.vertices[s->first];
 
-    if (!memcmp(v[a].position, v[b].position, sizeof v[a].position) ||
-        !memcmp(v[b].position, v[c].position, sizeof v[a].position) ||
-        !memcmp(v[a].position, v[c].position, sizeof v[a].position)) {
+    if (same_place(&v[a], &v[b]) || same_place(&v[b], &v[c]) || same_place(&v[a], &v[c])) {
         return; /* (strips are joined with triangles of no size) */
     }
     GROW(made.index, made.index_room, made.index_count + 3);
@@ -269,6 +271,7 @@ static void add_triangle(const Strip *s, uint32_t base, uint32_t a, uint32_t b, 
 
         *o = v[i == 0 ? a : i == 1 ? b : c];
         memcpy(o->normal, v[c].normal, sizeof o->normal);
+        o->normal_bone = v[c].normal_bone;
         memcpy(o->colour, v[c].colour, sizeof o->colour);
         made.index[made.index_count++] = made.out_count++;
     }
@@ -421,7 +424,7 @@ static Kept *packet_mesh(const NativeModel *m, const uint8_t *slots, const uint8
                 memcpy(v->normal, p + 0x10, 12);
                 memcpy(v->uv, p + 0x20, 12);
                 memcpy(v->colour, p + 0x30, 16);
-                v->bone = i;
+                v->bone = v->normal_bone = (uint16_t)i;
             }
             p += PACKET_STRIP_END;
         }
@@ -457,19 +460,25 @@ static size_t part_strips_size(const NativePart *part) {
 
 static bool any_link(const NativeModel *m, const NativePart *parts) {
     for (uint32_t i = 0; i < m->part_count; i++) {
-        if (parts[i].link_verts) {
+        if (parts[i].link_verts || parts[i].link_norms) {
             return true;
         }
     }
     return false;
 }
 
-/* A linked model has two bones a part: its own and the one its first vertices follow. `sky`: each vertex's fog goes
- * where its normal would. */
+typedef enum {
+    STRIPS_PLAIN,
+    STRIPS_SKY,        /* each vertex's fog goes where its normal would */
+    STRIPS_ENVIRONMENT /* each vertex's normal goes where its texture's place would: what it reflects is its own affair,
+                          even where the light is the triangle's last corner's */
+} StripsFor;
+
+/* A linked model has two bones a part: its own and the one its first vertices follow. */
 static Kept *strips_mesh(const NativeModel *m, const NativePart *parts, uint32_t prim_clear, uint32_t prim_set,
-                         bool sky) {
+                         StripsFor what) {
     uint32_t each = any_link(m, parts) ? 2 : 1;
-    uint64_t key = ((uint64_t)m->part_count << 32 | prim_clear << 16 | prim_set) * 8 + each + (sky ? 4 : 0);
+    uint64_t key = ((uint64_t)m->part_count << 32 | prim_clear << 16 | prim_set) * 16 + each + (uint32_t)what * 4;
     Kept *k;
 
     for (uint32_t i = 0; i < m->part_count; i++) {
@@ -508,7 +517,7 @@ static Kept *strips_mesh(const NativeModel *m, const NativePart *parts, uint32_t
                 if (part->vert_count) {
                     memcpy(v->position, part->verts[place], 12);
                 }
-                if (sky) {
+                if (what == STRIPS_SKY) {
                     /* the game's: (8192 - (x x + y y) / 8) sixteenths, held between 0 and 255 */
                     float f = (8192.0f - (v->position[0] * v->position[0] + v->position[1] * v->position[1]) * 0.125f) /
                               16.0f;
@@ -517,10 +526,15 @@ static Kept *strips_mesh(const NativeModel *m, const NativePart *parts, uint32_t
                 } else if (part->norm_count) {
                     memcpy(v->normal, part->norms[normal], 12);
                 }
-                memcpy(v->uv, p + STRIP_VERTEX_ST, 8);
-                v->uv[2] = 1.0f;
+                if (what == STRIPS_ENVIRONMENT) {
+                    memcpy(v->uv, v->normal, sizeof v->uv);
+                } else {
+                    memcpy(v->uv, p + STRIP_VERTEX_ST, 8);
+                    v->uv[2] = 1.0f;
+                }
                 v->colour[0] = v->colour[1] = v->colour[2] = v->colour[3] = 128.0f;
-                v->bone = i * each + (place < part->link_verts ? 1 : 0);
+                v->bone = (uint16_t)(i * each + (place < part->link_verts ? 1 : 0));
+                v->normal_bone = (uint16_t)(i * each + (normal < part->link_norms ? 1 : 0));
             }
         }
     }
@@ -669,7 +683,7 @@ void native_strips_lit(const NativeModel *m, const NativePart *parts, uint32_t p
     lights = lights_of(m);
     in.lights = &lights;
     in.shade = RENDER_SHADE_LIT;
-    draw(m, strips_mesh(m, parts, 0, prim_set, false), &in);
+    draw(m, strips_mesh(m, parts, 0, prim_set, STRIPS_PLAIN), &in);
 }
 
 /* The way to the eye as the part sees it, as the game works it out: the camera's place in the part's space, turned by
@@ -704,15 +718,24 @@ static void eye_from(const Matrix *bone, float out[3]) {
     }
 }
 
-void native_strips_environment(const NativeModel *m, const NativePart *parts, uint64_t tex0) {
-    NativeModel second = *m;
-    RenderInstance in;
+/* Leaves only the parts from `first` to before `end` to be seen, of those in `there`. */
+static void show_parts(const uint8_t *there, uint32_t bone_count, uint32_t each, uint32_t first, uint32_t end) {
+    for (uint32_t i = 0; i < bone_count; i++) {
+        hidden[i] = i >= first * each && i < end * each ? there[i] : 1;
+    }
+}
+
+void native_strips_environment(const NativeModel *m, const NativePart *parts, uint32_t prim_set, uint64_t tex0,
+                               const uint8_t *shines) {
+    static uint8_t there[RENDER_MAX_BONES];
+    NativeModel over = *m;
+    RenderInstance in, shine;
     RenderLights lights;
-    Kept *k;
+    Kept *k, *mirror;
     uint32_t n, each;
     bool of_frame;
 
-    second.context = 2;
+    over.context = 2;
     if (!bridge_drawing(m->tag) || (n = set_bones(m, parts)) == 0) {
         return;
     }
@@ -723,24 +746,32 @@ void native_strips_environment(const NativeModel *m, const NativePart *parts, ui
     }
     lights = lights_of(m);
     in.lights = &lights;
-    in.shade = RENDER_SHADE_ENVIRONMENT;
-    in.texture = bridge_texture(m->tag, tex0, &of_frame);
-    in.z_offset_bias = 2000.0f;
-    k = strips_mesh(m, parts, 0, PRIM_BLEND, false);
+    in.shade = RENDER_SHADE_LIT;
+    shine = in;
+    shine.id.pass++;
+    shine.shade = RENDER_SHADE_ENVIRONMENT;
+    shine.texture = bridge_texture(m->tag, tex0, &of_frame);
+    shine.z_offset_bias = 2000.0f / 16; /* (the game adds 2000 where Z is in sixteenths) */
+    k = strips_mesh(m, parts, 0, prim_set, STRIPS_PLAIN);
+    mirror = strips_mesh(m, parts, 0, PRIM_BLEND, STRIPS_ENVIRONMENT);
     each = n / m->part_count;
-    for (uint32_t i = 0; i < m->part_count; i++) {
-        if (m->bones[i] == NULL) {
+    memcpy(there, hidden, n);
+    /* One part's shine is drawn before the next part: it lies a little before its own and can hide what of the next is
+     * nearly as far away. Parts that do not shine go together. */
+    for (uint32_t i = 0, first = 0; i < m->part_count; i++) {
+        if (!shines[i] && i + 1 < m->part_count) {
             continue;
         }
-        /* each part has its own way to the eye, so each is a draw with the others hidden */
-        memset(hidden, 1, sizeof hidden);
-        memset(&hidden[i * each], 0, each);
-        if (each == 2 && parts[i].link == NULL) {
-            hidden[i * each + 1] = 1;
+        show_parts(there, n, each, first, i + 1);
+        in.id.part = first;
+        draw(m, k, &in);
+        first = i + 1;
+        if (shines[i] && m->bones[i] != NULL) {
+            show_parts(there, n, each, i, i + 1);
+            eye_from(&bones[i * each], shine.environment_eye); /* (each part has its own way to the eye) */
+            shine.id.part = i;
+            draw(&over, mirror, &shine);
         }
-        eye_from(&bones[i * each], in.environment_eye);
-        in.id.part = 1 + i;
-        draw(&second, k, &in);
     }
 }
 
@@ -759,7 +790,7 @@ void native_strips_colour(const NativeModel *m, const NativePart *parts, const f
     }
     in.shade = RENDER_SHADE_FLAT;
     memcpy(in.tint, colour, sizeof in.tint);
-    draw(m, strips_mesh(m, parts, prim_clear, prim_set, false), &in);
+    draw(m, strips_mesh(m, parts, prim_clear, prim_set, STRIPS_PLAIN), &in);
 }
 
 void native_strips_sky(const NativeModel *m, const NativePart *parts, NativeMatrix screen, const float colour[4],
@@ -782,7 +813,7 @@ void native_strips_sky(const NativeModel *m, const NativePart *parts, NativeMatr
     in.shade = RENDER_SHADE_FLAT;
     in.fog_from_vertex = true;
     memcpy(in.tint, colour, sizeof in.tint);
-    draw(m, strips_mesh(m, parts, 0, prim_set, true), &in);
+    draw(m, strips_mesh(m, parts, 0, prim_set, STRIPS_SKY), &in);
 }
 
 void native_strips_shadow(const NativeModel *m, const NativePart *parts, NativeMatrix to_caster, float scale,
@@ -810,5 +841,5 @@ void native_strips_shadow(const NativeModel *m, const NativePart *parts, NativeM
         in.projection[c][1] = (to_caster[c][2] + (c == 3 ? size / 2 : 0)) / size;
     }
     in.projection[3][3] = 1.0f;
-    draw(m, strips_mesh(m, parts, PRIM_FOG, PRIM_BLEND | PRIM_TEXTURED, false), &in);
+    draw(m, strips_mesh(m, parts, PRIM_FOG, PRIM_BLEND | PRIM_TEXTURED, STRIPS_PLAIN), &in);
 }
