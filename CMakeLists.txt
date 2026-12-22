@@ -376,6 +376,8 @@ endif()
 target_link_libraries(er_audio PUBLIC er_port)
 target_link_libraries(er_data PUBLIC er_port)
 target_link_libraries(er_port PUBLIC er_audio er_data)
+# (round the circle once more than CMake's twice: GNU ld takes from each only what is wanted when it comes by)
+set_target_properties(er_port PROPERTIES LINK_INTERFACE_MULTIPLICITY 3)
 
 # the movies (port/include/port/movie.h), which the game's code calls
 add_subdirectory(port/movie)
