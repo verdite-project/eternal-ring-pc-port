@@ -254,6 +254,7 @@ add_library(er_port STATIC
     port/platform/hold.c
     port/platform/host_keys.c
     port/platform/fps.c
+    port/platform/game_speed.c
     port/platform/hud.c
     port/platform/host_time.c
     port/platform/input.c
@@ -527,6 +528,7 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
+er_test(game_speed port/platform/game_speed.c)
 er_test(play_input port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c
     LIBS ${ER_CLOCK_LIBS} m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)

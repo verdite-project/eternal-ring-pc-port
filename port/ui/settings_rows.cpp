@@ -937,7 +937,13 @@ void state_load() {
     port_ui_toggle();
 }
 
+constexpr Choice game_speeds[] = {{"1x", 100}, {"1.25x", 125}, {"1.5x", 150}, {"1.75x", 175}, {"2x", 200}};
+
 const SettingRow gameplay_rows[] = {
+    {"Game Speed",
+     "How fast the game goes while you play. Everything is faster alike: you, the creatures and the time of day.\nMessages, "
+     "menus, scenes, music and sounds are as before.",
+     RowKind::choice, game_speeds, {}, get<SETTING_GAME_SPEED>, set<SETTING_GAME_SPEED>},
     {"Quick Saves", "", RowKind::heading},
     {"Slot",
      "The slot that the quick save keys and the rows below use.\nA quick save is the game's own save, made where you "
