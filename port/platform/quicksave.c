@@ -55,6 +55,7 @@ typedef struct {
 
 static const uint8_t quick_magic[8] = "ERQUICK";
 static Request request;
+static const char *file_refused; /* why a report's quick save was not made */
 static PortQuickInfo expected; /* what the last load should give */
 static char loaded_name[64];   /* whose it was, for its notice */
 static At save_at[MAX_AT], load_at[MAX_AT];
@@ -204,7 +205,19 @@ int port_quick_file_info(const char *path, PortQuickInfo *info) {
 }
 
 /* ---- Requests ------------------------------------------------------------------------------------------------------ */
+/* A report's quick save, the only one that goes to a file */
+int port_quick_file_waits(void) {
+    return request.kind == PORT_QUICK_SAVE && request.slot < 0;
+}
+
+const char *port_quick_file_refused(void) {
+    return file_refused;
+}
+
 static void ask(PortQuickKind kind, int slot, const char *path, int patient) {
+    if (port_quick_file_waits()) {
+        file_refused = "another was asked for";
+    }
     memset(&request, 0, sizeof(request));
     if (path == NULL && (slot < 0 || slot >= PORT_QUICK_SLOTS)) {
         return;
@@ -222,6 +235,11 @@ void port_quick_request_save(int slot) {
 
 void port_quick_request_load(int slot) {
     ask(PORT_QUICK_LOAD, slot, NULL, 0);
+}
+
+void port_quick_request_save_file(const char *path) {
+    ask(PORT_QUICK_SAVE, -1, path, 0);
+    file_refused = NULL;
 }
 
 void port_quick_request_load_file(const char *path) {
@@ -244,6 +262,11 @@ void port_quick_refuse(const char *why) {
         port_quick_wait(why);
         return;
     }
+    if (port_quick_file_waits()) {
+        file_refused = why;
+        request.kind = PORT_QUICK_NONE;
+        return;
+    }
     port_notice("Can't quick %s now: %s", request.kind == PORT_QUICK_SAVE ? "save" : "load", why);
     request.kind = PORT_QUICK_NONE;
 }
@@ -253,7 +276,7 @@ void port_quick_vblank(void) {
 
     if (request.kind != PORT_QUICK_NONE && !request.patient && vblank - request.asked_at > REQUEST_VBLANKS) {
         port_quick_refuse(request.why != NULL ? request.why
-                          : request.kind == PORT_QUICK_SAVE ? "only in play"
+                          : request.kind == PORT_QUICK_SAVE ? PORT_QUICK_ONLY_IN_PLAY
                                                             : "only in play and on the title screen");
     }
     if (request.kind == PORT_QUICK_NONE && save_at_next < save_at_count && save_at[save_at_next].vblank <= vblank) {
@@ -273,6 +296,9 @@ void port_quick_state(PortStateIo *io) {
     PORT_STATE(io, expected);
     PORT_STATE(io, loaded_name);
     if (io->loading) {
+        if (port_quick_file_waits()) {
+            file_refused = "a save state was loaded";
+        }
         request.kind = PORT_QUICK_NONE;
     }
 }
@@ -306,6 +332,7 @@ int port_quick_write(const uint8_t *image, size_t size, const PortQuickInfo *gam
     uint8_t info[PORT_QUICK_INFO_SIZE];
     PortQuickInfo stamped = *game_info;
     char path[PATH_SIZE], name[64];
+    const int for_report = port_quick_file_waits();
 
     request_name(name, sizeof(name));
     if (size < 0x100 || size > QUICK_IMAGE_MAX) {
@@ -320,6 +347,10 @@ int port_quick_write(const uint8_t *image, size_t size, const PortQuickInfo *gam
     put32(header + 20, PORT_QUICK_INFO_SIZE);
     put64(header + 24, hash_bytes(hash_bytes(HASH_START, info, sizeof(info)), image, size));
     request.kind = PORT_QUICK_NONE;
+    if (for_report) {
+        file_refused = write_file(request.path, header, info, image, size) ? NULL : "the file could not be written";
+        return file_refused == NULL;
+    }
     if (!make_folder() || !request_path(path, sizeof(path))) {
         port_notice("Quick save failed: no folder for it in the data folder");
         return 0;

@@ -22,6 +22,7 @@ F1 is a binding like any other (Key Bindings, "Player Menu"). With no key bound 
 | Controls | the triggers' press point, back to the default controls |
 | Key Bindings | all back to the preset's; a changed one is marked; two keys and two buttons for each of the controller's buttons and sticks and the port's own keys |
 | Gameplay | quick saves: the slot, save, load, the history; whether the game waits while the menu is open |
+| Report | Make a Report: a file with the log, the PC's facts, the settings and the saves, and a form for it ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)) |
 | Quit | Quit to Desktop, as closing the window: nothing is saved. Pressed twice, so that one press loses nothing (Holyland's closes at the first) |
 
 A change works at once, but for the renderer (the next start; its row says what is running now), and is kept in `settings.json`
@@ -41,11 +42,11 @@ The page is `port/ui/disc_page.cpp`; a run by script or without a window ends wi
 
 A run a person plays writes what it says to `game.log` in the data folder, with the seconds since the start; the log of
 the run before is `game.prev.log` (`port/report/log_file.cpp`: all of stderr, so the graphics driver's words too). The
-player's name, home folder, data folder and e-mail addresses are replaced before a line is written. A log ends at 20 MB. A
+player's name and computer's name, home folder, data folder and e-mail addresses are replaced before a line is written. A log ends at 20 MB. A
 second copy of the game on the same data folder, a test and a developer's run write none.
 
-When such a run crashes or cannot go on, a page says so, shows the end of the log and offers to start again or to open
-the log's folder (`port/ui/stopped_page.cpp`). The page is the program started anew with the reason in `ER_CRASH_WHY`
+When such a run crashes or cannot go on, a page says so, shows the end of the log and offers to start again, to report
+the problem ([PROBLEM_REPORTS.md](PROBLEM_REPORTS.md)) or to open the log's folder (`port/ui/stopped_page.cpp`). The page is the program started anew with the reason in `ER_CRASH_WHY`
 (`port/platform/crash.c`): nothing of the broken run is needed for it.
 A crash never becomes a hang: when the report is not done in five seconds the page is started all the same, and on Windows
 the program is ended at eight.

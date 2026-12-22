@@ -40,6 +40,9 @@ void port_native_blind_vblank(void);
 int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height);
 /* The same between the frame before it (t 0) and it (t 1). */
 int port_native_picture_at(float t, int strict, uint32_t *rgba, uint32_t *width, uint32_t *height);
+/* The same made smaller where it has more lines than `most`; its size alone with rgba NULL, and the picture in that size
+   after. */
+int port_native_picture_within(int most, uint32_t *rgba, int *width, int *height);
 /* What a window of that size would show, the player menu included; 0 when there is no frame yet. */
 int port_native_window_picture(uint32_t *rgba, int width, int height);
 

@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -14,6 +16,7 @@
 extern "C" {
 #include "port/platform.h"
 #include "port/png.h"
+#include "port/problem_report.h"
 #include "port/stopped_page.h"
 }
 
@@ -71,6 +74,8 @@ void page(int argc, char **argv) {
     page.frame(1280, 720); // (laid out in this size again, for the mouse)
     CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::again);
     page.event(key(SDL_SCANCODE_DOWN));
+    CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::report);
+    page.event(key(SDL_SCANCODE_DOWN));
     CHECK(page.event(key(SDL_SCANCODE_RETURN)) == Wants::folder);
     page.event(key(SDL_SCANCODE_DOWN));
     page.event(key(SDL_SCANCODE_DOWN));
@@ -91,6 +96,32 @@ void page(int argc, char **argv) {
         changed += end[size_t(i)] != up[size_t(i)];
     }
     CHECK(changed > 1000);
+}
+
+// The page's report (port_report_crash): a zip, and as nothing may be opened here, the form's link beside it
+void report() {
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::path("ui_stopped_page_test_files");
+    char message[1024] = "";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    std::ofstream(folder / "game.log") << "the first line\nthe last line\n";
+    std::ofstream(folder / "settings.json") << "{}\n";
+    CHECK(port_report_crash("signal 11", folder.string().c_str(), message, sizeof(message)) == 1);
+    CHECK(std::string(message).find("Report saved: eternal-ring-crash-") == 0);
+    int zips = 0, links = 0;
+    for (const auto &file : fs::directory_iterator(folder / "reports")) {
+        const std::string name = file.path().filename().string();
+        zips += name.ends_with(".zip");
+        if (name.ends_with(".zip.url.txt")) {
+            std::string link;
+            std::ifstream(file.path()) >> link;
+            links += link.find("/issues/new?template=report.yml&title=The%20game%20stopped%3A%20signal%2011") != std::string::npos &&
+                     link.find("the%20last%20line") != std::string::npos;
+        }
+    }
+    CHECK(zips == 1 && links == 1);
+    fs::remove_all(folder);
 }
 
 // The page's window with that event waiting for it. (SDL forgets its hints when it ends, as it does after each page:
@@ -119,9 +150,15 @@ PortOptions port_options;
 extern "C" void port_log(const char *, ...) {}
 
 int main(int argc, char **argv) {
+#ifdef _WIN32
+    _putenv_s("ER_REPORT_NO_OPEN", "1"); // (no browser)
+#else
+    setenv("ER_REPORT_NO_OPEN", "1", 1);
+#endif
     lines();
     page(argc, argv);
     windows();
+    report();
     std::printf(failures == 0 ? "ui_stopped_page: all passed\n" : "ui_stopped_page: %d failed\n", failures);
     return failures != 0;
 }
