@@ -1281,6 +1281,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         g.fix = f.style.fix;
         g.eye[3] = settings.tags ? packed_colour(f.style.tag) : 0;
         float across = f.stretch ? 1 : wide;
+        float nearer = f.style.anchor == RENDER_ANCHOR_WORLD && !f.stretch ? 1 / view : 1;
         float edge = f.stretch                               ? 0
                      : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
                      : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
@@ -1291,8 +1292,8 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
         for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
             const ScenePoint &p = now.points[k];
             GpuPoint q{};
-            q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) / across + edge + scene.sample_shift[0];
-            q.place[1] = p.y / (RENDER_SCREEN_H / 2) - 1 + scene.sample_shift[1];
+            q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) * nearer / across + edge + scene.sample_shift[0];
+            q.place[1] = (p.y / (RENDER_SCREEN_H / 2) - 1) * nearer + scene.sample_shift[1];
             q.stq[0] = part.start[0] + part.times[0] * p.s;
             q.stq[1] = part.start[1] + part.times[1] * p.t;
             q.stq[2] = p.q;

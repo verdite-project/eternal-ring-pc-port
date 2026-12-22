@@ -234,6 +234,7 @@ typedef enum {
     RENDER_ANCHOR_MIDDLE,  /* in the 4:3 middle */
     RENDER_ANCHOR_LEFT,    /* moved with the picture's left edge */
     RENDER_ANCHOR_RIGHT,
+    RENDER_ANCHOR_WORLD,   /* at a place of the world as the game's field of view shows it: moved as the settings' does */
     RENDER_ANCHOR_STRETCH  /* over the picture's whole width; quads that reach from 0 to 640 do so themselves */
 } RenderAnchor;
 

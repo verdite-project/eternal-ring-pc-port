@@ -800,6 +800,41 @@ void test_flat() {
     CHECK_RGB(p, 158, 700, 16, 16, 16, 1);
     CHECK_RGB(p, 162, 700, 255, 255, 16, 1);
 
+    // Another field of view: a sprite at a place of the world stays on what is there; the rest of the 2D does not move;
+    // and a frame that asks for the game's own view is drawn with it.
+    RenderMesh there = screen_quad(480, 40, 520, 60, 1000, RED);
+    for (int own = 0; own < 2; own++) {
+        settings(false, [](RenderSettings &x) {
+            x.aspect = 16 / 9.0f, x.width = 1280, x.height = 720, x.fov_scale = 1.5f;
+        });
+        begin();
+        in = instance_of(there, render_add_camera(&cam, 1));
+        render_draw(&in);
+        s = style_of(RENDER_ADD);
+        s.anchor = RENDER_ANCHOR_WORLD;
+        sprite(s, 480, 40, 520, 60, 0, 100, 0, 128);
+        s.anchor = RENDER_ANCHOR_MIDDLE;
+        sprite(s, 480, 40, 520, 60, 0, 0, 100, 128);
+        if (own)
+            render_use_game_fov();
+        render_frame_end();
+        p = read(own ? "flat_own_view" : "flat_in_world");
+        uint32_t both = 0, apart = 0, blue = 0;
+        for (int y = 0; y < 720; y++)
+            for (int x = 0; x < 1280; x++) {
+                both += p.r(x, y) > 100 && p.g(x, y) > 50;
+                apart += (p.r(x, y) > 100) != (p.g(x, y) > 50);
+                blue += p.b(x, y) > 50;
+            }
+        // 40x20 of 640x224 is 60 by 64.3 of these pixels
+        const float size = own ? 60 * 64.3f : 40 * 42.9f;
+        CHECK(std::fabs(both - size) < size / 20, "both on %u pixels, not %f", both, size);
+        CHECK(apart < 200, "apart on %u pixels", apart);
+        CHECK(std::fabs(blue - 60 * 64.3f) < 200, "the 2D is on %u pixels", blue);
+        CHECK(p.b(910, 160) > 50, "the 2D moved");
+        CHECK((p.r(910, 160) > 100) == (own != 0), "the world's thing is in the wrong place");
+    }
+
     // The frame read back into itself, twice: each capture is the frame at its own place in the order.
     for (int samples : {1, 4}) {
         settings(false, [&](RenderSettings &x) { x.samples = samples; });

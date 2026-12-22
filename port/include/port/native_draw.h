@@ -133,6 +133,8 @@ void native_point(const char *tag, const int32_t colour[4], const int32_t vert[4
 /* Screen_DrawLetterbox: the black bars, so many lines high, of a scene whose camera is led. In a picture wider than 16:9
  * the sides get bars too, that come in as those do; and the frame is seen with the game's own field of view. */
 void native_scene_bars(int top, int bottom);
+/* The 2D from here on is at places of the world as the game's own view shows them: it follows the field of view. */
+void native_in_world(int on);
 /* Where the 2D from here on belongs when the picture is wider than 4:3: -1 its left edge, 0 the middle, 1 the right. */
 void native_anchor(int side);
 

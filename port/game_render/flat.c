@@ -14,6 +14,10 @@ void native_anchor(int side) {
     anchor = side < 0 ? RENDER_ANCHOR_LEFT : side > 0 ? RENDER_ANCHOR_RIGHT : RENDER_ANCHOR_MIDDLE;
 }
 
+void native_in_world(int on) {
+    anchor = on ? RENDER_ANCHOR_WORLD : RENDER_ANCHOR_MIDDLE;
+}
+
 /* A scene is staged for the PS2's screen: 16:9 shows no more than its sets have, wider pictures see where the sea and the
    cliffs end and the backs of the painted scenery. */
 void native_scene_bars(int top, int bottom) {
