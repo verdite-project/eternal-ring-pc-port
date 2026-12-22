@@ -240,6 +240,7 @@ add_library(er_port STATIC
     port/platform/data_dir.c
     port/platform/data_folder.c
     port/platform/disc.c
+    port/platform/disc_check.c
     port/platform/disc_image.c
     port/platform/dmac.c
     port/platform/ee_address.c
@@ -435,6 +436,8 @@ if(SDL3_FOUND)
 endif()
 er_test(data_dir port/platform/data_dir.c)
 er_test(dev_options port/dev/dev_options.c)
+er_test(disc_check port/platform/disc_check.c port/platform/disc_image.c port/platform/iso9660.c LIBS er_chdr
+    ARGS ${CMAKE_BINARY_DIR}/disc_check_test.iso)
 er_test(ee_address LIBS er_port)
 er_test(file_replace port/platform/file_replace.c)
 er_test(input port/platform/input.c)
@@ -469,6 +472,7 @@ if(SDL3_FOUND) # (SDL's controller types and labels)
     er_ui_test(pad_glyphs port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
     er_ui_test(menu_hint port/ui/menu_hint.cpp port/ui/pad_glyphs.cpp LIBS SDL3::SDL3)
     er_ui_test(key_glyphs LIBS er_ui_pictures)
+    er_ui_test(disc_page LIBS er_port SDL3::SDL3 m) # the first start's page
     er_ui_test(open LIBS er_port SDL3::SDL3 m) # the whole menu, by SDL's events
 endif()
 er_test(vblank_list port/platform/vblank_list.c)

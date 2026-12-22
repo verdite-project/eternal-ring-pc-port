@@ -1,0 +1,23 @@
+<rml>
+<head>
+	<title>Eternal Ring</title>
+	<link type="text/rcss" href="menu.rcss"/>
+	<link type="text/rcss" href="disc.rcss"/>
+</head>
+<!-- The first start's page (port/ui/disc_page.cpp fills #emblem, #problem and #prompts, and lights a button) -->
+<body>
+	<div id="page">
+		<div id="emblem"></div>
+		<div id="name">ETERNAL RING</div>
+		<div id="asks">
+			<p>To play, choose the image of your own Eternal Ring disc: the North American one, SLUS-20015, as an .iso or a .chd.</p>
+			<p>It is asked for once. The file is only read, and has to stay where it is.</p>
+		</div>
+		<div id="problem"></div>
+		<button id="choose">Choose the Disc Image</button>
+		<button id="quit">Quit</button>
+		<div id="drop">or drop the file on this window</div>
+	</div>
+	<div id="prompts"></div>
+</body>
+</rml>
