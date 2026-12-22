@@ -12,12 +12,12 @@ namespace render {
 namespace {
 
 constexpr uint32_t MOST_TEXTURES = 1024;
+constexpr ui::TextureId NO_TEXTURE = 0; // a draw's with none (ui_frame.h)
 
 struct Push {
     VkDeviceAddress vertices, indices;
     float move[2];
     float size[2];
-    uint32_t textured;
 };
 
 } // namespace
@@ -154,6 +154,14 @@ void UiDrawer::release(ui::TextureId id) {
 
 void UiDrawer::upload(VkCommandBuffer cmd) {
     constexpr VkPipelineStageFlags2 COPY = VK_PIPELINE_STAGE_2_COPY_BIT;
+    // What has no texture is drawn with a white one: the shader's descriptor must always be bound
+    if (!textures_.count(NO_TEXTURE)) {
+        ui::TextureUpload white;
+        white.id = NO_TEXTURE;
+        white.width = white.height = 1;
+        white.rgba = {255, 255, 255, 255};
+        frame_.uploads.push_back(white);
+    }
     for (const ui::TextureUpload &u : frame_.uploads) {
         // (one made and let go of before any picture was: never drawn)
         if (std::find(releases_.begin(), releases_.end(), u.id) != releases_.end())
@@ -253,17 +261,14 @@ void UiDrawer::draw(VkCommandBuffer cmd, VkImage image, VkFormat format, uint32_
             clip = {{x0, y0}, {uint32_t(x1 - x0), uint32_t(y1 - y0)}};
         }
         auto texture = textures_.find(d.texture);
-        if ((d.texture && texture == textures_.end()) || !clip.extent.width || !clip.extent.height)
+        if (texture == textures_.end() || !clip.extent.width || !clip.extent.height)
             continue;
         vkCmdSetScissor(cmd, 0, 1, &clip);
-        if (d.texture)
-            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &texture->second.set, 0,
-                                    nullptr);
+        vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &texture->second.set, 0, nullptr);
         Push push{vertices.address,
                   indices.address + VkDeviceSize(d.first_index) * 4,
                   {d.translate_x, d.translate_y},
-                  {float(std::max(frame_.width, 1)), float(std::max(frame_.height, 1))},
-                  d.texture != 0};
+                  {float(std::max(frame_.width, 1)), float(std::max(frame_.height, 1))}};
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
                            &push);
         vkCmdDraw(cmd, d.index_count, 1, 0, 0);

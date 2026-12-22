@@ -1,0 +1,110 @@
+# The packages (docs/PACKAGING.md): the Windows zip and the Linux tar.gz, kept as artifacts of the run for 30 days. It
+# publishes nothing: there is no release or tag here. No disc is involved. After Holyland's and Zeptar's release.yml.
+name: package
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - packaging/**
+      - .github/workflows/package.yml
+      - .github/actions/**
+      - tools/build_sdl3.sh
+      - CMakeLists.txt
+      - third_party/**
+  workflow_dispatch:
+
+concurrency:
+  group: package-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: ./.github/actions/windows-tools
+      - name: Package
+        run: packaging/windows/build.sh
+      # as a player has it: the zip unpacked, with nothing but Windows on the PATH
+      - name: The zip's program starts
+        timeout-minutes: 2
+        run: |
+          mkdir "$RUNNER_TEMP/player"
+          cd "$RUNNER_TEMP/player"
+          7z x -y -bso0 -bsp0 "$GITHUB_WORKSPACE"/dist/eternal-ring-*.zip
+          cd eternal-ring-*
+          PATH="$(cygpath "$SYSTEMROOT")/System32:$(cygpath "$SYSTEMROOT")" ./eternal-ring.exe --help > help.txt
+          grep -- '--disc' help.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eternal-ring-windows
+          path: dist/*.zip
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-windows
+          path: dist/symbols/*
+          if-no-files-found: error
+          retention-days: 30
+
+  linux:
+    # the oldest Linux a package supports
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $(cat packaging/linux/packages.txt)
+      - name: SDL3 from the cache
+        uses: actions/cache@v4
+        with:
+          path: out/package-sdl3
+          key: package-sdl3-${{ hashFiles('tools/build_sdl3.sh', 'packaging/linux/packages.txt') }}
+      - name: Package
+        run: packaging/linux/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eternal-ring-linux
+          path: dist/*.tar.gz
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: symbols-linux
+          path: dist/symbols/*
+          if-no-files-found: error
+          retention-days: 30
+
+  # as a player has it: another, newer Linux with none of the build's packages
+  linux-starts:
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: eternal-ring-linux
+      - run: |
+          tar -xzf eternal-ring-*.tar.gz
+          cd eternal-ring-*/
+          ldd ./eternal-ring
+          ldd ./eternal-ring | grep "libSDL3.so.0 => $PWD/"
+          ./eternal-ring --help | grep -- '--disc'

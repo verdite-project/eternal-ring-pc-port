@@ -1,0 +1,7 @@
+# The machine the Linux package is made on (packaging/linux/build.sh), for making it elsewhere than in CI: Ubuntu 22.04
+# with the packages .github/workflows/package.yml installs, from the same list. After Holyland's.
+FROM docker.io/library/ubuntu:22.04
+COPY packages.txt /packages.txt
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+        ca-certificates curl git python3 $(cat /packages.txt) \
+    && rm -rf /var/lib/apt/lists/* && git config --system --add safe.directory '*'

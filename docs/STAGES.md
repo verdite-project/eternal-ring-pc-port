@@ -16,7 +16,8 @@ These are for developers and do nothing unless asked (`port/dev`). The game's ow
 retail compiled their printing out, and none of them chooses a stage or gives things.
 
 - `--start-stage N[:PLACE]` skips the title, starts a new game and goes to stage N by the game's own stage change, so
-  everything is set up as when a script leads there. PLACE is the number of an entrance (0 by default) or
+  everything is set up as when a script leads there. The prologue's movie is left out, later ones play
+  (`--skip-movies` leaves out all). PLACE is the number of an entrance (0 by default) or
   `X,Y,Z[,YAW[,PITCH]]`.
 - `--invincible` keeps health and magic full. `--give all` or `--give ID[:COUNT]` puts things in the bag, numbered as in
   the scripts: items below 200, weapons to 299, rings to 499, gems above.
