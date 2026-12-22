@@ -54,7 +54,7 @@ if(WIN32)
     list(APPEND ER_GAME_FLAGS -mno-ms-bitfields)
 endif()
 # The 64-bit rules as errors: nothing may squeeze a 64-bit pointer into 32 bits or call a function it has
-# not declared (tools/port_abi_check.py checks what the compiler cannot: declarations against definitions).
+# not declared (tools/decl_check.py checks what the compiler cannot: declarations against definitions).
 set(ER_GAME_ERRORS
     -Werror=pointer-to-int-cast -Werror=int-to-pointer-cast -Werror=implicit-function-declaration
     -Werror=implicit-int -Werror=int-conversion -Werror=return-type)

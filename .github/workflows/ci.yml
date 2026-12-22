@@ -1,5 +1,6 @@
 # Configures the PC port (which proves the patches apply to the pinned decomp), builds it and runs the unit tests:
-# Linux with gcc and with clang, and Windows with llvm-mingw and SDL3. After Citadel's ci.yml. No disc is involved:
+# Linux with gcc and with clang, and Windows with llvm-mingw and SDL3; and the checks for what 64 bits can break without
+# a compiler's word (tools/*_check.py). After Citadel's ci.yml. No disc is involved:
 # nothing here runs the game.
 name: ci
 
@@ -35,6 +36,24 @@ jobs:
         run: cmake --build out/${{ matrix.preset }}
       - name: Unit tests
         run: ctest --test-dir out/${{ matrix.preset }} --output-on-failure --timeout 120
+
+  pointer-checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y ninja-build gcc g++ clang clang-tools
+      - name: Configure
+        run: cmake --preset linux-clang
+      - name: Structs against their PS2 layouts
+        run: python3 tools/layout_check.py --build out/linux-clang
+      - name: Places found by the PS2's byte counts
+        run: python3 tools/offset_check.py --build out/linux-clang
+      - name: Declarations against definitions
+        run: python3 tools/decl_check.py
 
   windows:
     runs-on: windows-latest
