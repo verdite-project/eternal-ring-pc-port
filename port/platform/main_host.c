@@ -80,6 +80,7 @@ static void usage(FILE *out) {
         "  --keys V:KEY,...   press the port's own keys: player_menu (F1), game_save (F2), game_load (F4)\n"
         "  --press V:B[+B][:H] hold buttons B from vblank V for H vblanks (6), e.g. 700:circle (repeatable)\n"
         "  --record-gs FILE   (developers) record what the GS is given (from vblank V with --record-from V)\n"
+        "  --skip-movies      (developers) every movie ends at once\n"
         "  --trace-kernel     (developers) log thread and semaphore calls\n"
         "  --list-stages      (developers) the stages, and how many entrances each has\n"
         "  --start-stage N[:PLACE]  (developers) a new game in stage N: at entrance PLACE (0) or at X,Y,Z[,YAW[,PITCH]]\n"
@@ -155,6 +156,7 @@ static void parse_options(int argc, char **argv) {
         {"--no-audio", &port_options.no_audio},
         {"--trace-kernel", &port_options.trace_kernel},
         {"--draw-for-dumps", &port_options.draw_for_dumps},
+        {"--skip-movies", &port_options.skip_movies},
         {"--list-stages", &dev_options.list_stages},
         {"--invincible", &dev_options.invincible},
         {"--float-check", &dev_options.float_check},

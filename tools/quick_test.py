@@ -35,7 +35,7 @@ def main():
         folder = os.path.join(args.out, name)
         os.makedirs(folder, exist_ok=True)
         command = [os.path.abspath(args.exe), "--disc", args.disc, "--headless", "--no-audio", "--fast", "--frames", str(frames),
-                   "--clock", "2001-01-01T00:00:00", *options]
+                   "--skip-movies", "--clock", "2001-01-01T00:00:00", *options]
         command += ["--renderer", "soft", "--draw-for-dumps", "--dump-frames", folder, "--dump-at", pictures] \
             if pictures else ["--renderer", "none"]
         done = subprocess.run(command, capture_output=True, timeout=170,

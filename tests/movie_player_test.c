@@ -146,6 +146,8 @@ void port_native_movie_picture(const uint32_t *rgba, int width, int height) {
     fake.native_pictures++;
 }
 
+PortOptions port_options;
+
 void port_log(const char *format, ...) {
     (void)format;
 }
