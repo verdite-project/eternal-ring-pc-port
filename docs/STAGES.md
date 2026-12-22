@@ -131,8 +131,8 @@ what the tour is for: see The story above and [STORY_PATH.md](STORY_PATH.md).
 
 ## What no run has reached
 
-Counted 2026-12-22 with clang's coverage, no renderer: the plans `walk`, `actors`, `duel` and `things` for all stages, `items`,
-all rings, the first hour, and the steps 1 to 7 of the story. Of the game's 2,762 functions 685 were never entered:
+Counted 2026-12-22 with clang's coverage, no renderer: the plans `walk`, `actors`, `duel` and `things` for all stages,
+`items`, all rings, the first hour, and the steps 1 to 7 of the story. Of the game's 2,762 functions 685 were never entered:
 
 - 237 that nothing in the C or in the game's tables refers to: left over in the retail game, as far as this shows.
 - 101 that are empty or belong to the debug menus.
@@ -146,7 +146,7 @@ all rings, the first hour, and the steps 1 to 7 of the story. Of the game's 2,76
 | The card's bad cases | no card, card changed, no space, not formatted, load failed (`McSave_Show*`) |
 | Enemies and bosses, their attacks | the drake with its breath, the orb with its children (`Orb_*`, `OrbChild_*`, `effect_orb_*`), wind zones, `HomeReturn_WalkHome`, some reactions of wyverns, stalkers, guardians and lurkers |
 | Spells that none of the 127 rings casts | `FanBolt*`, `ForwardShockwave_Update`, `WaveSpell_*`, `ClusterSpell_*`, `HeldOrbSpell_*`, `StarShotSpell_*`, `TripleRingSpell_Update`, `WindBladeSpell_Update`. Probably the bosses' |
-| About 60 particle and effect functions | `Particle_UpdateRingBurst`, `Particle_*Vortex`, `Particle_UpdateGlide` and others, probably of those same spells |
+| About 65 more particle and effect functions | `Particle_UpdateRingBurst`, `Particle_*Vortex`, `Particle_UpdateGlide` and others, probably of those same spells |
 | Scenes | a person walking to a point, the camera aimed at one, things that spin |
 | The player's death seen by the camera | `Player_StepDeathCamera`. The game over itself was played, without coverage |
 
