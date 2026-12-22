@@ -42,8 +42,8 @@ retail compiled their printing out, and none of them chooses a stage or gives th
   `use KIND N item ID` uses an item of the bag on it instead, as the menu's item page does when it closes.
 - A route also takes these, for longer chains (port/dev/story.c): `do VERB...` (any action of `--do`, once the player is
   free) and `now VERB...` (at once), `check NAME OP N`, `until NAME OP N [within V]` (presses cross through what is said
-  meanwhile), `boss ACTOR [spells|stand] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low;
-  `spells`: only casts, from where it can; `stand`: stays where it is), `shoot ACTOR until COND` (casts at it from range),
+  meanwhile), `boss ACTOR [spells|stand|dart] [within V]` (goes at it, swings, casts the worn ring, eats herbs when low;
+  `spells`: only casts, from where it can; `stand`: stays where it is; `dart`: steps out of the wyvern's lunge, stage 13, and strikes while it recovers), `shoot ACTOR until COND` (casts at it from range),
   `item ID` (uses it on nothing), `ring SLOT ID` (wears one the player has; slots 6 to 10 are the rings only worn), `level N` (gives the experience for it), `hour N` (sets the game's clock),
   `safe on|off` (health is made full again each frame), `crossing on|off`, `save SLOT` (a quick save; asked for again while it is refused), `die [within V]` (stands
   there until something has killed the player; the lines after it are for the game begun next), `end`. NAME is `flagS.N` (flag N of stage S), `haveID`, `healthI`,
@@ -135,6 +135,8 @@ something and ended. `--sounds` wants a sound asked for as well, where the game'
   folder, about 40,100 vblanks (a minute with `--fast --renderer none`).
   With `controls modern` as the file's first line the same hour was played through the port's own controls, the mouse
   turning the view: also to the end.
+- The nine steps of `--routes finale`, the player's death in 22, 23, 52 and 53, and the bosses of 1 and 18 and the drake of 12
+  for some 1,000 to 9,300 vblanks each, AddressSanitizer, UndefinedBehaviorSanitizer and `--float-check`, no renderer: clean.
 - The plan `things` for all 55 stages, AddressSanitizer and `--float-check`: clean but for stage 88, where things ask for
   scripts that the stage does not have. Repaired, see below; clean when run again.
 - The plan `duel` for every stage that has an enemy or a person in it (all but 24, 95 and 96), 119 runs, the same way:
@@ -199,7 +201,23 @@ game and one boss alone, and then `forced_test.py`. Of the game's 2,765 function
 | What needs a renderer, or a movie | `NativeModel_*`, `Movie_IsSkipped` | runs with pictures and movies enter them; this count had none |
 | Nothing calls it | `GsVram_CopyRect`, `map_w31_b_approach_step`, `entity_w46_h_step_*` | |
 
-A function that was entered is not thereby tested in all it does.
+Of the menus, the shops, the ring forge, the levels, the ailments and the player's death nothing else is left in this list. A
+function that was entered is not thereby tested in all it does.
+
+The end of the game was played with `--routes finale` and some fights beside it, and looked at in both renderers. That is
+not in the numbers above. Seen there: the orb of 23 with its children, its shots, sweep and charge; the winged boss's
+volley and its beam (`HeldOrbSpell`); the drake of 12 with its breath; the diving boss of 18; the first boss's wave
+(`ForwardShockwave`); the burning blade that ring 320 gives (`BeamEffect`); the death camera. Not seen: the winged boss's
+flinch, as a blow at level 99 with weapon 208 is not hard enough for it.
+
+An earlier version of this list was wrong in some points: enemies 16 and 25 do stand in stages 0 and 12, ring 91 casts
+`WaveSpell`, and `StarShotSpell` is an attack of the boss of stage 11. `forced_test.py` enters both spells.
+
+A number compared with an exact value after a sine, a root or a sum was looked for in all of the game: where it ends or starts
+something. Two such places hung on the library's rounding, the orb's sweep and `Sentinel_TurnAndHop`; both go on since the
+sines are rounded to the nearest number. The others count whole steps or have a margin. (clang's
+`-Wfloat-equal` finds 12 places in the game's code; two are the script machine's, and none of the 666 conditions with a
+float in the stages' scripts asks for an equal one.)
 
 ## Found on the way
 
@@ -227,4 +245,15 @@ A function that was entered is not thereby tested in all it does.
   PS2 showed 41 in a senseless pose for a moment, and ended 30's death with that bone at a senseless angle.
 - A script of stage 73 plays a sound at a height that is a whole number where a float belongs. On the PS2 that place is
   too far away to be heard, and here too.
+- Some blows are as heavy as they look, by the game's own code and data. `--watch` tells what each is made of. For the blow
+  and the breath of the boss of 13, both attacks of the boss of 53 and the breath of the drake of 12, the PS2's own machine
+  code of `Damage_CalcAgainstPlayer`, run on the same numbers, gave the same damage, and the numbers stand so on the disc.
+  The drake's are 254 and 255 in every element, some 9,800 health: it is meant to kill. The game knows no time in which
+  the player cannot be hurt. What it has is a mark that one attack hits once: in the enemy's work for a blow (cleared for
+  each swing: every 71 vblanks for the boss of 53), in the spell for a spell (`Spell_CheckHits`); a breath is many spells.
+  Neither breath looks for a wall: the drake's (spell 104) only moves on and calls `Spell_CheckHits`.
+- A shadow of size 0 divides by 0 (`ModelShadow_ProjectOntoSurface`, seen in stage 11). It is left so: the largest number,
+  as the EE has it, and infinity both put every point of the floor outside the shadow, but for one exactly below the
+  caster, and a triangle needs three. Nothing but the shadow's picture is made from it, and the native renderer leaves
+  such a shadow out.
 - The decomp declares 64 actor controllers; there is room for 256, and stages 0 and 2 need more than 64.

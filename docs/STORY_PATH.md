@@ -46,7 +46,7 @@ Beside it: 71 and 75 lead to the secret dungeon, 50 to 53. 80 to 82 are the tria
 | 1 | 0 (20) | 390 | doors props 0, 1 | won at level 6, ring 301, 3 herbs |
 | 73 | 7 (50) | 350 | near the gate | won at level 8, ring 301, 4 herbs |
 | 11 | 19 (66) | 1000 | script 14000 | won at level 24, weapon 204, ring 301, 1 herb |
-| 13 | 6 | 1000 | script 2 | won at level 28, weapon 204, ring 301, health held full. Without that lost: the test's player stands at its feet, where it takes some 2.3 health a vblank with 316 to lose, and needs 2400 vblanks. It never leaves its place, and walking from side to side 2000 before it cost nothing in 2000 vblanks, so a person who moves can win: inferred |
+| 13 | 6 | 1000 | script 2 | won at level 28, weapon 204, ring 301, without held health and with 2 or 3 medium herbs, 10 fights of 10 (tools/routes/bosses/13.txt). After each spell that hits it covers itself, for some 460 vblanks unless a blow falls on its wings, so spells alone take too long. It lunges at who comes within 380, strikes on at who stays there, and then recovers for 60 vblanks: in, out, in again and strike. Who stands before it loses some 2.3 health a vblank |
 | 18 | 0 (61) | 1500 | script 5000 | won at level 34 without held health, with ring 358 (from 15; no herb) and with 380 (from 9; 3 herbs); ring 340 never hit it. It flies: no weapon reaches it, a spell does from the roof's edge for about 700 of each 1400 vblanks |
 | 22 | 1 (71) | 3000 | script 10000 | won at level 41, ring 324, health held full; without that at 41 won (lowest health 41 of 565), at 38 lost |
 | 23 | 2 (68), with four of enemy 72 | 3000 | script 5000 | won at level 42, ring 324, health held full; without that both won (17 herbs) and lost at 42 |
@@ -57,6 +57,12 @@ The player's death in each of the last four fights gives the fall, the title and
 
 Sword and rings both hurt each of them. The winged boss of 22 can be struck only while it walks, before it takes off; the
 rings reach it in the air.
+
+The extra boss of 53 is not to be outlasted, only dodged. It strikes every 71 vblanks: about 500 health a blow at level 50,
+437 at 99, from a player who has 655 and 999, and its other hits add to that. Whoever stood before it lost some 16,000 a
+minute; a herb gives 80 or 150. It takes about 25 blows of weapon 208 (780 to 819 each). A blow of its lands 33 to 39
+vblanks after it begins and carries it about 80 forward; running goes about 370 in that time. So by the numbers a player who
+steps back at the first move and strikes once in each pause can win in a minute or two. Nobody has played it so.
 
 **At full speed.** Player, enemies, spells and scripts all take one step a frame, so nothing in a fight gets out of step when the
 frames never come late. The PS2 will have been late in the fights with many effects, and gave more time to react (not

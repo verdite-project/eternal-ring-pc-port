@@ -1,0 +1,20 @@
+#! --start-stage 13:2600,-150,-300,1.57 --frames 40000
+# Stage 13, the wyvern behind door prop 2, without held health (not from the story: with a level and things given, those
+# of one who comes from stage 12). It covers itself against spells after each one that hits, and it kills who stands
+# before it in a few seconds; `dart` steps out of its lunge and strikes while it recovers
+level 28
+do give:204
+do weapon:204
+do give:52:10
+do give:301
+ring 1 301
+controls modern
+use prop 2
+until free = 1
+meet 5000 -300
+until free = 1 within 9000
+boss 6 dart within 20000
+until free = 1 within 9000
+check flag13.4 = 2
+save 0
+end
