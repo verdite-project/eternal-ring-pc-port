@@ -7,6 +7,8 @@
  * its 640x224 picture from the top left; colours are 0 to 255 with 128 as 1.0 where they multiply a texture; Z is the
  * GS's, 0 to 2^24, larger is nearer.
  *
+ * Nothing here is a type of the game's, so that the game's code and the renderer can change apart from each other.
+ *
  * One thread builds frames and calls everything here. */
 #ifndef PORT_RENDER_H
 #define PORT_RENDER_H
@@ -40,10 +42,11 @@ typedef struct {
     int width, height;   /* the picture drawn; 0: 640x448, or the window's size */
     float aspect;        /* the picture's shape; 0: 4:3 */
     float fov_scale;     /* the tangent of half the view over the game's own; 0: 1 */
-    int anisotropy;      /* 1 (off), 2, 4, 8, 16 */
+    int anisotropy;      /* 1 (off), 2, 4, 8, 16: the 3D's textures, with mipmaps */
+    int samples;         /* 1 (off), 2, 4, 8: multisampled edges; the most the GPU has up to that */
     bool vsync;
     bool strict;         /* the PS2's own sampling, for comparing: see DESIGN.md. Sets 640x224 */
-    bool odd_field;      /* strict only: the field drawn half a line lower */
+    bool half_line;      /* strict only: the field sceGsSetHalfOffset moves up by half a line */
 } RenderSettings;
 
 bool render_init(const RenderConfig *config);
@@ -56,7 +59,8 @@ float render_view_heightening(void);
 
 /* ---- Textures ---- */
 
-/* Texels in memory, RGBA with alpha as the GS has it (128 is 1.0, 255 a hole). Found again by content. */
+/* Texels in memory, RGBA with alpha as the GS has it (128 is 1.0, 255 a hole). The same content gives the same texture,
+ * kept until render_shutdown. */
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height);
 
 /* The PS2's texture memory, kept on the CPU only to decode textures from (texmem.h). Blocks and buffer widths are the
@@ -65,7 +69,8 @@ void render_texmem_upload(int block, int buffer_width, int format, int x, int y,
                           const void *data);
 void render_texmem_copy(int src_block, int src_width, int src_x, int src_y, int dst_block, int dst_width, int dst_x,
                         int dst_y, int format, int width, int height);
-/* The texture a TEX0 value names as memory is now. */
+/* The texture a TEX0 value names as memory is now. Good for this frame, and as long as a mesh has it; ask again for the
+ * next frame (cheap when nothing changed). 0 if the format is not known. */
 RenderTexture render_texture_tex0(uint64_t tex0);
 
 /* The frame as drawn so far, as a texture 640x224 in size. Good until the next frame begins. */
@@ -102,6 +107,7 @@ void render_mesh_destroy(RenderMesh mesh);
 typedef struct {
     uint8_t clear[3];
     uint8_t fog_colour[3];
+    float step_seconds; /* the game time from the frame before to this one; 0: 1/60 */
 } RenderFrameInfo;
 
 void render_frame_begin(const RenderFrameInfo *info);
@@ -152,7 +158,7 @@ typedef enum {
     RENDER_SHADE_LIT,         /* (ambient + lights) * vertex colour, and the point light */
     RENDER_SHADE_VERTEX,      /* the vertex colour */
     RENDER_SHADE_FLAT,        /* the instance's tint */
-    RENDER_SHADE_ENVIRONMENT, /* tint; uv from the normal turned to the eye */
+    RENDER_SHADE_ENVIRONMENT, /* as _LIT, alpha half the fog's F, uv from the eye's reflection (environment_eye) */
     RENDER_SHADE_PROJECTED    /* tint; uv = projection * world place: the shadow blob */
 } RenderShade;
 
@@ -177,13 +183,15 @@ typedef struct {
     RenderState state;
     RenderShade shade;
     const RenderLights *lights; /* RENDER_SHADE_LIT */
-    float tint[4];              /* 0 to 255, 128 alpha as 1.0. RENDER_SHADE_LIT and _VERTEX: multiplies, 1.0 as it is */
+    float tint[4];              /* _LIT, _VERTEX, _ENVIRONMENT: multiplies, 1.0 as it is. _FLAT, _PROJECTED: the
+                                   colour itself, 0 to 255 */
     float point_light[4];       /* world place, radius; radius 0: none */
     float point_colour[3];
     float fog[2];               /* F = fog[0] + fog[1] / W; 255 none */
     float z_bias;               /* added to z_scale */
     float z_offset_bias;        /* added to z_offset */
-    float projection[4][4];     /* RENDER_SHADE_PROJECTED */
+    float projection[4][4];     /* RENDER_SHADE_PROJECTED: world to s and t */
+    float environment_eye[3];   /* RENDER_SHADE_ENVIRONMENT: the way to the eye in the mesh's space, length 1 */
     RenderTexture texture;      /* not 0: in place of every part's */
     bool clamp_texture;
     bool cut;
@@ -234,12 +242,15 @@ void render_picture_size(int *width, int *height);
 typedef struct {
     uint32_t instances, quads, draw_calls, passes, triangles, textures, meshes;
     uint32_t paired, cut, unpaired;  /* instances of the last picture between */
-    uint32_t over_above_one;         /* "over" draws whose alpha may pass 1.0: DESIGN.md, risks */
     uint32_t validation_messages;
     uint64_t gpu_memory;
 } RenderStats;
 
 void render_stats(RenderStats *stats);
+
+/* The tags of the "over" draws whose alpha may have passed 1.0 since the start, which the renderer cannot draw exactly
+ * (DESIGN.md, Materials). Each is also logged once. Returns how many there are; fills in at most `room`. */
+uint32_t render_over_above_one(const char **tags, uint32_t room);
 
 #ifdef __cplusplus
 }

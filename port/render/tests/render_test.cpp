@@ -1,0 +1,958 @@
+// The renderer drawn with made-up scenes, headless, its pictures read back and checked by number. Each group is a test
+// of its own: er_render_test GROUP [--dump DIR]. Vulkan's validation is on wherever it is installed, and any message
+// of it is a failure. Exit 77: no Vulkan 1.3 here.
+#include "render.h"
+#include "scene.h"
+#include "texmem.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <map>
+#include <string>
+#include <vector>
+
+#ifdef RENDER_SDL
+#include <SDL3/SDL.h>
+#endif
+
+namespace {
+
+int failures, checks;
+std::string dump_to;
+
+#define CHECK(ok, ...)                                                                                                 \
+    do {                                                                                                               \
+        checks++;                                                                                                      \
+        if (!(ok)) {                                                                                                   \
+            failures++;                                                                                                \
+            printf("%s:%d: ", __FILE__, __LINE__);                                                                     \
+            printf(__VA_ARGS__);                                                                                       \
+            printf("\n");                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+struct Picture {
+    int w, h;
+    std::vector<uint32_t> p;
+    uint32_t at(int x, int y) const { return p[size_t(y) * w + x]; }
+    int r(int x, int y) const { return at(x, y) & 255; }
+    int g(int x, int y) const { return (at(x, y) >> 8) & 255; }
+    int b(int x, int y) const { return (at(x, y) >> 16) & 255; }
+};
+
+Picture read(const char *name, float t = 1) {
+    Picture out;
+    render_picture_size(&out.w, &out.h);
+    out.p.resize(size_t(out.w) * out.h);
+    CHECK(render_read_picture(t, out.p.data(), out.w, out.h), "%s: no picture", name);
+    if (!dump_to.empty()) {
+        std::string path = dump_to + "/" + name + ".ppm";
+        if (FILE *f = fopen(path.c_str(), "wb")) {
+            fprintf(f, "P6\n%d %d\n255\n", out.w, out.h);
+            for (uint32_t c : out.p)
+                fwrite(&c, 1, 3, f);
+            fclose(f);
+        }
+    }
+    return out;
+}
+
+bool near(int a, double b, double by = 1.01) { return std::fabs(a - b) <= by; }
+
+#define CHECK_RGB(pic, x, y, R, G, B, by)                                                                              \
+    CHECK(near((pic).r(x, y), R, by) && near((pic).g(x, y), G, by) && near((pic).b(x, y), B, by),                      \
+          "at %d,%d: %d %d %d, not %.1f %.1f %.1f", x, y, (pic).r(x, y), (pic).g(x, y), (pic).b(x, y), double(R),      \
+          double(G), double(B))
+
+const float IDENTITY[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
+const float Z_SCALE = 16777471.0f;
+
+RenderCamera game_camera() {
+    RenderCamera c{};
+    memcpy(c.view, IDENTITY, sizeof c.view);
+    c.focal[0] = 512;
+    c.focal[1] = 256;
+    c.centre[0] = 320;
+    c.centre[1] = 112;
+    c.z_scale = Z_SCALE;
+    c.z_offset = -256;
+    return c;
+}
+
+void begin(uint8_t r = 0, uint8_t g = 0, uint8_t b = 0) {
+    RenderFrameInfo info{};
+    info.clear[0] = r;
+    info.clear[1] = g;
+    info.clear[2] = b;
+    render_frame_begin(&info);
+}
+
+void settings(bool strict, std::function<void(RenderSettings &)> more = {}) {
+    RenderSettings s{};
+    s.strict = strict;
+    if (more)
+        more(s);
+    render_set_settings(&s);
+}
+
+// A rectangle facing the camera at distance w that covers the screen from x0,y0 to x1,y1 (640x224).
+RenderMesh screen_quad(float x0, float y0, float x1, float y1, float w, const float colour[4], RenderTexture tex = 0,
+                       float slope = 0) {
+    RenderVertex v[4]{};
+    for (int i = 0; i < 4; i++) {
+        float x = i & 1 ? x1 : x0, y = i & 2 ? y1 : y0, d = i & 1 ? w + slope : w;
+        v[i].position[0] = (x - 320) * d / 512;
+        v[i].position[1] = (y - 112) * d / 256;
+        v[i].position[2] = d;
+        v[i].normal[2] = -1;
+        v[i].uv[0] = float(i & 1);
+        v[i].uv[1] = float(i >> 1);
+        v[i].uv[2] = 1;
+        memcpy(v[i].colour, colour, sizeof v[i].colour);
+    }
+    const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
+    RenderMeshPart part{0, 6, tex, true};
+    return render_mesh_create(v, 4, index, 6, &part, 1);
+}
+
+RenderInstance instance_of(RenderMesh mesh, RenderCameraId camera) {
+    RenderInstance in{};
+    in.mesh = mesh;
+    in.camera = camera;
+    in.bones = &IDENTITY;
+    in.bone_count = 1;
+    in.shade = RENDER_SHADE_VERTEX;
+    in.state.depth_write = true;
+    for (float &t : in.tint)
+        t = 1;
+    in.fog[0] = 255;
+    in.tag = "test";
+    return in;
+}
+
+const float RED[4] = {200, 0, 0, 128}, GREEN[4] = {0, 200, 0, 128}, BLUE[4] = {0, 0, 200, 128},
+            GREY[4] = {100, 60, 20, 128};
+
+uint32_t rgba(uint32_t r, uint32_t g, uint32_t b, uint32_t a) { return r | g << 8 | b << 16 | a << 24; }
+
+RenderStyle2d style_of(RenderBlend blend, RenderTexture tex = 0) {
+    RenderStyle2d s{};
+    s.blend = blend;
+    s.texture = tex;
+    s.nearest = true;
+    s.tag = "test 2d";
+    return s;
+}
+
+void sprite(const RenderStyle2d &s, float x0, float y0, float x1, float y1, uint8_t r, uint8_t g, uint8_t b,
+            uint8_t a) {
+    RenderPoint2d p[2] = {{x0, y0, 0, 0, 1, {r, g, b, a}}, {x1, y1, 1, 1, 1, {r, g, b, a}}};
+    render_sprite(&s, p);
+}
+
+// ---- memory: the texture memory's layout and what makes a texture the same one ----
+
+void test_memory() {
+    using TM = render::TextureMemory;
+    TM m;
+    std::vector<uint32_t> words(64 * 32);
+    for (uint32_t i = 0; i < words.size(); i++)
+        words[i] = i * 0x01010101u ^ i << 13;
+    m.upload(0x100, 1, TM::CT32, 0, 0, 64, 32, words.data());
+    auto tex0 = [](uint64_t block, uint64_t width, uint64_t format, uint64_t w, uint64_t h, uint64_t clut) {
+        return block | width << 14 | format << 20 | w << 26 | h << 30 | 1ull << 34 | clut << 37;
+    };
+    CHECK(m.decode(TM::Tex0(tex0(0x100, 1, TM::CT32, 6, 5, 0))) == words, "32-bit texels do not come back");
+
+    // The GS User's Manual's byte order in a block's first column, read through a 32-bit upload of bytes in order.
+    TM b;
+    uint8_t ramp[256];
+    for (int i = 0; i < 256; i++)
+        ramp[i] = uint8_t(i);
+    uint32_t block[64];
+    const int word_x[16] = {0, 1, 0, 1, 2, 3, 2, 3, 4, 5, 4, 5, 6, 7, 6, 7};
+    const int word_y[16] = {0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1};
+    for (int c = 0; c < 4; c++)
+        for (int i = 0; i < 16; i++)
+            memcpy(&block[(c * 2 + word_y[i]) * 8 + word_x[i]], ramp + c * 64 + i * 4, 4);
+    b.upload(0, 1, TM::CT32, 0, 0, 8, 8, block);
+    uint32_t palette[256];
+    for (uint32_t i = 0; i < 256; i++) { // CSM1: the second and third eight of each 32 change places
+        uint32_t at = (i & 0xE7) | (i & 8) << 1 | (i & 16) >> 1;
+        palette[at] = i | 0x80000000u;
+    }
+    b.upload(0x40, 1, TM::CT32, 0, 0, 16, 16, palette);
+    auto t8 = b.decode(TM::Tex0(tex0(0, 2, TM::T8, 4, 4, 0x40)));
+    const uint8_t row0[16] = {0, 4, 16, 20, 32, 36, 48, 52, 2, 6, 18, 22, 34, 38, 50, 54};
+    const uint8_t row1[16] = {8, 12, 24, 28, 40, 44, 56, 60, 10, 14, 26, 30, 42, 46, 58, 62};
+    const uint8_t row2[16] = {33, 37, 49, 53, 1, 5, 17, 21, 35, 39, 51, 55, 3, 7, 19, 23};
+    for (int x = 0; x < 16; x++)
+        CHECK((t8[x] & 255) == row0[x] && (t8[16 + x] & 255) == row1[x] && (t8[32 + x] & 255) == row2[x],
+              "8-bit texel %d: %u %u %u", x, t8[x] & 255, t8[16 + x] & 255, t8[32 + x] & 255);
+
+    // Every format comes back as it went in.
+    for (int f : {TM::T8, TM::T4, TM::CT16, TM::CT16S}) {
+        TM r;
+        int bits = f == TM::T8 ? 8 : f == TM::T4 ? 4 : 16;
+        std::vector<uint8_t> in(size_t(128 * 64 * bits / 8));
+        srand(5);
+        for (auto &c : in)
+            c = uint8_t(rand());
+        r.upload(0x200, 2, f, 0, 0, 128, 64, in.data());
+        if (bits != 16) {
+            for (uint32_t i = 0; i < 256; i++)
+                palette[(i & 0xE7) | (i & 8) << 1 | (i & 16) >> 1] = i;
+            r.upload(0x3000, 1, TM::CT32, 0, 0, 16, 16, palette);
+        }
+        auto out = r.decode(TM::Tex0(tex0(0x200, 2, uint64_t(f), 7, 6, 0x3000)));
+        bool same = true;
+        for (int i = 0; i < 128 * 64; i++) {
+            uint32_t want = f == TM::T8 ? in[i] : f == TM::T4 ? (in[i / 2] >> (i % 2 * 4)) & 15 : 0;
+            if (bits == 16) {
+                uint32_t v = in[i * 2] | in[i * 2 + 1] << 8;
+                want = (v & 31) << 3 | (v >> 5 & 31) << 11 | (v >> 10 & 31) << 19 | (v >> 15) << 31;
+            }
+            same &= out[i] == want;
+        }
+        CHECK(same, "format %d does not come back", f);
+    }
+
+    // Identity: the content, not the place.
+    auto id = [&](TM &tm, uint64_t bits) { return tm.identity(TM::Tex0(bits)); };
+    TM i;
+    i.upload(0, 1, TM::CT32, 0, 0, 64, 32, words.data());
+    i.upload(0x400, 1, TM::CT32, 0, 0, 64, 32, words.data());
+    auto a = id(i, tex0(0, 1, TM::CT32, 6, 5, 0));
+    CHECK(a == id(i, tex0(0x400, 1, TM::CT32, 6, 5, 0)), "the same picture elsewhere is another texture");
+    CHECK(!(a == id(i, tex0(0, 1, TM::CT32, 5, 5, 0))), "another shape is the same texture");
+    i.copy(0, 1, 0, 1, 0, 1, 0, 0, TM::CT32, 64, 31); // scrolled up a line
+    CHECK(!(a == id(i, tex0(0, 1, TM::CT32, 6, 5, 0))), "a scrolled picture is the same texture");
+    auto up = i.decode(TM::Tex0(tex0(0, 1, TM::CT32, 6, 5, 0)));
+    CHECK(up[0] == words[64] && up[30 * 64 + 5] == words[31 * 64 + 5], "a copy within a texture went wrong");
+    i.upload(0, 1, TM::CT32, 0, 0, 64, 32, words.data());
+    CHECK(a == id(i, tex0(0, 1, TM::CT32, 6, 5, 0)), "the picture put back is another texture");
+}
+
+// ---- between: pictures between two frames, by number ----
+
+render::Frame frame_with(std::vector<std::pair<uint64_t, float>> things, float camera_x = 0, float camera_turn = 0) {
+    render::Frame f;
+    RenderCamera c = game_camera();
+    float s = std::sin(camera_turn), k = std::cos(camera_turn);
+    // (turned about y, and mirrored in y as the game's is)
+    float v[4][4] = {{k, 0, -s, 0}, {0, -1, 0, 0}, {s, 0, k, 0}, {-camera_x * k, 0, camera_x * s, 1}};
+    memcpy(c.view, v, sizeof v);
+    f.cameras.push_back({c, 1});
+    for (auto &t : things) {
+        render::SceneInstance i{};
+        i.in.id = {t.first, 0, 0};
+        i.in.bone_count = 1;
+        i.first_bone = uint32_t(f.bones.size());
+        render::Matrix m;
+        memcpy(m.m, IDENTITY, sizeof m.m);
+        m.m[3][0] = t.second;
+        f.bones.push_back(m);
+        f.instances.push_back(i);
+    }
+    return f;
+}
+
+void test_between() {
+    auto a = frame_with({{1, 0}, {2, 100}, {3, 0}, {7, 1}, {7, 2}}, 0, 0);
+    auto b = frame_with({{2, 110}, {1, 20}, {4, 5}, {3, 5000}, {7, 3}, {7, 4}}, 10, 0.2f);
+    auto m = render::move_between(&a, b, 0.5f);
+    CHECK(m.bones[0].m[3][0] == 105 && m.bones[1].m[3][0] == 10, "not paired by who they are: %f %f",
+          m.bones[0].m[3][0], m.bones[1].m[3][0]);
+    CHECK(m.bones[2].m[3][0] == 5, "something new was moved");
+    CHECK(m.bones[3].m[3][0] == 5000, "a jump was drawn as a movement");
+    CHECK(m.bones[4].m[3][0] == 3 && m.bones[5].m[3][0] == 4, "two of one name were moved");
+    CHECK(m.paired == 2 && m.cut == 1 && m.unpaired == 3, "%u %u %u", m.paired, m.cut, m.unpaired);
+    // A longer step makes the same distance slower.
+    b.info.step_seconds = 0.2f;
+    CHECK(render::move_between(&a, b, 0.5f).bones[3].m[3][0] == 2500, "the step's length is not used");
+    b.info.step_seconds = 0;
+
+    auto want = frame_with({}, 5, 0.1f);
+    bool same = true;
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++)
+            same &= std::fabs(m.cameras[0].view[c][r] - want.cameras[0].camera.view[c][r]) < 1e-4f;
+    CHECK(same, "the camera is not half way");
+    m = render::move_between(&a, b, 0);
+    for (int c = 0; c < 4; c++)
+        for (int r = 0; r < 4; r++)
+            CHECK(std::fabs(m.cameras[0].view[c][r] - a.cameras[0].camera.view[c][r]) < 1e-4f,
+                  "t 0 is not the frame before");
+    m = render::move_between(&a, b, 1);
+    CHECK(!memcmp(&m.cameras[0], &b.cameras[0].camera, sizeof m.cameras[0]) && m.bones[1].m[3][0] == 20,
+          "t 1 is not the frame");
+
+    auto away = frame_with({{1, 20}}, 3000);
+    m = render::move_between(&a, away, 0.5f);
+    CHECK(m.bones[0].m[3][0] == 20 && m.cut == 1, "things slid while the camera jumped");
+    auto round = frame_with({{1, 20}}, 0, 2.5f);
+    CHECK(render::move_between(&a, round, 0.5f).cut == 1, "a turn half round was drawn as a movement");
+}
+
+// ---- meshes ----
+
+void test_meshes() {
+    settings(true);
+    RenderCamera cam = game_camera();
+
+    // Which pixels: a rectangle from 100,50 to 200,100 covers exactly 100..199, 50..99, as on the GS.
+    RenderMesh red = screen_quad(100, 50, 200, 100, 1000, RED), green = screen_quad(150, 50, 250, 100, 1000, GREEN);
+    RenderMesh nearer = screen_quad(120, 60, 140, 70, 900, BLUE), further = screen_quad(120, 80, 140, 90, 1100, BLUE);
+    begin(10, 20, 30);
+    RenderCameraId c = render_add_camera(&cam, 1);
+    for (RenderMesh m : {red, green, nearer, further}) {
+        RenderInstance in = instance_of(m, c);
+        render_draw(&in);
+    }
+    render_frame_end();
+    Picture p = read("meshes_order");
+    CHECK_RGB(p, 100, 50, 200, 0, 0, 0);
+    CHECK_RGB(p, 149, 99, 200, 0, 0, 0);
+    CHECK_RGB(p, 99, 50, 10, 20, 30, 0);
+    CHECK_RGB(p, 100, 49, 10, 20, 30, 0);
+    CHECK_RGB(p, 120, 100, 10, 20, 30, 0);
+    CHECK_RGB(p, 160, 75, 200, 0, 0, 0); // equal depth, GREATER: the first drawn stays
+    CHECK_RGB(p, 220, 75, 0, 200, 0, 0);
+    CHECK_RGB(p, 130, 65, 0, 0, 200, 0);
+    CHECK_RGB(p, 130, 85, 200, 0, 0, 0);
+
+    // The same in GEQUAL: the last one.
+    begin();
+    c = render_add_camera(&cam, 1);
+    RenderInstance in = instance_of(red, c);
+    render_draw(&in);
+    in = instance_of(green, c);
+    in.state.depth = RENDER_DEPTH_GEQUAL;
+    render_draw(&in);
+    // A bias puts something behind in front, and a hidden bone draws nothing.
+    in = instance_of(further, c);
+    in.z_bias = 4000000;
+    render_draw(&in);
+    uint8_t hidden = 1;
+    in = instance_of(nearer, c);
+    in.hidden_bones = &hidden;
+    render_draw(&in);
+    render_frame_end();
+    p = read("meshes_gequal");
+    CHECK_RGB(p, 160, 75, 0, 200, 0, 0);
+    CHECK_RGB(p, 130, 85, 0, 0, 200, 0);
+    CHECK_RGB(p, 130, 65, 200, 0, 0, 0);
+
+    // Light: the VU1 programs' formula, worked out here again.
+    RenderLights lights{};
+    const float dir[3][3] = {{0.3f, 0.1f, -0.5f}, {0.7f, -0.7f, 0}, {0, 0, 0.9f}}; // a row a light
+    const float col[4][3] = {{90, 10, 5}, {200, 0, 0}, {0, 0, 200}, {20, 30, 40}};
+    for (int l = 0; l < 3; l++)
+        for (int k = 0; k < 3; k++) {
+            lights.direction[k][l] = dir[l][k];
+            lights.colour[l][k] = col[l][k] / 100;
+        }
+    for (int k = 0; k < 3; k++)
+        lights.colour[3][k] = col[3][k] / 100;
+    in = instance_of(red, 0);
+    RenderMesh grey = screen_quad(100, 50, 200, 100, 1000, GREY);
+    begin();
+    in = instance_of(grey, render_add_camera(&cam, 1));
+    in.shade = RENDER_SHADE_LIT;
+    in.lights = &lights;
+    in.point_light[0] = (150 - 320) * 1000.0f / 512; // before the rectangle's middle, 300 away
+    in.point_light[1] = (75 - 112) * 1000.0f / 256;
+    in.point_light[2] = 700;
+    in.point_light[3] = 600;
+    in.point_colour[0] = 30;
+    in.point_colour[2] = 80;
+    render_draw(&in);
+    render_frame_end();
+    p = read("meshes_lit");
+    double want[2][3];
+    for (int corner = 0; corner < 2; corner++) {
+        double x = (corner ? 200 : 100), dx = (x - 150) * 1000 / 512, dy = -25 * 1000.0 / 256;
+        double part = 1 - std::sqrt(dx * dx + dy * dy + 300.0 * 300) / 600;
+        for (int k = 0; k < 3; k++) {
+            double v = col[3][k] / 100;
+            for (int l = 0; l < 3; l++)
+                v += std::max(0.0, -double(dir[l][2])) * col[l][k] / 100;
+            want[corner][k] = v * GREY[k] + part * (k == 0 ? 30 : k == 2 ? 80 : 0);
+        }
+    }
+    CHECK_RGB(p, 100, 50, want[0][0], want[0][1], want[0][2], 1.5);
+    CHECK_RGB(p, 199, 99, want[1][0], want[1][1], want[1][2], 1.5);
+
+    // Fog: F = a + b / w, both ways of working it out.
+    for (bool strict : {true, false}) {
+        settings(strict);
+        RenderFrameInfo info{};
+        info.fog_colour[1] = 250;
+        render_frame_begin(&info);
+        in = instance_of(red, render_add_camera(&cam, 1));
+        in.state.fog = true;
+        in.fog[0] = 20;
+        in.fog[1] = 100000;
+        render_draw(&in);
+        render_frame_end();
+        p = read("meshes_fog");
+        double f = 120 / 255.0;
+        CHECK_RGB(p, 150, strict ? 75 : 150, 200 * f, 250 * (1 - f), 0, 1.6);
+    }
+
+    // A floor that reaches behind the eye: the PS2 leaves it out, the PC cuts it at the eye.
+    RenderVertex v[3]{};
+    const float at[3][3] = {{-50000, 100, 3000}, {50000, 100, 3000}, {0, 100, -3000}};
+    for (int i = 0; i < 3; i++) {
+        memcpy(v[i].position, at[i], sizeof at[i]);
+        memcpy(v[i].colour, GREEN, sizeof GREEN);
+        v[i].uv[2] = 1;
+    }
+    uint32_t index[3] = {0, 1, 2};
+    RenderMeshPart part{0, 3, 0, false};
+    RenderMesh floor_mesh = render_mesh_create(v, 3, index, 3, &part, 1);
+    for (bool strict : {true, false}) {
+        settings(strict);
+        begin();
+        in = instance_of(floor_mesh, render_add_camera(&cam, 1));
+        render_draw(&in);
+        render_frame_end();
+        p = read(strict ? "meshes_floor_strict" : "meshes_floor");
+        CHECK(p.g(p.w / 2, p.h - 2) == (strict ? 0 : 200), "the floor %s: %d", strict ? "is drawn" : "is missing",
+              p.g(p.w / 2, p.h - 2));
+        CHECK(p.g(p.w / 2, p.h / 4) == 0, "the floor is above the horizon");
+    }
+
+    // A shaded, slanted wall: linear on the screen as the GS has it, or in its own plane.
+    RenderVertex wall[4]{};
+    for (int i = 0; i < 4; i++) {
+        float w = i & 1 ? 3000 : 1000;
+        wall[i].position[0] = ((i & 1 ? 500 : 100) - 320) * w / 512;
+        wall[i].position[1] = ((i & 2 ? 200 : 20) - 112) * w / 256;
+        wall[i].position[2] = w;
+        wall[i].colour[0] = i & 1 ? 240 : 0;
+        wall[i].colour[3] = 128;
+        wall[i].uv[2] = 1;
+    }
+    const uint32_t wall_index[6] = {0, 1, 2, 2, 1, 3};
+    RenderMeshPart wall_part{0, 6, 0, false};
+    RenderMesh wall_mesh = render_mesh_create(wall, 4, wall_index, 6, &wall_part, 1);
+    for (bool strict : {true, false}) {
+        settings(strict, [](RenderSettings &s) { s.width = 640, s.height = 224; });
+        begin();
+        in = instance_of(wall_mesh, render_add_camera(&cam, 1));
+        render_draw(&in);
+        render_frame_end();
+        p = read("meshes_wall");
+        CHECK(near(p.r(300, 112), strict ? 120 : 60, 1.5), "the wall's middle: %d", p.r(300, 112));
+    }
+
+    // Projected and environment textures: where the shadow blob and the sphere map read.
+    settings(true);
+    uint32_t four[4] = {rgba(255, 0, 0, 128), rgba(0, 255, 0, 128), rgba(0, 0, 255, 128), rgba(255, 255, 255, 128)};
+    RenderTexture tex = render_texture_rgba(four, 2, 2);
+    RenderMesh flat = screen_quad(100, 50, 200, 100, 1000, GREY, tex);
+    begin();
+    in = instance_of(flat, render_add_camera(&cam, 1));
+    in.shade = RENDER_SHADE_PROJECTED;
+    in.clamp_texture = true;
+    float left = (100 - 320) * 1000.0f / 512, top = (50 - 112) * 1000.0f / 256;
+    in.projection[0][0] = 512 / (100 * 1000.0f); // world x across the rectangle to 0..1, y the other way up
+    in.projection[1][1] = -256 / (50 * 1000.0f);
+    in.projection[3][0] = -left * in.projection[0][0];
+    in.projection[3][1] = 1 - top * in.projection[1][1];
+    for (float &t : in.tint)
+        t = 128;
+    render_draw(&in);
+    render_frame_end();
+    p = read("meshes_projected");
+    CHECK_RGB(p, 110, 60, 0, 0, 255, 0);
+    CHECK_RGB(p, 190, 60, 255, 255, 255, 0);
+    CHECK_RGB(p, 110, 90, 255, 0, 0, 0);
+    CHECK_RGB(p, 190, 90, 0, 255, 0, 0);
+
+    // The sphere map: s, t from the eye's reflection about the normal; alpha half the fog's F.
+    float bent[3] = {0.6f, 0, -0.8f};
+    RenderVertex e[4]{};
+    for (int i = 0; i < 4; i++) {
+        e[i].position[0] = ((i & 1 ? 200 : 100) - 320) * 1000.0f / 512;
+        e[i].position[1] = ((i & 2 ? 100 : 50) - 112) * 1000.0f / 256;
+        e[i].position[2] = 1000;
+        memcpy(e[i].normal, bent, sizeof bent);
+        memcpy(e[i].colour, GREY, sizeof GREY);
+    }
+    std::vector<uint32_t> ramp(256 * 256);
+    for (uint32_t i = 0; i < ramp.size(); i++)
+        ramp[i] = rgba(i & 255, i >> 8, 128, 128);
+    const uint32_t quad[6] = {0, 1, 2, 2, 1, 3};
+    RenderMeshPart mirror{0, 6, render_texture_rgba(ramp.data(), 256, 256), true};
+    RenderMesh ball = render_mesh_create(e, 4, quad, 6, &mirror, 1);
+    RenderLights plain{};
+    plain.colour[3][0] = plain.colour[3][1] = plain.colour[3][2] = 1.28f;
+    begin(0, 0, 200);
+    in = instance_of(ball, render_add_camera(&cam, 1));
+    in.shade = RENDER_SHADE_ENVIRONMENT;
+    in.lights = &plain;
+    in.state.blend = RENDER_OVER;
+    in.fog[0] = 128;
+    in.environment_eye[2] = -1;
+    render_draw(&in);
+    render_frame_end();
+    p = read("meshes_environment");
+    {
+        double d = 2 * 0.8, r[3] = {d * bent[0], 0, d * bent[2] + 1 + 1}; // 2 (e.n) n - e, and 1 to z
+        double k = 0.5 / std::sqrt(r[0] * r[0] + r[2] * r[2]);
+        double sx = std::floor((r[0] * k + 0.5) * 256), sy = 128, a = 0.5;
+        CHECK_RGB(p, 150, 75, sx * 1.0 * a, sy * 76 / 128.0 * a, 25 * a + 200 * (1 - a), 2);
+    }
+
+    // An update keeps the shape and changes the vertices; the frame before keeps what it had.
+    for (auto &q : v)
+        memcpy(q.colour, BLUE, sizeof BLUE);
+    v[0].position[0] = -5000; // (inside what the PS2 can draw)
+    v[1].position[0] = 5000;
+    v[2].position[2] = 200;
+    render_mesh_update(floor_mesh, v, 3);
+    begin();
+    in = instance_of(floor_mesh, render_add_camera(&cam, 1));
+    render_draw(&in);
+    render_mesh_destroy(floor_mesh);
+    render_frame_end();
+    p = read("meshes_update");
+    CHECK_RGB(p, 320, 200, 0, 0, 200, 0);
+}
+
+// ---- blends: each formula of the census, over a known frame ----
+
+void test_blends() {
+    settings(true);
+    RenderCamera cam = game_camera();
+    const double cd[3] = {120, 60, 200};
+    const float cs[4] = {100, 150, 40, 96};
+    RenderMesh m = screen_quad(0, 0, 640, 224, 1000, cs);
+    struct {
+        RenderBlend blend;
+        float fix;
+        std::function<double(double, double)> f;
+    } all[] = {
+        {RENDER_OPAQUE, 0, [](double s, double) { return s; }},
+        {RENDER_OVER, 0, [](double s, double d) { return s * 0.75 + d * 0.25; }},
+        {RENDER_ADD, 0, [](double s, double d) { return d + s * 0.75; }},
+        {RENDER_ADD_FIX, 1.25f, [](double s, double d) { return d + s * 1.25; }},
+        {RENDER_SUBTRACT, 0, [](double s, double d) { return d - s * 0.75; }},
+        {RENDER_MIX_FIX, 0.25f, [](double s, double d) { return s * 0.75 + d * 0.25; }},
+    };
+    for (auto &b : all) {
+        double want[3];
+        for (int k = 0; k < 3; k++)
+            want[k] = std::min(255.0, std::max(0.0, b.f(cs[k], cd[k])));
+        begin(uint8_t(cd[0]), uint8_t(cd[1]), uint8_t(cd[2]));
+        RenderInstance in = instance_of(m, render_add_camera(&cam, 1));
+        in.state.blend = b.blend;
+        in.state.fix = b.fix;
+        render_draw(&in);
+        render_frame_end();
+        Picture p = read("blends");
+        CHECK_RGB(p, 300, 100, want[0], want[1], want[2], 1.01);
+        begin(uint8_t(cd[0]), uint8_t(cd[1]), uint8_t(cd[2]));
+        RenderStyle2d s = style_of(b.blend);
+        s.fix = b.fix;
+        sprite(s, 10, 10, 600, 200, 100, 150, 40, 96);
+        render_frame_end();
+        p = read("blends_2d");
+        CHECK_RGB(p, 300, 100, want[0], want[1], want[2], 1.01);
+        CHECK_RGB(p, 5, 100, cd[0], cd[1], cd[2], 0);
+    }
+
+    // Alpha above 1.0: exact in add and subtract, named in over.
+    const char *tags[4];
+    CHECK(render_over_above_one(tags, 4) == 0, "an ordinary draw was named");
+    uint32_t bright = rgba(128, 128, 128, 200);
+    RenderTexture tex = render_texture_rgba(&bright, 1, 1);
+    begin(20, 20, 20);
+    RenderStyle2d s = style_of(RENDER_ADD, tex);
+    sprite(s, 0, 0, 100, 100, 50, 50, 50, 128);
+    s.blend = RENDER_OVER;
+    s.tag = "too much";
+    sprite(s, 200, 0, 300, 100, 50, 50, 50, 128);
+    sprite(s, 200, 0, 300, 100, 50, 50, 50, 64);
+    render_frame_end();
+    Picture p = read("blends_above_one");
+    CHECK_RGB(p, 50, 50, 20 + 50 * 200 / 128.0, 20 + 50 * 200 / 128.0, 20 + 50 * 200 / 128.0, 1.01);
+    CHECK(render_over_above_one(tags, 4) == 1 && !strcmp(tags[0], "too much"), "over above 1.0 was not named");
+
+    // Holes: cut, drawn, and colour without depth.
+    uint32_t two[2] = {rgba(128, 128, 128, 128), rgba(128, 128, 128, 255)};
+    RenderTexture holed = render_texture_rgba(two, 2, 1);
+    begin();
+    s.texture = holed;
+    s.cut_holes = true;
+    s.tag = "holes cut";
+    sprite(s, 0, 0, 9, 9, 128, 128, 128, 128);
+    CHECK(render_over_above_one(tags, 4) == 1, "a hole that is cut counted as alpha above 1.0");
+    s.cut_holes = false;
+    s.tag = "holes drawn";
+    sprite(s, 0, 0, 9, 9, 128, 128, 128, 128);
+    CHECK(render_over_above_one(tags, 4) == 2, "a hole that is drawn over was not named");
+    render_frame_end();
+    const float full[4] = {200, 0, 0, 128};
+    RenderMesh front = screen_quad(0, 0, 640, 224, 1000, full, holed), back = screen_quad(0, 0, 640, 224, 2000, GREEN);
+    for (RenderHoles h : {RENDER_HOLES_CUT, RENDER_HOLES_DRAWN, RENDER_HOLES_KEEP_DEPTH}) {
+        begin(0, 0, 50);
+        RenderCameraId c = render_add_camera(&cam, 1);
+        RenderInstance in = instance_of(front, c);
+        in.state.holes = h;
+        in.state.blend = RENDER_ADD_FIX;
+        in.state.fix = 1;
+        render_draw(&in);
+        in = instance_of(back, c);
+        in.state.blend = RENDER_ADD_FIX;
+        in.state.fix = 1;
+        render_draw(&in);
+        render_frame_end();
+        p = read("blends_holes");
+        CHECK_RGB(p, 100, 100, 200, 0, 50, 0);
+        if (h == RENDER_HOLES_CUT)
+            CHECK_RGB(p, 500, 100, 0, 200, 50, 0);
+        else if (h == RENDER_HOLES_DRAWN)
+            CHECK_RGB(p, 500, 100, 200, 0, 50, 0);
+        else
+            CHECK_RGB(p, 500, 100, 200, 200, 50, 0);
+    }
+}
+
+// ---- flat: the 2D, wide pictures, captures ----
+
+void test_flat() {
+    // One texel a pixel, exactly, in both ways of sampling.
+    std::vector<uint32_t> noise(64 * 32);
+    srand(9);
+    for (auto &c : noise)
+        c = rgba(uint32_t(rand() & 255), uint32_t(rand() & 255), uint32_t(rand() & 255), 128);
+    RenderTexture tex = render_texture_rgba(noise.data(), 64, 32);
+    for (bool strict : {true, false}) {
+        settings(strict, [](RenderSettings &s) { s.width = 640, s.height = 224; });
+        begin();
+        sprite(style_of(RENDER_OPAQUE, tex), 100, 40, 164, 72, 128, 128, 128, 128);
+        render_frame_end();
+        Picture p = read("flat_texels");
+        int wrong = 0;
+        for (int y = 0; y < 32; y++)
+            for (int x = 0; x < 64; x++)
+                wrong += (p.at(100 + x, 40 + y) & 0xFFFFFF) != (noise[size_t(y) * 64 + x] & 0xFFFFFF);
+        CHECK(!wrong, "%d of 2048 texels are not their pixel's (%s)", wrong, strict ? "strict" : "default");
+        CHECK_RGB(p, 99, 50, 0, 0, 0, 0);
+        CHECK_RGB(p, 164, 50, 0, 0, 0, 0);
+    }
+
+    // The GS's bilinear in strict, and in both a hole's hidden colour kept out of the picture by default.
+    uint32_t pair[2] = {rgba(0, 0, 0, 128), rgba(160, 160, 160, 128)},
+             hole[2] = {rgba(100, 0, 0, 128), rgba(0, 255, 0, 255)};
+    RenderTexture soft = render_texture_rgba(pair, 2, 1), holed = render_texture_rgba(hole, 2, 1);
+    for (bool strict : {true, false}) {
+        settings(strict, [](RenderSettings &s) { s.width = 640, s.height = 224; });
+        begin();
+        RenderStyle2d s = style_of(RENDER_OPAQUE, soft);
+        s.nearest = false;
+        s.clamp_texture = true;
+        sprite(s, 0, 0, 256, 100, 128, 128, 128, 128);
+        s.texture = holed;
+        s.cut_holes = true;
+        sprite(s, 300, 0, 556, 100, 128, 128, 128, 128);
+        render_frame_end();
+        Picture p = read("flat_bilinear");
+        for (int x : {10, 70, 100, 128, 170, 250}) {
+            double u = (x + (strict ? 0 : 0.5)) / 256.0 * 2 - 0.5;
+            u = std::min(1.0, std::max(0.0, strict ? std::floor(u * 16) / 16 : u));
+            CHECK(near(p.r(x, 50), u * 160, 1.01), "bilinear at %d: %d, not %.1f", x, p.r(x, 50), u * 160);
+        }
+        CHECK(p.r(550, 50) == 0 && p.g(550, 50) == 0, "a hole is drawn");
+        CHECK(p.r(428, 50) >= 49 && (p.g(428, 50) > 100) == strict, "the hole's colour shows: %d %d", p.r(428, 50),
+              p.g(428, 50));
+    }
+
+    // The half line of an odd field.
+    settings(true, [](RenderSettings &s) { s.half_line = true; });
+    begin();
+    sprite(style_of(RENDER_OPAQUE), 100, 40.5f, 200, 80.5f, 255, 255, 255, 128);
+    render_frame_end();
+    Picture p = read("flat_half_line");
+    CHECK(p.r(150, 40) == 255 && p.r(150, 39) == 0 && p.r(150, 79) == 255 && p.r(150, 80) == 0, "the half line is off");
+
+    // A wide picture: the middle keeps its shape, the edges hold theirs, a fade covers all of it.
+    settings(false, [](RenderSettings &s) { s.aspect = 16 / 9.0f, s.width = 1280, s.height = 720; });
+    CHECK(std::fabs(render_view_widening() - 4 / 3.0f) < 1e-5f, "widening %f", render_view_widening());
+    RenderCamera cam = game_camera();
+    RenderMesh box = screen_quad(280, 72, 360, 152, 1000, RED);
+    begin();
+    RenderInstance in = instance_of(box, render_add_camera(&cam, 1));
+    render_draw(&in);
+    RenderStyle2d s = style_of(RENDER_OPAQUE);
+    s.anchor = RENDER_ANCHOR_LEFT;
+    sprite(s, 0, 0, 40, 20, 0, 255, 0, 128);
+    s.anchor = RENDER_ANCHOR_RIGHT;
+    sprite(s, 600, 0, 640, 20, 0, 0, 255, 128);
+    sprite(style_of(RENDER_OPAQUE), 0, 200, 40, 224, 255, 255, 0, 128);
+    sprite(style_of(RENDER_ADD), 0, 0, 640, 224, 16, 16, 16, 128);
+    render_frame_end();
+    p = read("flat_wide");
+    // 640 across is 960 of the 1280, 160 at each side.
+    CHECK_RGB(p, 640, 360, 216, 16, 16, 1);
+    CHECK_RGB(p, 640 - 58, 360, 216, 16, 16, 1);
+    CHECK_RGB(p, 640 - 62, 360, 16, 16, 16, 1);
+    CHECK_RGB(p, 1, 10, 16, 255, 16, 1);
+    CHECK_RGB(p, 58, 10, 16, 255, 16, 1);
+    CHECK_RGB(p, 62, 10, 16, 16, 16, 1);
+    CHECK_RGB(p, 1278, 10, 16, 16, 255, 1);
+    CHECK_RGB(p, 158, 700, 16, 16, 16, 1);
+    CHECK_RGB(p, 162, 700, 255, 255, 16, 1);
+
+    // The frame read back into itself, twice: each capture is the frame at its own place in the order.
+    for (int samples : {1, 4}) {
+        settings(false, [&](RenderSettings &x) { x.samples = samples; });
+        begin(40, 0, 0);
+        sprite(style_of(RENDER_ADD), 0, 0, 320, 224, 0, 100, 0, 128);
+        RenderTexture one = render_capture();
+        sprite(style_of(RENDER_ADD), 0, 0, 640, 224, 0, 0, 80, 128);
+        RenderTexture two = render_capture();
+        sprite(style_of(RENDER_OPAQUE, one), 320, 0, 640, 112, 128, 128, 128, 128);
+        sprite(style_of(RENDER_OPAQUE, two), 320, 112, 640, 224, 128, 128, 128, 128);
+        render_frame_end();
+        p = read("flat_capture");
+        CHECK_RGB(p, 100, 100, 40, 100, 80, 0);
+        CHECK_RGB(p, 340, 100, 40, 100, 0, 0);
+        CHECK_RGB(p, 620, 100, 40, 0, 0, 0);
+        CHECK_RGB(p, 340, 300, 40, 100, 80, 0);
+        CHECK_RGB(p, 620, 300, 40, 0, 80, 0);
+    }
+}
+
+// ---- frames: many of them, between them, and what stays from one to the next ----
+
+void test_frames() {
+    settings(false, [](RenderSettings &s) { s.width = 640, s.height = 224; });
+    RenderCamera cam = game_camera();
+    RenderMesh box = screen_quad(100, 100, 120, 120, 1000, RED), still = screen_quad(400, 100, 420, 120, 1000, GREEN);
+    auto frame = [&](float x, bool cut) {
+        begin();
+        RenderCameraId c = render_add_camera(&cam, 1);
+        float m[1][4][4];
+        memcpy(m[0], IDENTITY, sizeof IDENTITY);
+        m[0][3][0] = x * 1000 / 512;
+        RenderInstance in = instance_of(box, c);
+        in.bones = m;
+        in.id.owner = 5;
+        in.cut = cut;
+        render_draw(&in);
+        in = instance_of(still, c);
+        in.id.owner = 6;
+        render_draw(&in);
+        render_frame_end();
+    };
+    frame(0, false);
+    frame(100, false);
+    Picture p = read("frames_half", 0.5f);
+    CHECK(p.r(160, 110) == 200 && p.r(110, 110) == 0 && p.r(210, 110) == 0, "not half way");
+    CHECK(p.g(410, 110) == 200, "what stands still moved");
+    p = read("frames_quarter", 0.25f);
+    CHECK(p.r(135, 110) == 200, "not a quarter of the way");
+    p = read("frames_end", 1);
+    CHECK(p.r(210, 110) == 200, "the frame itself is wrong");
+    frame(0, true);
+    p = read("frames_cut", 0.5f);
+    CHECK(p.r(110, 110) == 200 && p.r(160, 110) == 0, "a cut was drawn as a movement");
+
+    // The ring menu's way: a capture in one frame, its background for the frames after, at any size, even when the
+    // frame with the capture was never shown.
+    begin(0, 90, 0);
+    render_capture();
+    render_frame_end();
+    for (int i = 0; i < 3; i++) {
+        settings(false, [&](RenderSettings &s) { s.width = 640 + 64 * i, s.height = 224; });
+        begin(200, 0, 0);
+        sprite(style_of(RENDER_OPAQUE, render_last_capture()), 0, 0, 640, 224, 64, 64, 64, 128);
+        render_frame_end();
+        p = read("frames_menu");
+        CHECK_RGB(p, 300, 100, 0, 45, 0, 1);
+    }
+
+    // Texture memory in use: one address, two pictures in one frame; and handles that come and go for long.
+    settings(true);
+    auto upload = [&](uint32_t colour) {
+        std::vector<uint32_t> px(8 * 8, colour);
+        render_texmem_upload(0x3B20, 1, 0, 0, 0, 8, 8, px.data());
+        return render_texture_tex0(0x3B20ull | 1ull << 14 | 3ull << 26 | 3ull << 30 | 1ull << 34);
+    };
+    begin();
+    sprite(style_of(RENDER_OPAQUE, upload(rgba(250, 0, 0, 128))), 0, 0, 100, 100, 128, 128, 128, 128);
+    sprite(style_of(RENDER_OPAQUE, upload(rgba(0, 250, 0, 128))), 100, 0, 200, 100, 128, 128, 128, 128);
+    render_frame_end();
+    p = read("frames_one_address");
+    CHECK_RGB(p, 50, 50, 250, 0, 0, 0);
+    CHECK_RGB(p, 150, 50, 0, 250, 0, 0);
+    int wrong = 0;
+    for (uint32_t i = 0; i < 6000; i++) {
+        uint32_t colour = rgba(i & 255, i >> 8, 77, 128);
+        begin();
+        sprite(style_of(RENDER_OPAQUE, upload(colour)), 0, 0, 100, 100, 128, 128, 128, 128);
+        render_frame_end();
+        if (i % 500 == 499) {
+            p = read("frames_many");
+            wrong += (p.at(50, 50) & 0xFFFFFF) != (colour & 0xFFFFFF);
+        } else {
+            render_present(1);
+        }
+    }
+    CHECK(!wrong, "%d wrong after many textures", wrong);
+    RenderStats st;
+    render_stats(&st);
+    CHECK(st.textures < 800, "%u textures kept", st.textures);
+
+    // Every setting draws the same scene.
+    for (int samples : {1, 2, 4, 8})
+        for (int anisotropy : {1, 16}) {
+            settings(false, [&](RenderSettings &s) {
+                s.samples = samples, s.anisotropy = anisotropy, s.width = 1280, s.height = 960;
+            });
+            frame(0, true);
+            p = read("frames_settings");
+            CHECK(p.r(220, 470) == 200 && p.g(820, 470) == 200, "%d samples, anisotropy %d", samples, anisotropy);
+        }
+    render_mesh_destroy(box);
+    render_mesh_destroy(still);
+}
+
+// ---- speed: not a test; how long a heavy frame takes (er_render_test speed) ----
+
+void time_speed() {
+    settings(false, [](RenderSettings &s) { s.width = 1920, s.height = 1440, s.samples = 4, s.anisotropy = 16; });
+    RenderCamera cam = game_camera();
+    std::vector<RenderVertex> v;
+    std::vector<uint32_t> index;
+    std::vector<RenderMeshPart> parts;
+    for (uint32_t k = 0; k < 10; k++) {
+        parts.push_back({uint32_t(index.size()), 180, 0, false});
+        for (uint32_t i = 0; i < 180; i++) {
+            RenderVertex q{};
+            q.position[0] = float((i * 37 + k * 11) % 100) / 5;
+            q.position[1] = float((i * 53 + k * 7) % 100) / 5;
+            q.position[2] = 1000 + float((i * 71) % 100);
+            q.uv[2] = 1;
+            memcpy(q.colour, GREY, sizeof GREY);
+            index.push_back(uint32_t(v.size()));
+            v.push_back(q);
+        }
+    }
+    RenderMesh mesh =
+        render_mesh_create(v.data(), uint32_t(v.size()), index.data(), uint32_t(index.size()), parts.data(), 10);
+    const int frames = 300;
+    double built = 0, drawn = 0;
+    auto now = [] {
+        return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    };
+    double start = now();
+    for (int f = 0; f < frames; f++) {
+        double a = now();
+        begin();
+        RenderCameraId c = render_add_camera(&cam, 1);
+        for (int i = 0; i < 300; i++) {
+            float m[1][4][4];
+            memcpy(m[0], IDENTITY, sizeof IDENTITY);
+            m[0][3][0] = float(i % 20 * 60 - 600 + f % 5);
+            m[0][3][1] = float(i / 20 * 60 - 400);
+            RenderInstance in = instance_of(mesh, c);
+            in.bones = m;
+            in.id.owner = uint64_t(i + 1);
+            render_draw(&in);
+        }
+        render_frame_end();
+        double b = now();
+        render_present(0.5f);
+        built += b - a;
+        drawn += now() - b;
+    }
+    render_present(1);
+    double all = now() - start;
+    RenderStats s;
+    render_stats(&s);
+    printf("%u draws, %u triangles, 1920x1440, 4 samples: %.2f ms to build, %.2f to record (or wait), %.2f a picture\n",
+           s.draw_calls, s.triangles, built / frames, drawn / frames, all / frames);
+}
+
+// ---- window: pictures handed to a window that is never shown ----
+
+void test_window() {
+#ifdef RENDER_SDL
+    for (int i = 0; i < 12; i++) {
+        settings(false, [&](RenderSettings &s) { s.vsync = i % 2 != 0; });
+        begin(uint8_t(i * 20), 0, 0);
+        sprite(style_of(RENDER_OPAQUE), 100, 50, 200, 100, 255, 255, 255, 128);
+        render_frame_end();
+        CHECK(render_present(1), "picture %d was not presented", i);
+        if (i == 6) {
+            SDL_SetWindowSize(SDL_GetWindows(nullptr)[0], 400, 500);
+            SDL_PumpEvents();
+        }
+    }
+    Picture p = read("window");
+    CHECK(p.w <= 400 && std::abs(p.w * 3 - p.h * 4) <= 4, "the picture is %d x %d", p.w, p.h);
+#endif
+}
+
+} // namespace
+
+int main(int argc, char **argv) {
+    std::map<std::string, void (*)()> groups = {
+        {"memory", test_memory}, {"between", test_between}, {"meshes", test_meshes}, {"blends", test_blends},
+        {"flat", test_flat},     {"frames", test_frames},   {"window", test_window}, {"speed", time_speed}};
+    std::string group = argc > 1 ? argv[1] : "";
+    RenderConfig config{};
+    for (int i = 2; i + 1 < argc; i++) {
+        if (!strcmp(argv[i], "--dump"))
+            dump_to = argv[i + 1];
+        if (!strcmp(argv[i], "--gpu"))
+            config.gpu = argv[i + 1];
+    }
+    if (!groups.count(group)) {
+        printf(
+            "usage: er_render_test memory|between|meshes|blends|flat|frames|window|speed [--dump DIR] [--gpu NAME]\n");
+        return 2;
+    }
+    bool gpu = group != "memory" && group != "between";
+    config.validation = group != "speed";
+#ifdef RENDER_SDL
+    if (group == "window") {
+        SDL_Window *w = nullptr;
+        if (SDL_Init(SDL_INIT_VIDEO))
+            w = SDL_CreateWindow("test", 800, 450, SDL_WINDOW_VULKAN | SDL_WINDOW_HIDDEN);
+        if (!w) {
+            printf("skipped: no window here: %s\n", SDL_GetError());
+            return 77;
+        }
+        config.sdl_window = w;
+    }
+#else
+    if (group == "window")
+        return 77;
+#endif
+    if (gpu && !render_init(&config)) {
+        printf("skipped: no Vulkan 1.3 here\n");
+        return 77;
+    }
+    groups[group]();
+    if (gpu) {
+        RenderStats s;
+        render_stats(&s);
+        CHECK(!s.validation_messages, "%u validation messages", s.validation_messages);
+        render_shutdown();
+    }
+#ifdef RENDER_SDL
+    SDL_Quit();
+#endif
+    printf("%s: %d checks, %d failed\n", group.c_str(), checks, failures);
+    return failures != 0;
+}
