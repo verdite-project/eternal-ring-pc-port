@@ -44,40 +44,87 @@ vec4 strict_texture(vec2 uv, int layer) {
     return floor(mix(top, low, part.y) + 1.0 / 512.0);
 }
 
-// Catmull-Rom over 4x4 texels, in nine bilinear samples: it goes through every texel, so the picture at its own size is
-// the texels themselves, and is sharper than bilinear when larger.
-vec4 smooth_texture(vec2 uv, float layer) {
-    vec2 size = vec2(textureSize(textures[texture_index], 0).xy);
-    vec2 middle = floor(uv * size - 0.5) + 0.5;
-    vec2 f = uv * size - middle;
-    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
-    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
-    vec2 w12 = w1 + w2;
-    vec2 at[3] = vec2[3]((middle - 1.0) / size, (middle + w2 / w12) / size, (middle + 2.0) / size);
-    vec2 w[3] = vec2[3](w0, w12, w3);
+// Catmull-Rom over 4x4 texels: it goes through every texel, so the picture at its own size is the texels themselves, and is
+// sharper than bilinear when larger. No texel outside `part` (of the texture: left, top, right, bottom, the last two past
+// the end) is looked at, so pieces of one sheet do not show at each other's edges. by_alpha: colours count as much
+// as they are solid, so what the PS2 hid under alpha 0 leaves no rim. solid: how much of it is no hole.
+vec4 smooth_texture(vec2 uv, vec4 part, bool by_alpha, out float solid) {
+    ivec2 size = textureSize(textures[texture_index], 0).xy, least = ivec2(part.xy), most = ivec2(part.zw) - 1;
+    vec2 at = uv * vec2(size) - 0.5, f = fract(at);
+    ivec2 first = ivec2(floor(at)) - 1;
+    vec2 w[4] = vec2[4](f * (-0.5 + f * (1.0 - 0.5 * f)), 1.0 + f * f * (-2.5 + 1.5 * f),
+                        f * (0.5 + f * (2.0 - 1.5 * f)), f * f * (-0.5 + 0.5 * f));
     vec4 sum = vec4(0.0);
-    for (int y = 0; y < 3; y++) {
-        for (int x = 0; x < 3; x++) {
-            sum += w[x].x * w[y].y *
-                   textureLod(sampler2DArray(textures[texture_index], samplers[sampler_index]),
-                              vec3(at[x].x, at[y].y, layer), 0.0);
+    float seen = 0.0;
+    solid = 0.0;
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            vec4 t = texelFetch(textures[texture_index], ivec3(wrap(clamp(first + ivec2(x, y), least, most), size), 0), 0);
+            float weight = w[x].x * w[y].y;
+            if (t.a < 0.998 || (flags & FLAG_HOLES_SHOW) != 0u) { // (else a hole)
+                float counts = by_alpha ? weight * (t.a + 1.0 / 1024.0) : weight;
+                sum += vec4(t.rgb * counts, t.a * weight);
+                seen += counts;
+                solid += weight;
+            }
         }
     }
-    return clamp(sum, 0.0, 1.0);
+    return clamp(vec4(sum.rgb / max(seen, 1e-5), sum.a / max(solid, 1e-5)), 0.0, 1.0);
 }
+
+#if !STRICT
+// Vulkan's standard places of a pixel's samples, in 1/16 pixels from its middle: those of 2, of 4, of 8.
+const vec2 SAMPLE_PLACES[14] =
+    vec2[14](vec2(4, 4), vec2(-4, -4),                                                      // 2
+             vec2(-2, -6), vec2(6, -2), vec2(-6, 2), vec2(2, 6),                            // 4
+             vec2(1, -3), vec2(-1, 3), vec2(5, 1), vec2(-3, -5), vec2(-5, 5), vec2(-7, -1), // 8
+             vec2(3, 7), vec2(7, -7));
+
+float mip_level(vec2 uv) {
+    return textureQueryLod(sampler2DArray(textures[texture_index], samplers[sampler_index]), uv).x;
+}
+
+// The alpha from which on a texel is a hole. At its full size only the middle of a hole's texel is one (the GS tests
+// what its filter gives for 255), so the solid part reaches half a texel into the hole. The texels of a smaller copy are
+// larger: the solid part would grow by half of those, so there it is held to the same half of a full size's.
+float hole_from(float level, float vertex_alpha) {
+    return level > 0.0 && vertex_alpha >= 127.5 ? 191.0 + 63.5 * exp2(-level) : 254.5;
+}
+
+// Which of the pixel's samples lie in the solid part: the test done for each at its own place, so the edge stays where it
+// was and is smooth.
+int solid_samples(vec2 uv, float layer, float vertex_alpha, int samples) {
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    float finer = 1.0 / sqrt(float(samples));
+    float from = hole_from(mip_level(uv) + log2(finer), vertex_alpha);
+    int solid = 0;
+    for (int i = 0; i < samples; i++) {
+        vec2 place = SAMPLE_PLACES[samples - 2 + i] / 16.0;
+        float a = 255.0 * textureGrad(sampler2DArray(textures[texture_index], samplers[sampler_index]),
+                                      vec3(uv + dx * place.x + dy * place.y, layer), dx * finer, dy * finer).a;
+        solid |= min(a * vertex_alpha / 128.0, 255.0) < from ? 1 << i : 0;
+    }
+    return solid;
+}
+#endif
 
 void main() {
     Instance inst = scene.instances.at[instance];
     vec4 c = STRICT != 0 ? floor(v_colour + 1.0 / 512.0) : v_colour;
+    vec2 uv = v_uv.xy / v_uv.z;
+    int layer = (flags & FLAG_BLED_LAYER) != 0u ? 1 : 0;
+    float level = 0.0, solid = 1.0;
+    bool by_alpha = inst.blend == BLEND_OVER || inst.blend == BLEND_ADD || inst.blend == BLEND_SUBTRACT;
     if (texture_index != 0xFFFFFFFFu) {
-        vec2 uv = v_uv.xy / v_uv.z;
-        int layer = (flags & FLAG_BLED_LAYER) != 0u ? 1 : 0;
         vec4 t = STRICT != 0
                      ? strict_texture(uv, layer)
                  : (flags & FLAG_SMOOTH) != 0u
-                     ? smooth_texture(uv, float(layer)) * 255.0
+                     ? smooth_texture(uv, inst.point, by_alpha, solid) * 255.0
                      : texture(sampler2DArray(textures[texture_index], samplers[sampler_index]),
                                vec3(uv, float(layer))) * 255.0;
+#if !STRICT
+        level = (flags & FLAG_SMOOTH) != 0u ? 0.0 : mip_level(uv);
+#endif
         vec3 plain = t.rgb;
         c = min(t * c / 128.0, vec4(255.0));
         if ((flags & FLAG_DECAL) != 0u) {
@@ -93,12 +140,36 @@ void main() {
     }
     gl_FragDepth = floor(gl_FragCoord.z * 16777216.0) / 16777216.0;
 #endif
-    if (inst.holes != HOLES_DRAWN) {
-        bool hole = c.a >= 254.5;
-        if (hole != ((flags & FLAG_ONLY_HOLES) != 0u)) {
+    bool only_holes = (flags & FLAG_ONLY_HOLES) != 0u;
+#if STRICT
+    if (inst.holes != HOLES_DRAWN && (c.a >= 254.5) != only_holes) {
+        discard;
+    }
+#else
+    int samples = int((flags / FLAG_SAMPLES) & 15u);
+    gl_SampleMask[0] = -1;
+    if (inst.holes != HOLES_DRAWN && (flags & FLAG_SMOOTH) != 0u) {
+        // Where half of what is around is a hole, the edge is, smooth across the pixel
+        vec2 slope = vec2(dFdx(solid), dFdy(solid));
+        int mask = 0;
+        for (int i = 0; i < samples; i++) {
+            mask |= solid + dot(slope, SAMPLE_PLACES[samples - 2 + i] / 16.0) >= 0.5 ? 1 << i : 0;
+        }
+        gl_SampleMask[0] = samples > 0 ? mask : -1;
+        if (samples > 0 ? mask == 0 : solid < 0.5) {
             discard;
         }
+    } else if (inst.holes != HOLES_DRAWN && samples > 0) {
+        int all = (1 << samples) - 1, solid = solid_samples(uv, float(layer), v_colour.a, samples);
+        gl_SampleMask[0] = only_holes ? all & ~solid : solid;
+        if (gl_SampleMask[0] == 0) {
+            discard;
+        }
+        c.a = only_holes ? c.a : min(c.a, max(128.0, v_colour.a)); // (an edge is as solid as what it bounds)
+    } else if (inst.holes != HOLES_DRAWN && (c.a >= hole_from(level, v_colour.a)) != only_holes) {
+        discard;
     }
+#endif
     if (inst.fogged != FOG_NONE) {
         float f = STRICT != 0                  ? floor(v_fog)
                   : inst.fogged == FOG_VERTEX ? v_fog

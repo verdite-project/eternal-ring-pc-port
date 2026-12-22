@@ -82,7 +82,9 @@ enum {
     FLAG_CLAMP = 8,
     FLAG_DECAL = 16,
     FLAG_SMOOTH = 32,
-    FLAG_MORPH = 64
+    FLAG_HOLES_SHOW = 64,
+    FLAG_SAMPLES = 256, // times how many
+    FLAG_MORPH = 4096
 };
 enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT };
 
@@ -210,7 +212,7 @@ public:
             textures_[t].used = serial_;
     }
     bool drawable(RenderTexture t) const {
-        return t >= FIRST_CAPTURE ? t < TEXTURES : t < known_.size() && (known_[t] & THERE);
+        return t >= FIRST_CAPTURE ? t < TEXTURES : t < known_.size() && known_[t].width;
     }
     float most_alpha(RenderTexture t, float vertex, bool cut) const;
     void forget_unused();
@@ -301,11 +303,17 @@ private:
     void make_samplers();
     VkPipeline pipeline(bool flat, GpuBlend blend);
     bool make_targets();
+    bool make_targets(int width, int height, uint32_t samples);
     void drop_targets();
     void name_image(uint32_t index, VkImageView view);
     std::shared_ptr<HeldBuffer> make_held(const void *data, size_t size, VkBufferUsageFlags usage);
     void take_settings();
     void flush(VkCommandBuffer cmd);
+    struct Part {
+        float texels[4] = {};
+        float start[2] = {0, 0}, times[2] = {1, 1};
+    };
+    Part part_shown(const Frame &frame, const SceneFlat &f) const;
     void begin_pass(VkCommandBuffer cmd, bool clear, const uint8_t colour[3]);
     void capture(VkCommandBuffer cmd, uint32_t index);
     void fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t width, uint32_t height, VkImageLayout end,
@@ -319,14 +327,17 @@ private:
         float by[2];
     };
     // What pictures need to know of a texture
-    enum : uint8_t { THERE = 1, HOLES = 2 };
+    struct Known {
+        uint32_t width = 0, height = 0; // 0: it is not there
+        bool holes = false;
+    };
 
     void (*log_)(const char *) = nullptr;
     RenderSettings asked_{};   // the game's thread's; changed with `state`
     RenderSettings settings{}; // the pictures' (`drawing`)
     bool settings_changed_ = false;
     std::vector<Scrolled> scrolled_;
-    std::vector<uint8_t> known_; // (`drawing`) of each texture, as this picture began
+    std::vector<Known> known_; // (`drawing`) of each texture, as this picture began
     uint64_t serial_ = 0;
     uint8_t fog_colour_[3] = {};
     std::vector<Texture> textures_; // by handle; 0 is none
@@ -346,6 +357,8 @@ private:
     std::map<uint32_t, VkPipeline> pipelines_;
 
     Image colour_, depth_, picture_, captures_[CAPTURES + 1]; // the last: the newest capture of any frame
+    Image halved_[4]; // the picture at a half, a quarter ...: made when it is shown that much smaller
+    uint32_t wanted_samples_ = 0; // (samples_ is less when there is no memory for them)
     bool new_captures_ = false;
     uint64_t captured_ = 0; // the frame whose capture the last image has, drawn as it is; 0: none's
     VkSampleCountFlagBits samples_ = VK_SAMPLE_COUNT_1_BIT;
@@ -1053,6 +1066,8 @@ void Renderer::drop_targets() {
     gpu.release(picture_);
     for (Image &i : captures_)
         gpu.release(i);
+    for (Image &i : halved_)
+        gpu.release(i);
 }
 
 bool Renderer::make_targets() {
@@ -1066,9 +1081,20 @@ bool Renderer::make_targets() {
     uint32_t samples = settings.strict ? 1 : uint32_t(settings.samples);
     while (samples > 1 && !(can & samples))
         samples /= 2;
-    if (picture_.image && picture_.width == uint32_t(w) && picture_.height == uint32_t(h) &&
-        samples_ == VkSampleCountFlagBits(samples))
+    if (picture_.image && picture_.width == uint32_t(w) && picture_.height == uint32_t(h) && wanted_samples_ == samples)
         return true;
+    wanted_samples_ = samples;
+    while (!make_targets(w, h, samples)) {
+        if (samples == 1)
+            return false;
+        samples /= 2;
+        log("render: no memory for a picture of " + std::to_string(w) + "x" + std::to_string(h) + " with " +
+            std::to_string(samples * 2) + " samples: " + std::to_string(samples));
+    }
+    return true;
+}
+
+bool Renderer::make_targets(int w, int h, uint32_t samples) {
     // The captures' places in the descriptor set are written again below: nothing may be reading them.
     gpu.wait_idle();
     drop_targets();
@@ -1107,7 +1133,9 @@ void Renderer::flush(VkCommandBuffer cmd) {
         textures.swap(texture_uploads_);
         known_.resize(textures_.size());
         for (size_t i = 0; i < textures_.size(); i++)
-            known_[i] = uint8_t((textures_[i].image.image ? THERE : 0) | (textures_[i].holes ? HOLES : 0));
+            known_[i] = textures_[i].image.image
+                            ? Known{textures_[i].image.width, textures_[i].image.height, textures_[i].holes}
+                            : Known{};
     }
     for (auto &u : buffers) {
         Span s = gpu.span(u.bytes.size());
@@ -1237,6 +1265,39 @@ void Renderer::capture(VkCommandBuffer cmd, uint32_t index) {
                 ZWRITE, ZTEST, ZANY, VK_IMAGE_ASPECT_DEPTH_BIT);
 }
 
+// The part of its texture that a 2D draw shows, in whole texels. The game's numbers are often a little inside it (0.13 to
+// 127.87, 0.51 to 64), so that the PS2's rounding never leaves it; where each texel is a pixel of 640x448, they are put
+// on its edges (s and t become start + times * s), and every texel is as large as the next.
+Renderer::Part Renderer::part_shown(const Frame &frame, const SceneFlat &f) const {
+    Part part;
+    const RenderTexture t = f.style.texture;
+    if (!t || !drawable(t))
+        return part;
+    const float size[2] = {float(t >= FIRST_CAPTURE ? picture_.width : known_[t].width),
+                           float(t >= FIRST_CAPTURE ? picture_.height : known_[t].height)},
+                pixels[2] = {1, 2};
+    for (int axis = 0; axis < 2; axis++) {
+        float least = 1e9f, most = -1e9f, from = 1e9f, to = -1e9f;
+        for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
+            const ScenePoint &p = frame.points[k];
+            const float at = (axis ? p.t : p.s) / p.q * size[axis], place = axis ? p.y : p.x;
+            least = std::min(least, at);
+            most = std::max(most, at);
+            from = std::min(from, place);
+            to = std::max(to, place);
+        }
+        const float first = std::floor(least + 0.02f), last = std::max(first + 1, std::ceil(most - 0.02f));
+        // (only texels whose middle it reaches: the title's 0.51 keeps the rubbish in its first line out)
+        part.texels[axis] = std::max(first, std::ceil(least - 0.5f));
+        part.texels[axis + 2] = std::max(part.texels[axis] + 1, std::min(last, std::floor(most + 0.5f)));
+        if (f.count == 6 && most > least && std::fabs((to - from) * pixels[axis] - (last - first)) < 0.01f) {
+            part.times[axis] = (last - first) / (most - least);
+            part.start[axis] = (first - least * part.times[axis]) / size[axis];
+        }
+    }
+    return part;
+}
+
 // Leaves the picture ready to be copied from.
 void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
     const Frame &now = *shot.now;
@@ -1320,19 +1381,21 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         g.holes = f.style.cut_holes ? RENDER_HOLES_CUT : RENDER_HOLES_DRAWN;
         g.fix = f.style.fix;
         g.eye[3] = settings.tags ? packed_colour(f.style.tag) : 0;
-        memcpy(instances.data + (now.instances.size() + i) * sizeof g, &g, sizeof g);
         float across = f.stretch ? 1 : wide;
         float edge = f.stretch                               ? 0
                      : f.style.anchor == RENDER_ANCHOR_LEFT  ? 1 / wide - 1
                      : f.style.anchor == RENDER_ANCHOR_RIGHT ? 1 - 1 / wide
                                                              : 0;
+        Part part = f.style.smooth && !settings.strict ? part_shown(now, f) : Part{};
+        memcpy(g.point, part.texels, sizeof g.point);
+        memcpy(instances.data + (now.instances.size() + i) * sizeof g, &g, sizeof g);
         for (uint32_t k = f.first_point; k < f.first_point + f.count; k++) {
             const ScenePoint &p = now.points[k];
             GpuPoint q{};
             q.place[0] = (p.x / (RENDER_SCREEN_W / 2) - 1) / across + edge + scene.sample_shift[0];
             q.place[1] = p.y / (RENDER_SCREEN_H / 2) - 1 + scene.sample_shift[1];
-            q.stq[0] = p.s;
-            q.stq[1] = p.t;
+            q.stq[0] = part.start[0] + part.times[0] * p.s;
+            q.stq[1] = part.start[1] + part.times[1] * p.t;
             q.stq[2] = p.q;
             memcpy(&q.colour, p.colour, 4);
             memcpy(points.data + k * sizeof q, &q, sizeof q);
@@ -1379,8 +1442,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
         push.sampler = (nearest ? 0 : in_3d ? 4 : 2) + (clamp ? 1 : 0);
         push.flags = (nearest ? FLAG_NEAREST : 0) | (clamp ? FLAG_CLAMP : 0);
         // (where holes are drawn, it is with their own colour)
-        if (cut && !settings.strict && !nearest && tex < known_.size() && (known_[tex] & HOLES))
-            push.flags |= FLAG_BLED_LAYER;
+        if (cut && !settings.strict && !nearest && tex < known_.size() && known_[tex].holes)
+            push.flags |= FLAG_BLED_LAYER | (samples_ > 1 ? FLAG_SAMPLES * uint32_t(samples_) : 0);
     };
     auto send = [&](const GpuPush &push) {
         vkCmdPushConstants(cmd, layout_, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof push,
@@ -1405,7 +1468,8 @@ void Renderer::record(VkCommandBuffer cmd, const Shot &shot) {
             push.instance = uint32_t(now.instances.size()) + item.index;
             name_texture(push, f.style.texture, f.style.nearest,
                          f.style.clamp_texture || f.style.texture >= FIRST_CAPTURE, false, f.style.cut_holes);
-            push.flags |= f.style.smooth ? FLAG_SMOOTH : 0;
+            if (f.style.smooth && drawable(f.style.texture))
+                push.flags |= FLAG_SMOOTH | (f.style.cut_holes ? 0 : FLAG_HOLES_SHOW);
             send(push);
             vkCmdDraw(cmd, f.count, 1, f.first_point, 0);
             stats.draw_calls++;
@@ -1482,7 +1546,25 @@ void Renderer::fit(VkCommandBuffer cmd, VkImage to, VkFormat format, uint32_t wi
         gpu.barrier(to, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER,
                     VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     }
-    blit(cmd, picture_.image, picture_.width, picture_.height, to, (int(width) - w) / 2, (int(height) - h) / 2, w, h);
+    // One reading of four texels does for up to half the size; a picture made larger still is halved first, all of it counted.
+    const Image *from = &picture_;
+    for (Image &half : halved_) {
+        if (from->width <= uint32_t(w) * 2 && from->height <= uint32_t(h) * 2)
+            break;
+        if (!half.image)
+            half = gpu.make_image(picture_.format, (from->width + 1) / 2, (from->height + 1) / 2,
+                                  VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                                      VK_IMAGE_USAGE_SAMPLED_BIT); // (every image has a view, which needs a use)
+        if (!half.image)
+            break;
+        gpu.barrier(half.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, TRANSFER, 0, TRANSFER,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT);
+        blit(cmd, from->image, from->width, from->height, half.image, 0, 0, int(half.width), int(half.height));
+        gpu.barrier(half.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, TRANSFER,
+                    VK_ACCESS_2_TRANSFER_WRITE_BIT, TRANSFER, VK_ACCESS_2_TRANSFER_READ_BIT);
+        from = &half;
+    }
+    blit(cmd, from->image, from->width, from->height, to, (int(width) - w) / 2, (int(height) - h) / 2, w, h);
     VkImageLayout now = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
     VkPipelineStageFlags2 stage = TRANSFER;
     VkAccessFlags2 access = VK_ACCESS_2_TRANSFER_WRITE_BIT;

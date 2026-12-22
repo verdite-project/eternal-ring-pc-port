@@ -128,6 +128,13 @@ int port_window_is_open(void) {
     return window != NULL;
 }
 
+void port_window_pixels(int *width, int *height) {
+    *width = *height = 0;
+    if (window != NULL && !SDL_GetWindowSizeInPixels(window, width, height)) {
+        *width = *height = 0;
+    }
+}
+
 static void open_gamepad(SDL_JoystickID id) {
     gamepad = SDL_OpenGamepad(id);
     if (gamepad == NULL) {

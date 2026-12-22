@@ -17,6 +17,8 @@ void port_window_close(void);
 int port_window_hidden_sizes(const char *text);
 /* 1 while the window is open. */
 int port_window_is_open(void);
+/* Its inside in pixels; 0 x 0 without one. */
+void port_window_pixels(int *width, int *height);
 /* Shows a picture's pixels (none when its size is 0) and handles the window's events: closing it ends the program. */
 void port_window_present(const PortGsFrame *frame);
 /* Its events alone, as port_window_present does them. */

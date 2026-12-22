@@ -52,6 +52,11 @@ int port_shots_on(void) {
     return folder != NULL;
 }
 
+void port_shots_first_size(int *width, int *height) {
+    *width = folder != NULL ? sizes[0].width : 0;
+    *height = folder != NULL ? sizes[0].height : 0;
+}
+
 /* A GS renderer's picture as the window has it: 4:3, as large as fits, smoothed, black around it */
 static void put_picture(const PortGsFrame *frame, uint32_t *out, int width, int height) {
     int w = width, h = width * 3 / 4, left, top;

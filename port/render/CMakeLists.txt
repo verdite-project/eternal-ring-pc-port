@@ -71,7 +71,7 @@ if(ER_RENDER_TESTS)
         endif()
     endif()
     # Split so that they run side by side; the GPU ones say "skipped" (77) where there is no Vulkan 1.3.
-    foreach(group memory between view clock threads meshes blends flat frames movie menu window)
+    foreach(group memory between view clock threads meshes blends cut_outs flat frames movie menu window)
         add_test(NAME render_${group} COMMAND er_render_test ${group})
         set_tests_properties(render_${group} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
     endforeach()

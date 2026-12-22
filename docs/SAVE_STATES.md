@@ -53,4 +53,7 @@ finds a forgotten one when it makes the game go another way.
   game's menu and while a stage loads; loaded before the game starts and over a game in another stage. Then the pictures
   after a load, and what is refused.
 - Two plain runs, without a load, can differ in one word of a thread's stack at some moments (in stage 0 after dying, at
-  vblank 900). It is not known what leaves it there; the runs went on the same. The test's moments do not have it.
+  vblank 900; in stage 8 in play, and in the boat scene, nearly always). It is not known what leaves it there; the runs
+  went on the same. The test's moments do not have it.
+- The native renderer's kept frame is as large as the picture is drawn (`graphics.resolution`): at 10x it is 107 MB of the
+  state before it is packed, and two runs with different picture settings differ in it, and in nothing else.
