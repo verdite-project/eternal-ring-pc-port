@@ -1,0 +1,18 @@
+diff --git a/src/game/map_object/mapobj_ops5.c b/src/game/map_object/mapobj_ops5.c
+index f45342d123d2552a326765713586c0a8e534a944..08c62b4a98a84e86d4e257194fd9b86273f22a61 100644
+--- a/src/game/map_object/mapobj_ops5.c
++++ b/src/game/map_object/mapobj_ops5.c
+@@ -88,11 +88,11 @@ void mapobj_winged_on_hit(ActorCtrl *ctrl) {
+ 
+ void mapobj_winged_nop(void) {}
+ 
+-void mapobj_winged_on_damage(ActorCtrl *ctrl, s32 hit_info) {
++void mapobj_winged_on_damage(ActorCtrl *ctrl, void *hit_info) {
+     if (ctrl->step_state == 0) {
+         ACTOR_WORK(ctrl, ActorWorkAction)->track_target = 0;
+         map_w31_b_set_action_if_changed(ctrl, map_w44_a_wing_nop);
+     }
+ 
+-    effect_burst_run(ctrl, (void *)hit_info);
++    effect_burst_run(ctrl, hit_info);
+ }

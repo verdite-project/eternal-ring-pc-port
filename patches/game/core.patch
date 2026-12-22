@@ -1,0 +1,902 @@
+diff --git a/src/game/core/core_w33_i.h b/src/game/core/core_w33_i.h
+index 00426f9fee1eb8ddd22960f15c62f17621fe761f..c81682fd55c5a6e4a56bb6f51fefdb39f7ef1fa6 100644
+--- a/src/game/core/core_w33_i.h
++++ b/src/game/core/core_w33_i.h
+@@ -6,7 +6,7 @@
+ #include "actor.h"
+ #include "game/player.h"
+ 
+-#define CORE_W33_I_SPR_BASE 0x70000000
++#define CORE_W33_I_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define CORE_W33_I_COLLISION ((CoreW33ICollisionResult *)CORE_W33_I_SPR_BASE)
+ 
+ typedef struct {
+@@ -24,7 +24,11 @@ typedef struct {
+ } CoreW33IActor;
+ 
+ typedef struct {
+-    CoreW33IActor *actor; /* 0x00 */
++    u32 pc_00; /* 0x00 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_00[0x17C];
++    CoreW33IActor *actor;
+ } CoreW33IActorSlot;
+ 
+ s32 core_w33_i_check_spell_actor_hit(CoreW33IActorSlot *slot, Spell *spell, s32 mode);
+diff --git a/src/game/core/core_w44_b.h b/src/game/core/core_w44_b.h
+index c9dabd54bd078125c221637d33a753c0c40b9dfd..a52ee22901dd71ab30f25ef0ee499079638c9676 100644
+--- a/src/game/core/core_w44_b.h
++++ b/src/game/core/core_w44_b.h
+@@ -24,7 +24,6 @@ extern u32 memory_arena_sub_offset;
+ extern u8 *stage_asset_buf_a;
+ extern u8 *stage_asset_buf_b;
+ extern u8 *stage_asset_buf_c;
+-extern u8 memory_pool_storage[];
+ extern u8 D_0185C700[];
+ extern u8 D_018BC700[];
+ #endif
+diff --git a/src/game/core/core_w45_d.c b/src/game/core/core_w45_d.c
+index 1bdadc1b62e2f7d9ead7d1b5ec7b805f31a804b1..3b88ccd0a7918f2a9a65d83dae276a66c85d569c 100644
+--- a/src/game/core/core_w45_d.c
++++ b/src/game/core/core_w45_d.c
+@@ -16,24 +16,24 @@ void core_w45_d_drop_onto_triangle(f32 *corner_a, f32 *corner_b, f32 *corner_c,
+     f32 limit;
+ 
+     CORE_W45_D_COLLISION->hit = 0;
+-    __asm__ volatile("lqc2 $vf16, 0(%0)\n"
+-                     "lqc2 $vf17, 0(%1)\n"
+-                     "lqc2 $vf18, 0(%2)\n"
+-                     "vnop\n"
+-                     "vnop\n"
+-                     "vsub.xyz $vf19, $vf16, $vf17\n"
+-                     "vsub.xyz $vf20, $vf18, $vf17\n"
+-                     "vnop\n"
+-                     "vnop\n"
+-                     "vnop\n"
+-                     "vopmula.xyz ACC, $vf19, $vf20\n"
+-                     "vopmsub.xyz $vf16, $vf20, $vf19\n"
+-                     "sqc2 $vf19, 0(%3)\n"
+-                     "sqc2 $vf20, 0(%4)\n"
+-                     "vnop\n"
+-                     "sqc2 $vf16, 0(%5)\n"
+-            :
+-            : "r"(corner_a), "r"(corner_b), "r"(corner_c), "r"(edge_a), "r"(edge_c), "r"(normal));
++    {
++        const void *vu_p0 = corner_a;
++        const void *vu_p1 = corner_b;
++        const void *vu_p2 = corner_c;
++        void *vu_p3 = edge_a;
++        void *vu_p4 = edge_c;
++        void *vu_p5 = normal;
++        vu0_lqc2(16, vu_p0, 0);
++        vu0_lqc2(17, vu_p1, 0);
++        vu0_lqc2(18, vu_p2, 0);
++        vu0_sub(VU0_XYZ, 19, 16, 17);
++        vu0_sub(VU0_XYZ, 20, 18, 17);
++        vu0_opmula(19, 20);
++        vu0_opmsub(16, 20, 19);
++        vu0_sqc2(19, vu_p3, 0);
++        vu0_sqc2(20, vu_p4, 0);
++        vu0_sqc2(16, vu_p5, 0);
++    }
+     denominator = normal[1];
+     if (-CORE_W45_D_PARALLEL_EPSILON < denominator && denominator < CORE_W45_D_PARALLEL_EPSILON) {
+         return;
+diff --git a/src/game/core/core_w45_d.h b/src/game/core/core_w45_d.h
+index 7a0a6db75f493f05b8922cade46a088e79e4b7fa..777fb1e8535189adc7cdd024f77c33f8a0d66d96 100644
+--- a/src/game/core/core_w45_d.h
++++ b/src/game/core/core_w45_d.h
+@@ -4,7 +4,7 @@
+ 
+ #include "common.h"
+ 
+-#define CORE_W45_D_SPR_BASE 0x70000000
++#define CORE_W45_D_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define CORE_W45_D_COLLISION ((CoreW45DCollisionResult *)CORE_W45_D_SPR_BASE)
+ #define CORE_W45_D_PARALLEL_EPSILON 0.00001f
+ 
+diff --git a/src/game/core/core_w45_h.h b/src/game/core/core_w45_h.h
+index fa3328839ce29f544fed74dad2bc2af66e6d9177..e56d0e01a236258ff412bb79d9ca855f418f0d9c 100644
+--- a/src/game/core/core_w45_h.h
++++ b/src/game/core/core_w45_h.h
+@@ -4,7 +4,7 @@
+ 
+ #include "common.h"
+ 
+-#define CORE_W45_H_SPR_BASE 0x70000000
++#define CORE_W45_H_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define CORE_W45_H_COLLISION ((CoreW45HCollisionResult *)CORE_W45_H_SPR_BASE)
+ 
+ typedef struct {
+diff --git a/src/game/core/display.c b/src/game/core/display.c
+index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c85e10ec68 100644
+--- a/src/game/core/display.c
++++ b/src/game/core/display.c
+@@ -66,6 +66,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
+     *D2_QWC = qwc;
+     *D2_MADR = addr | DMA_SPR_BANK_BIT;
+     *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void GifDma_SendNormal(u32 addr, u32 qwc) {
+@@ -75,6 +76,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
+     *D2_QWC = qwc;
+     *D2_MADR = (addr & DMA_PHYSICAL_ADDR_MASK) | DMA_SPR_BANK_BIT;
+     *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+@@ -84,6 +86,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+ 
+     *D2_QWC = qwc;
+     *D2_MADR = addr & DMA_PHYSICAL_ADDR_MASK;
+-    *D2_TADR = (u32)D_0032EAE0;
++    *D2_TADR = EE_WORD(D_0032EAE0);
+     *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+diff --git a/src/game/core/game_loop_a.c b/src/game/core/game_loop_a.c
+index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dffea655a20 100644
+--- a/src/game/core/game_loop_a.c
++++ b/src/game/core/game_loop_a.c
+@@ -26,7 +26,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+     *cursor++ = 0;
+     *cursor++ = 0x6C040000;
+     *cursor++ = 0x30000004;
+-    *cursor++ = (u32)view_mat;
++    *cursor++ = EE_WORD(view_mat);
+     *cursor++ = 0;
+     *cursor++ = 0;
+     *cursor++ = 0x10000001;
+@@ -38,7 +38,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+     *cursor++ = 0;
+     *cursor++ = 0x6C04000C;
+     *cursor++ = 0x30000004;
+-    *cursor++ = (u32)light_mat;
++    *cursor++ = EE_WORD(light_mat);
+     *cursor++ = 0;
+     *cursor++ = 0;
+     *cursor++ = 0x10000001;
+@@ -50,7 +50,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+     *cursor++ = 0;
+     *cursor++ = 0x6C040010;
+     *cursor++ = 0x30000004;
+-    *cursor++ = (u32)color_mat;
++    *cursor++ = EE_WORD(color_mat);
+     *cursor++ = 0;
+     *cursor++ = 0;
+     *cursor++ = 0x10000001;
+@@ -62,19 +62,20 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+     *cursor++ = 0;
+     *cursor++ = 0x6C010014;
+     *cursor++ = 0x30000001;
+-    *cursor++ = (u32)stage_control->settings.fog_vec;
++    *cursor++ = EE_WORD(stage_control->settings.fog_vec);
+     *cursor++ = 0;
+     *cursor++ = 0;
+     *cursor++ = 0x20000000;
+-    *cursor++ = (u32)call_addr;
++    *cursor++ = EE_WORD(call_addr);
+     *cursor++ = 0;
+     *cursor = 0;
+     FlushCache(0);
+     while (*D1_CHCR & D_CHCR_STR) {
+     }
+ 
+-    *D1_TADR = (s32)D_01ADC700;
++    *D1_TADR = EE_WORD(D_01ADC700);
+     *D1_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+ 
+ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
+@@ -101,6 +102,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
+     while (*D1_CHCR & D_CHCR_STR) {
+     }
+ 
+-    *D1_TADR = (s32)D_01ADC890;
++    *D1_TADR = EE_WORD(D_01ADC890);
+     *D1_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
++    port_dmac_wake(); /* PC: the transfer runs now */
+ }
+diff --git a/src/game/core/game_loop_a.h b/src/game/core/game_loop_a.h
+index 985f35f1ce57927002f7461dfa48ea93f19a3ea9..1739b7c0dcd4d7d90886b5316ca5499d70eeda14 100644
+--- a/src/game/core/game_loop_a.h
++++ b/src/game/core/game_loop_a.h
+@@ -6,7 +6,7 @@
+ #include "sdk/libvu0.h"
+ #include "game_work.h"
+ 
+-#define GAME_LOOP_A_SPR_BASE 0x70000000
++#define GAME_LOOP_A_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define GAME_LOOP_A_SPR ((GameLoopASpr *)GAME_LOOP_A_SPR_BASE)
+ 
+ typedef struct {
+diff --git a/src/game/core/game_loop_b.h b/src/game/core/game_loop_b.h
+index 315807157b03adb5a6af1ff5bf4f518cdd029361..6304d11abef19e31bca4eb29f76fef57b383d24e 100644
+--- a/src/game/core/game_loop_b.h
++++ b/src/game/core/game_loop_b.h
+@@ -4,7 +4,7 @@
+ 
+ #include "common.h"
+ 
+-#define GAME_LOOP_B_SPR_BASE 0x70000000
++#define GAME_LOOP_B_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define GAME_LOOP_B_COLLISION ((GameLoopBCollisionResult *)GAME_LOOP_B_SPR_BASE)
+ 
+ typedef struct {
+diff --git a/src/game/core/game_loop_c.c b/src/game/core/game_loop_c.c
+index be3c5e48b2790865db729de623d44650b830b0b5..35b7f0abf48e43512a959b8181f2b96b01d9b640 100644
+--- a/src/game/core/game_loop_c.c
++++ b/src/game/core/game_loop_c.c
+@@ -8,9 +8,9 @@ void game_loop_c_clear_effect_slots(void) {
+     u8 *end;
+ 
+     slot = (u8 *)memory_work_buf_primary;
+-    end = (u8 *)((s32)slot + 0x12000);
++    end = slot + 0x200 * sizeof(Particle); /* PC: 512 slots, larger than on the PS2 */
+     do {
+-        Memory_ZeroWords(slot, 0x24);
+-        slot += 0x90;
+-    } while ((s32)slot < (s32)end);
++        Memory_ZeroWords(slot, sizeof(Particle) / sizeof(u32));
++        slot += sizeof(Particle);
++    } while (slot < end);
+ }
+diff --git a/src/game/core/game_sys5.c b/src/game/core/game_sys5.c
+index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455aacbc8e2 100644
+--- a/src/game/core/game_sys5.c
++++ b/src/game/core/game_sys5.c
+@@ -11,7 +11,7 @@ void stage_clear_effect_slots(void) {
+     slot = menu_spell_slots;
+     end = slot + 0x200;
+     do {
+-        Memory_ZeroWords(slot, 0x28);
++        Memory_ZeroWords(slot, sizeof(Spell) / sizeof(u32));
+         slot++;
+-    } while ((s32)slot < (s32)end);
++    } while (slot < end);
+ }
+diff --git a/src/game/core/memory.h b/src/game/core/memory.h
+index b7310bfbc37fdde78d2d07adb48c45ecec7d9006..1f8be84fba7b8741bab6df931724fe451013b151 100644
+--- a/src/game/core/memory.h
++++ b/src/game/core/memory.h
+@@ -4,11 +4,14 @@
+ 
+ #include "common.h"
+ #include "game/core.h"
++#include "actor.h"
++#include "particle.h"
+ 
+-#define MEMORY_POOL_CLEAR_WORDS 0x540000
++#define MEMORY_POOL_CLEAR_WORDS (MEMORY_POOL_SIZE / 4) /* PC: 0x540000 on the PS2 */
+ #define MEMORY_ARENA_SUB_OFFSET 0x30000
+-#define MEMORY_WORK_BUF_PRIMARY_WORDS 0x4800
+-#define MEMORY_WORK_BUF_SECONDARY_WORDS 0x6000
++/* PC: 512 particles and 64 actors, larger here */
++#define MEMORY_WORK_BUF_PRIMARY_WORDS (0x200 * sizeof(Particle) / sizeof(u32))
++#define MEMORY_WORK_BUF_SECONDARY_WORDS (0x40 * sizeof(ActorCtrl) / sizeof(u32))
+ 
+ extern u32 memory_arena_sub_offset;
+ extern u8 *stage_asset_buf_a;
+diff --git a/src/game/core/movie_slots.c b/src/game/core/movie_slots.c
+index ae6a52317e84031d5b2254e96d9358d20f76ecd9..ae8186beade11e840c33f4a7e804734d66c5e658 100644
+--- a/src/game/core/movie_slots.c
++++ b/src/game/core/movie_slots.c
+@@ -15,7 +15,7 @@ s32 Movie_PlayText0(void) {
+     pad_buttons_held = 0;
+     Memory_ZeroWords(&pad_report, 9);
+     pad_buttons_held = 0;
+-    Movie_PlayFile((const s8 *)"TEXT0.PSS", (u32)(memory_main_pool_addr + 0x800000), 0xA00000, 1);
++    Movie_PlayFile((const s8 *)"TEXT0.PSS", EE_WORD(memory_main_pool_addr + 0x800000), 0xA00000, 1);
+     Sound_ResetSpuAndReinit();
+     Texture_UploadTable(tex_table_base_ptr, 1);
+ 
+@@ -28,11 +28,11 @@ s32 Movie_PlayEndingStaff(void) {
+     (void)reserved;
+     Memory_ZeroWords(&pad_report, 9);
+     pad_buttons_held = 0;
+-    Movie_PlayFile((const s8 *)"TEXT1.PSS", (u32)(memory_main_pool_addr + 0x800000), 0xA00000, 0);
++    Movie_PlayFile((const s8 *)"TEXT1.PSS", EE_WORD(memory_main_pool_addr + 0x800000), 0xA00000, 0);
+     Sound_ResetSpuAndReinit();
+     Memory_ZeroWords(&pad_report, 9);
+     pad_buttons_held = 0;
+-    Movie_PlayFile((const s8 *)"STAFF.PSS", (u32)(memory_main_pool_addr + 0x800000), 0xA00000, 0);
++    Movie_PlayFile((const s8 *)"STAFF.PSS", EE_WORD(memory_main_pool_addr + 0x800000), 0xA00000, 0);
+     Sound_ResetSpuAndReinit();
+ 
+     return 0;
+diff --git a/src/game/core/stage_shadows.c b/src/game/core/stage_shadows.c
+index 68fbe3e8f5fcd4fd50094dd669f703c91e4d83c8..7ba9967903dd7ff466ea29417358e12a5c8cd5bc 100644
+--- a/src/game/core/stage_shadows.c
++++ b/src/game/core/stage_shadows.c
+@@ -70,8 +70,10 @@ void Stage_DrawActorShadows(void) {
+                     if (shadow_scale < 0.1f) {
+                         skipped++;
+                         hidden[j] = 1;
++                    /* PC: the prototype is the callee's. (Retail promoted the float to a double, but the callee still
++                       found it in its float register.) */
+                     } else if ((hidden[j] = CALL_UNPROTOTYPED(s32, Model_IsBeyondRangeXZ,
+-                                        (ModelInstance *, f32 *, f64))(receiver, caster->pos,
++                                        (ModelInstance *, f32 *, f32))(receiver, caster->pos,
+                                         shadow_scale * 60.0f + radius)) != 0) {
+                         skipped++;
+                     } else {
+@@ -93,7 +95,7 @@ void Stage_DrawActorShadows(void) {
+                         ctrl = actor_shadow_casters[j];
+                         caster = ctrl->actor;
+                         CALL_UNPROTOTYPED(s32, ModelShadow_ProjectOntoSurface,
+-                                (ModelInstance *, ModelInstance *, f64))(surface, caster, scale[j]);
++                                (ModelInstance *, ModelInstance *, f32))(surface, caster, scale[j]);
+                     }
+                 } while (--j != -1);
+             }
+diff --git a/src/game/core/system_init.c b/src/game/core/system_init.c
+index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b93085a6c8b89 100644
+--- a/src/game/core/system_init.c
++++ b/src/game/core/system_init.c
+@@ -16,24 +16,25 @@ void System_ClearWorkBuffers(void) {
+ 
+     Memory_ZeroWords(&game_camera, 0x14);
+     Memory_ZeroWords(&game_work_state, 0x140);
+-    Memory_ZeroWords(&player_render_work, 0x80);
++    /* PC: the records with pointers in them are larger here, so their clears count by their size. */
++    Memory_ZeroWords(&player_render_work, sizeof(player_render_work) / sizeof(u32));
+     core_w43_i_init_player_render();
+     Memory_ZeroWords(stage_world_flags, 0x640);
+     Memory_ZeroWords(stage_field_state_b, 0x190);
+     Memory_ZeroWords(stage_entity_spawn_flags, sizeof(StageEntitySpawnFlags) / sizeof(u32));
+     Memory_ZeroWords(stage_prop_placements, 0x1400);
+     Memory_ZeroWords(stage_actor_placements, 0x1400);
+-    Memory_ZeroWords(item_drops, 0x600);
+-    Memory_ZeroWords(item_drop_models, 0x3000);
++    Memory_ZeroWords(item_drops, 0x80 * sizeof(ItemDrop) / sizeof(u32));
++    Memory_ZeroWords(item_drop_models, 0x80 * sizeof(ModelInstance) / sizeof(u32));
+     Memory_ZeroWords(ring_icon_flags, 4);
+     Memory_ZeroWords(item_icon_flags, 0x20);
+     Memory_ZeroWords(ring_owned_counts, 0x20);
+     Memory_ZeroWords(magic_level_table, 0x10);
+-    Memory_ZeroWords(memory_work_buf_primary, 0x4800);
++    Memory_ZeroWords(memory_work_buf_primary, 0x200 * sizeof(Particle) / sizeof(u32));
+     Memory_ZeroWords(&effect_particle_params, 8);
+     Memory_ZeroWords(&effect_particle_extra, 8);
+-    Memory_ZeroWords(active_actor_slots, 0x6000);
+-    Memory_ZeroWords(menu_spell_slots, 0x5000);
++    Memory_ZeroWords(active_actor_slots, 0x40 * sizeof(ActorCtrl) / sizeof(u32));
++    Memory_ZeroWords(menu_spell_slots, 0x200 * sizeof(Spell) / sizeof(u32));
+     Memory_ZeroWords(&game_clock_state, 6);
+     Player_InitStats();
+     Memory_ZeroWords(&item_use_request, 0x10);
+diff --git a/src/game/core/title_sequence.c b/src/game/core/title_sequence.c
+index 871c1610ad99e7f03b67b6e881f2871ebade3260..4cb84aebc9dcdd070dac8000f20a03ac0f566294 100644
+--- a/src/game/core/title_sequence.c
++++ b/src/game/core/title_sequence.c
+@@ -1,4 +1,7 @@
+ #include "common.h"
++#include "game_work.h"
++#include "game/sound.h"
++#include "sdk/libmc.h"
+ #include "sdk/eekernel.h"
+ #include "sdk/eeregs.h"
+ #include "sdk/libgraph.h"
+@@ -11,7 +14,516 @@
+ #include "game/ui.h"
+ #include "include_asm.h"
+ 
+-INCLUDE_ASM(func_00101F20);
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_00101F20.md) */
++enum {
++    TITLE_IDLE = 0,
++    TITLE_FADE_TRIANGLES = 4,
++    TITLE_FADE_IN = 5,
++    TITLE_FADE_OUT = 6
++};
++
++s32 func_00101F20(s32 skip_intro) {
++    sceGsLoadImage load;
++    s32 rgba[4];
++    SpriteVertex verts[2];
++    f32 tex_uv[4];
++    SpriteVertex box[3];
++    s32 colors[3][4];
++    f32 box_uv[3][4] = { { 0.0f } }; /* PC: retail left these and box_tex0 unwritten; the triangles are untextured */
++    s32 frames;
++    McSaveWork *save;
++    s32 state;
++    s32 fade;
++    s32 cursor;
++    s32 decided;
++    s32 choice;
++    s32 has_card;
++    s32 had_card;
++    s32 shown_cursor;
++    s32 fade_out;
++    s32 phase;
++    s32 black;
++    s32 new_alpha;
++    s32 cont_alpha;
++    s32 corner_pair;
++    s32 i;
++    s32 demo_toggle;
++    s32 next_toggle;
++
++    cursor = 0;
++    demo_toggle = 0;
++    if (skip_intro != 0) {
++        goto title;
++    }
++
++intro:
++    Movie_PlayFile(
++            (const s8 *)"AGETEC.PSS", EE_WORD(memory_main_pool_addr + 0x800000), 0xA00000, 1);
++    Sound_ResetSpuAndReinit();
++    game_dbuff_clear_rgbaq[DBUFF_CLEAR1_RGBAQ] = 0x100000000ULL;
++    game_dbuff_context2_clear_rgbaq[DBUFF_CLEAR1_RGBAQ] = 0x100000000ULL;
++    game_dbuff_context2_clear_rgbaq[0] = 0x100000000ULL;
++    game_dbuff_clear_rgbaq[0] = 0x100000000ULL;
++    frames = 0;
++    GsState_SetAlpha(0, 2, 0, 1, 0, 1);
++    while (1) {
++        next_toggle = demo_toggle == 0;
++        Display_SwapBuffers();
++        Pad_Update();
++        GamePad_Update();
++        pad_buttons_pressed = ~pad_buttons_held;
++        pad_debug_buttons_pressed = ~pad_debug_buttons_held;
++        PAD_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_report);
++        PAD_DEBUG_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_debug_report);
++        FlushCache(0);
++        sceGsSetDefLoadImage(&load, 0x3B40, 1, 0, 0, 0, 16, 16);
++        FlushCache(0);
++        sceGsExecLoadImage(&load, tex_preload_limit + 0x280050);
++        Menu_WaitForTransferInline();
++        fade_out = (270 - frames) << 7;
++        for (i = 0; i < 8; i++) {
++            sceGsSetDefLoadImage(&load, 0x1A40, 16, 19, 0, 0, 0x400, 0x40);
++            FlushCache(0);
++            sceGsExecLoadImage(&load, tex_preload_limit + ((i << 16) + 0x200050));
++            Menu_WaitForTransferInline();
++            rgba[0] = 0x80;
++            rgba[1] = 0x80;
++            rgba[2] = 0x80;
++            if (frames < 61) {
++                rgba[3] = (frames << 7) / 60;
++            } else if (frames < 211) {
++                rgba[3] = 0x80;
++            } else {
++                rgba[3] = fade_out / 60;
++            }
++
++            tex_uv[0] = 0.0f;
++            tex_uv[1] = 0.008f;
++            tex_uv[2] = 0.625f;
++            tex_uv[3] = 1.0f;
++            verts[0].pos_x = GS_SCREEN_ORIGIN_X * 16;
++            verts[0].pos_y = (i * 32 + GS_SCREEN_ORIGIN_Y) * 16;
++            verts[0].pos_z = 0x10;
++            verts[0].pad = 0;
++            verts[1].pos_x = (GS_SCREEN_ORIGIN_X + 640) * 16;
++            verts[1].pos_y = (i * 32 + GS_SCREEN_ORIGIN_Y + 32) * 16;
++            verts[1].pos_z = 0xF42400;
++            verts[1].pad = 0;
++            GifPrim_DrawNearestSprite(rgba, verts, 0x80076805A9341A40ULL, tex_uv, 0x302B4000);
++            sceGsSyncPath(0, 0);
++        }
++
++        Sound_StepAndPollBgm();
++        FlushCache(0);
++        while (*D2_CHCR & D_CHCR_STR) {
++        }
++
++        sceGsSyncPath(0, 0);
++        if ((pad_buttons_held & (PAD_CROSS | PAD_START)) &&
++                (pad_buttons_pressed & (PAD_CROSS | PAD_START)) == (PAD_CROSS | PAD_START)) {
++            break;
++        }
++
++        if (frames >= 270) {
++            break;
++        }
++
++        frames++;
++    }
++
++    if (demo_toggle == 0) {
++        Movie_PlayFile((const s8 *)"EROPEN.PSS", EE_WORD(memory_main_pool_addr + 0x800000),
++                0xA00000, 1);
++    } else {
++        Movie_PlayFile((const s8 *)"ERDEMO.PSS", EE_WORD(memory_main_pool_addr + 0x800000),
++                0xA00000, 1);
++    }
++
++    demo_toggle = next_toggle;
++    Sound_ResetSpuAndReinit();
++title:
++    state = TITLE_FADE_IN;
++    black = GsState_FogChannelInline(0.0f);
++    GsState_SetFogColor(black, black, black);
++    fade = 0;
++    game_dbuff_clear_rgbaq[DBUFF_CLEAR1_RGBAQ] = 0x180000000ULL;
++    game_dbuff_context2_clear_rgbaq[DBUFF_CLEAR1_RGBAQ] = 0x180000000ULL;
++    game_dbuff_context2_clear_rgbaq[0] = 0x180000000ULL;
++    game_dbuff_clear_rgbaq[0] = 0x180000000ULL;
++    frames = 0;
++    GsState_SetAlpha(0, 1, 0, 1, 0, 1);
++    decided = 0;
++    Memory_ZeroWords(&mc_save_work, sizeof(mc_save_work) / sizeof(u32));
++    had_card = 0;
++    while (1) {
++        Display_SwapBuffers();
++        Pad_Update();
++        GamePad_Update();
++        pad_buttons_pressed = ~pad_buttons_held;
++        pad_debug_buttons_pressed = ~pad_debug_buttons_held;
++        PAD_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_report);
++        PAD_DEBUG_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_debug_report);
++        FlushCache(0);
++        McSave_WatchPorts();
++        if (MC_HAS_PS2_CARD) {
++            has_card = 1;
++            if (had_card != 1) {
++                cursor = 1;
++            }
++        } else {
++            has_card = 0;
++        }
++
++        if (!decided) {
++            if (has_card) {
++                if ((pad_buttons_held & PAD_UP) && (pad_buttons_pressed & PAD_UP)) {
++                    cursor = 0;
++                }
++
++                if ((pad_buttons_held & PAD_DOWN) && (pad_buttons_pressed & PAD_DOWN) && cursor == 0) {
++                    cursor = 1;
++                }
++            }
++
++            if ((pad_buttons_held & PAD_CROSS) && (pad_buttons_pressed & PAD_CROSS)) {
++                state = TITLE_FADE_TRIANGLES;
++                fade = 0;
++                decided = 1;
++                choice = cursor;
++            }
++
++            if ((pad_buttons_held & PAD_START) && (pad_buttons_pressed & PAD_START)) {
++                state = TITLE_FADE_TRIANGLES;
++                fade = 0;
++                decided = 1;
++                choice = cursor;
++            }
++        }
++
++        if (state == TITLE_IDLE) {
++            fade = 0;
++        }
++
++        shown_cursor = has_card ? cursor : 0;
++        if (state != TITLE_FADE_OUT) {
++            for (i = 0; i < 8; i++) {
++                sceGsSetDefLoadImage(&load, 0x1A40, 16, 0, 0, 0, 0x400, 0x40);
++                FlushCache(0);
++                sceGsExecLoadImage(&load, tex_preload_limit + (i << 18));
++                Menu_WaitForTransferInline();
++                rgba[0] = 0x80;
++                rgba[1] = 0x80;
++                rgba[2] = 0x80;
++                rgba[3] = 0x80;
++                tex_uv[0] = 0.0f;
++                tex_uv[1] = 0.008f;
++                tex_uv[2] = 0.625f;
++                tex_uv[3] = 1.0f;
++                verts[0].pos_x = GS_SCREEN_ORIGIN_X * 16;
++                verts[0].pos_y = (i * 32 + GS_SCREEN_ORIGIN_Y) * 16;
++                verts[0].pos_z = 0x10;
++                verts[0].pad = 0;
++                verts[1].pos_x = (GS_SCREEN_ORIGIN_X + 640) * 16;
++                verts[1].pos_y = i * 32 + GS_SCREEN_ORIGIN_Y + 32;
++                /* Scaling the lower edge separately keeps the UV setup inside the loop. */
++                verts[1].pos_y *= 16;
++                verts[1].pos_z = 0xF42400;
++                verts[1].pad = 0;
++                GifPrim_DrawNearestSprite(rgba, verts, 0x8007F405A8041A40ULL, tex_uv, 0x300B4000);
++                sceGsSyncPath(0, 0);
++            }
++        }
++
++        cursor = shown_cursor;
++        phase = frames % 32;
++        if (shown_cursor) {
++            new_alpha = 0x80;
++            cont_alpha = (phase > 16) ? (16 - phase) * 8 + 0x80 : phase * 8;
++        } else {
++            new_alpha = (phase > 16) ? (16 - phase) * 8 + 0x80 : phase * 8;
++            cont_alpha = 0x80;
++        }
++
++        if (state != TITLE_FADE_OUT) {
++            if (decided) {
++                if (choice == 0) {
++                    new_alpha = 0x80;
++                    cont_alpha = 0;
++                } else {
++                    new_alpha = 0;
++                    cont_alpha = 0x80;
++                }
++            }
++
++            GsState_SetAlpha(2, 0, 0, 1, 0, 1);
++            sceGsSetDefLoadImage(&load, 0x1A40, 4, 19, 0, 0, 0x100, 0x40);
++            if (!has_card) {
++                cont_alpha = 0;
++            }
++
++            FlushCache(0);
++            sceGsExecLoadImage(&load, memory_main_pool_addr + 0x100070);
++            Menu_WaitForTransferInline();
++            sceGsSetDefLoadImage(&load, 0x3B40, 1, 0, 0, 0, 16, 16);
++            FlushCache(0);
++            sceGsExecLoadImage(&load, memory_main_pool_addr + 0x104070);
++            Menu_WaitForTransferInline();
++            rgba[3] = cont_alpha;
++            verts[0].pos_x = 0x77E0;
++            verts[0].pos_y = 0x8300;
++            verts[1].pos_x = 0x87E0;
++            verts[1].pos_y = 0x8400;
++            verts[1].pos_z = 0xF427E8;
++            rgba[0] = 0x80;
++            rgba[1] = 0x80;
++            rgba[2] = 0x80;
++            tex_uv[0] = 0.0f;
++            tex_uv[1] = 0.0f;
++            tex_uv[2] = 1.0f;
++            tex_uv[3] = 1.0f;
++            verts[0].pos_z = 0x10;
++            verts[0].pad = 0;
++            verts[1].pad = 0;
++            Texture_SendTexFlush();
++            sceGsSyncPath(0, 0);
++            GifPrim_DrawTexturedSprite(rgba, verts, 0x20076805A1311A40ULL, tex_uv, 0x302B4000);
++            sceGsSyncPath(0, 0);
++            sceGsSetDefLoadImage(&load, 0x1A40, 4, 19, 0, 0, 0x100, 0x40);
++            FlushCache(0);
++            sceGsExecLoadImage(&load, memory_main_pool_addr + 0x104490);
++            Menu_WaitForTransferInline();
++            sceGsSetDefLoadImage(&load, 0x3B40, 1, 0, 0, 0, 16, 16);
++            FlushCache(0);
++            sceGsExecLoadImage(&load, memory_main_pool_addr + 0x108490);
++            Menu_WaitForTransferInline();
++            rgba[3] = new_alpha;
++            verts[0].pos_x = 0x77E0;
++            verts[0].pos_y = 0x8200;
++            verts[1].pos_x = 0x87E0;
++            verts[1].pos_y = 0x8300;
++            verts[1].pos_z = 0xF427E8;
++            rgba[0] = 0x80;
++            rgba[1] = 0x80;
++            rgba[2] = 0x80;
++            tex_uv[0] = 0.0f;
++            tex_uv[1] = 0.0f;
++            tex_uv[2] = 1.0f;
++            tex_uv[3] = 1.0f;
++            verts[0].pos_z = 0x10;
++            verts[0].pad = 0;
++            verts[1].pad = 0;
++            Texture_SendTexFlush();
++            sceGsSyncPath(0, 0);
++            GifPrim_DrawTexturedSprite(rgba, verts, 0x20076805A1311A40ULL, tex_uv, 0x302B4000);
++            sceGsSyncPath(0, 0);
++        }
++
++        if (state == TITLE_FADE_TRIANGLES) {
++            s32 edge;
++            s32 centre;
++            u64 box_tex0 = 0;
++
++            /* Retail reads both texture arguments here without an observed initialization. */
++            (void)&box_tex0;
++            fade += 8;
++            centre = fade;
++            if (centre <= 0) {
++                centre = 0;
++            }
++
++            edge = fade - 255;
++            if (edge <= 0) {
++                edge = 0;
++            }
++
++            if (centre >= 255) {
++                centre = 255;
++            }
++
++            if (edge >= 255) {
++                fade = 0;
++                state = TITLE_FADE_OUT;
++                edge = 255;
++            }
++
++            GsState_SetAlpha(0, 2, 0, 1, 0, 1);
++            sceGsSyncPath(0, 0);
++            for (corner_pair = 0; corner_pair < 2; corner_pair++) {
++                for (i = 0; i < 2; i++) {
++                    if (corner_pair == 0) {
++                        box[0].pos_x = 0x6C00;
++                        box[0].pos_y = 0x7900;
++                    } else {
++                        box[0].pos_x = 0x9400;
++                        box[0].pos_y = 0x8700;
++                    }
++
++                    if (i == 0) {
++                        box[1].pos_x = 0x9400;
++                        box[1].pos_y = 0x7900;
++                    } else {
++                        box[1].pos_x = 0x6C00;
++                        box[1].pos_y = 0x8700;
++                    }
++
++                    box[1].pos_z = 0xFFFFFF;
++                    box[0].pos_z = 0xFFFFFF;
++                    box[1].pad = 0;
++                    box[0].pad = 0;
++                    box[2].pos_y = 0x8000;
++                    box[2].pos_x = 0x8000;
++                    box[2].pos_z = 0xFFFFFF;
++                    box[2].pad = 0;
++                    colors[0][2] = edge;
++                    colors[0][1] = edge;
++                    colors[0][0] = edge;
++                    colors[1][2] = edge;
++                    colors[1][1] = edge;
++                    colors[1][0] = edge;
++                    colors[2][2] = centre;
++                    colors[2][1] = centre;
++                    colors[2][0] = centre;
++                    colors[2][3] = 0x80;
++                    colors[1][3] = 0x80;
++                    colors[0][3] = 0x80;
++                    /* The implicit return type preserves the two loop counters. */
++                    CALL_UNPROTOTYPED(s32, GifPrim_DrawShadedTriangle,
++                            (s32(*)[4], SpriteVertex *, u64, f32(*)[4], u32))(
++                            colors, box, box_tex0, box_uv, 0x3025C000);
++                }
++            }
++
++            sceGsSyncPath(0, 0);
++        } else if (state == TITLE_FADE_IN) {
++            GsState_SetAlpha(0, 2, 0, 1, 0x80, 2);
++            fade += 4;
++            if (fade >= 255) {
++                state = TITLE_IDLE;
++                fade = 255;
++            }
++
++            Sprite_DrawFullscreenQuad(255 - fade, 255 - fade, 255 - fade, 0x80);
++            sceGsSyncPath(0, 0);
++        } else if (state == TITLE_FADE_OUT) {
++            GsState_SetAlpha(0, 2, 0, 1, 0x80, 2);
++            fade += 4;
++            if (fade >= 255) {
++                if (decided) {
++                    break;
++                }
++
++                goto intro;
++            }
++
++            Sprite_DrawFullscreenQuad(255 - fade, 255 - fade, 255 - fade, 0x80);
++            sceGsSyncPath(0, 0);
++        }
++
++        Sound_StepAndPollBgm();
++        FlushCache(0);
++        while (*D2_CHCR & D_CHCR_STR) {
++        }
++
++        sceGsSyncPath(0, 0);
++        frames++;
++        TextLog_Flush();
++        had_card = has_card;
++        if (frames == 1200) {
++            fade = 0;
++            state = TITLE_FADE_TRIANGLES;
++        }
++    }
++
++card_check:
++    frames = 0;
++    if (choice != 0) {
++        goto prompt_done;
++    }
++
++    /* The implicit return type keeps the initial card scan test before the loop. */
++    CALL_UNPROTOTYPED(s32, Memory_ZeroWords, (void *, s32))(
++            &mc_save_work, sizeof(mc_save_work) / sizeof(u32));
++    save = &mc_save_work;
++    while ((s16)save->op_seq < 5) {
++        McSave_WatchPorts();
++    }
++
++    if (MC_HAS_PS2_CARD && MC_HAS_SAVE_SPACE) {
++        goto prompt_done;
++    }
++
++    while (1) {
++        Display_SwapBuffers();
++        Pad_Update();
++        /* An implicit return type preserves the pad loads in the prompt loop. */
++        CALL_UNPROTOTYPED(s32, GamePad_Update, (void))();
++        pad_buttons_pressed = ~pad_buttons_held;
++        PAD_BUTTONS_HELD_LOW = PAD_REPORT_HELD(pad_report);
++        FlushCache(0);
++        sceGsSyncPath(0, 0);
++        Sprite_DrawFullscreenOverlayBoth(0, 0, 0, 0x80);
++        sceGsSyncPath(0, 0);
++        if (!MC_HAS_PS2_CARD) {
++            if (frames == 0) {
++                McSave_DrawColoredPromptBox("Can't save without MEMORY CARD(PS2).", 100, 24);
++                item_act_g_draw_element_icon(1, 0xDC, 0x8C, 0xFFFFFC, 0x80, 0x80);
++                Hud_DrawText(0xFA, 0x8C, "OK");
++                item_act_g_draw_element_icon(0, 0x12C, 0x8C, 0xFFFFFC, 0x80, 0x80);
++                Hud_DrawText(0x14A, 0x8C, "Re-check");
++            }
++        } else if (frames == 0) {
++            UiPanel_DrawFrameAtDepth(0x50, 0x64, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
++            Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
++            Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
++            item_act_g_draw_element_icon(0, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
++            Hud_DrawText(0xFA, 0xA0, "OK");
++            item_act_g_draw_element_icon(1, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
++            Hud_DrawText(0x14A, 0xA0, "Re-check");
++        }
++
++        if ((pad_buttons_held & PAD_CROSS) && (pad_buttons_pressed & PAD_CROSS)) {
++            frames++;
++        }
++
++        if ((pad_buttons_held & PAD_CIRCLE) && (pad_buttons_pressed & PAD_CIRCLE)) {
++            frames--;
++        }
++
++        if (frames >= 4) {
++            break;
++        }
++
++        if (frames < -3) {
++            break;
++        }
++
++        if (frames > 0) {
++            frames++;
++        }
++
++        if (frames < 0) {
++            frames--;
++        }
++
++        Sound_StepAndPollBgm();
++        FlushCache(0);
++        while (*D2_CHCR & D_CHCR_STR) {
++        }
++
++        sceGsSyncPath(0, 0);
++        TextLog_Flush();
++    }
++
++prompt_done:
++    if (frames < 0) {
++        goto card_check;
++    }
++
++    sceMcSync(0, &mc_save_work.sync_cmd, &mc_save_work.sync_result);
++
++    return choice;
++}
++
+ 
+ s32 CdArchive_RunLoadingScreen(void) {
+     u8 unused[0xA0]; /* Retail leaves this part of the loading screen frame unused. */

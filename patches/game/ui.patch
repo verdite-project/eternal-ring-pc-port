@@ -1,0 +1,340 @@
+diff --git a/src/game/ui/hud_draw.c b/src/game/ui/hud_draw.c
+index b636333688bf522f4407cc7b9eed1bfe3b2819a5..a6e15a4f760b37e2164c0a514bf0989cf4c6e3e0 100644
+--- a/src/game/ui/hud_draw.c
++++ b/src/game/ui/hud_draw.c
+@@ -602,10 +602,10 @@ void Hud_DrawTexturedSprite(
+         out->rgbaq[3] = color[3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+         CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, u32))(
+-                (u32)gif_packet_bufs[gif_packet_index], qwc);
++                EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+diff --git a/src/game/ui/hud_messages.c b/src/game/ui/hud_messages.c
+index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff038636a5 100644
+--- a/src/game/ui/hud_messages.c
++++ b/src/game/ui/hud_messages.c
+@@ -37,10 +37,10 @@ void Hud_DrawShadedTriangle(s32 colors[][4], s32 coords[][4], u32 prim) {
+         out->rgbaq.words[3] = colors[i][3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+         CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, u32))(
+-                (u32)gif_packet_bufs[gif_packet_index], qwc);
++                EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+@@ -98,10 +98,10 @@ void Hud_DrawGrayRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alph
+         out->rgbaq.words[3] = rgba[3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+         CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, u32))(
+-                (u32)gif_packet_bufs[gif_packet_index], qwc);
++                EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ 
+@@ -162,11 +162,11 @@ void Hud_DrawSolidRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 col
+         out->rgbaq.words[3] = rgba[3];
+     }
+ 
+-    qwc = end.qw - gif_packet_bufs[gif_packet_index];
++    qwc = (s32)(end.qw - gif_packet_bufs[gif_packet_index]);
+     if (qwc != 0) {
+         /* Retail sends the packet without the void prototype in scope. */
+         CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, u32))(
+-                (uptr)gif_packet_bufs[gif_packet_index], qwc);
++                EE_WORD(gif_packet_bufs[gif_packet_index]), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ 
+@@ -280,7 +280,7 @@ static inline void Hud_SendQuadInline(SprGifArea *area, GifTexVertex *first, s32
+     last->st[0] = tex_uv[2];
+     last->xyz[3] = verts[0][3];
+     buf = buffers[gif_packet_index];
+-    qwc = end.qw - buf;
++    qwc = (s32)(end.qw - buf);
+     last->rgbaq[0] = color3[0];
+     last->st[1] = uv[1];
+     last->rgbaq[1] = color3[1];
+@@ -292,7 +292,7 @@ static inline void Hud_SendQuadInline(SprGifArea *area, GifTexVertex *first, s32
+     last->rgbaq[3] = color3[3];
+     if (qwc != 0) {
+         /* Retail sends the packet without the void prototype in scope. */
+-        CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, u32))((uptr)buf, qwc);
++        CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, u32))(EE_WORD(buf), qwc);
+         gif_packet_index = gif_packet_index == 0;
+     }
+ }
+@@ -361,7 +361,7 @@ void HudMessage_Update(void) {
+         if (hud_messages[i].active != 0) {
+             msg = &hud_messages[i];
+             sprintf(text, "@%1d_%03x%s", msg->fade / 2, msg->color, msg->text);
+-            Hud_DrawMessageText((640 - strlen(msg->text) * 12) / 2, 0xC0, text);
++            Hud_DrawMessageText((s32)(640 - strlen(msg->text) * 12) / 2, 0xC0, text);
+             if (msg->fade < 16 && msg->fading_out == 0) {
+                 msg->fade++;
+                 if (msg->fade == 16) {
+diff --git a/src/game/ui/menu_particle_draw.c b/src/game/ui/menu_particle_draw.c
+index ea7d9b9a28a410592f892b9d991d8a2700545d18..351e863539032a8193c467edd199bf4d921b186c 100644
+--- a/src/game/ui/menu_particle_draw.c
++++ b/src/game/ui/menu_particle_draw.c
+@@ -46,14 +46,14 @@ void MenuParticle_DrawAll(void) {
+             }
+         }
+ 
+-        count = screen - gfx_work_buffer;
++        count = (s32)(screen - gfx_work_buffer);
+         if (count != 0) {
+             tag_word = gif_packet_bufs[gif_packet_index]->words;
+             *tag_word = count | 0x8000;
+             /* retail calls it without a prototype in scope */
+             CALL_UNPROTOTYPED(s32, GifDma_SendSprChain, (u32, s32))(
+-                    (u32)gif_packet_bufs[gif_packet_index],
+-                    cursor.qw - gif_packet_bufs[gif_packet_index]);
++                    EE_WORD(gif_packet_bufs[gif_packet_index]),
++                    (s32)(cursor.qw - gif_packet_bufs[gif_packet_index]));
+             gif_packet_index = gif_packet_index == 0;
+             SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+         }
+diff --git a/src/game/ui/ring_select_bar.c b/src/game/ui/ring_select_bar.c
+index a0fd870ca7c3e1c8a104098fd216e7bcf22b8281..a4e5f7fcf12c40e2872246c35c238980b9fba322 100644
+--- a/src/game/ui/ring_select_bar.c
++++ b/src/game/ui/ring_select_bar.c
+@@ -70,7 +70,7 @@ s32 RingSelectBar_Draw(void) {
+ 
+     bar = &ring_select_bar;
+     if (game_work_state.equipped_rings[bar->slot] != 0) {
+-        name_length = strlen(spell_entry_table[game_work_state.equipped_rings[bar->slot]].name);
++        name_length = (s32)strlen(spell_entry_table[game_work_state.equipped_rings[bar->slot]].name);
+         difference = 144 - name_length * 8;
+         Hud_DrawSmallTextWithAlpha((difference >> 1) + 444, 28,
+                 spell_entry_table[game_work_state.equipped_rings[bar->slot]].name, alpha / 16);
+diff --git a/src/game/ui/status_panel.c b/src/game/ui/status_panel.c
+index ad7704011f3a4f8f9e4655d4d6dde4d634b1b504..a479ae768aa6e9baf26a0bd3ce3c1178a0b7756b 100644
+--- a/src/game/ui/status_panel.c
++++ b/src/game/ui/status_panel.c
+@@ -378,7 +378,7 @@ void StatusPanel_DrawClock(s32 pos_x, s32 pos_y) {
+     corner_dy[3] = cosf(2.3561945f - dial_angle) * 31.112698f;
+     UiPanel_DrawFrame(pos_x, pos_y, 0xA0, 0x34, 0x80);
+     UiBorder_DrawHLine(pos_x + 6, pos_y + 31, 0xD8, 0x80);
+-    Hud_DrawText(title_mid_x - strlen(stage_names[current_stage_id]) * 6, pos_y + 18,
++    Hud_DrawText(title_mid_x - (s32)strlen(stage_names[current_stage_id]) * 6, pos_y + 18,
+             stage_names[current_stage_id]);
+     CALL_UNPROTOTYPED(s32, GsState_SetAlpha, (s32, s32, s32, s32, s32, s32))(0, 1, 0, 1, 0, 1);
+     rgba[2] = 0x80;
+@@ -2592,7 +2592,7 @@ void func_0016FB60(void) {
+         UiPanel_DrawFrame(96, 172, 384, 12, 0x80);
+         sprintf(text, "_883%s", spell_entry_table[item_tex_state->slot_idx].name);
+         item_act_h_draw_text_fmt_a(112, 178, text);
+-        Hud_DrawText(strlen(spell_entry_table[item_tex_state->slot_idx].name) * 12 + 124, 178,
++        Hud_DrawText((s32)strlen(spell_entry_table[item_tex_state->slot_idx].name) * 12 + 124, 178,
+                 "acquired.");
+         effect_emit_a_draw_element_icon(1, 416, 196, 0x80, 0x80);
+         Hud_DrawText(448, 197, "_777OK");
+@@ -2961,7 +2961,7 @@ void func_00170AC0(void) {
+         if (ring_owned_counts[item_tex_state->slot_idx] < 100) {
+             sprintf(text, "_883%s", spell_entry_table[item_tex_state->slot_idx].name);
+             item_act_h_draw_text_fmt_a(112, 178, text);
+-            Hud_DrawText(strlen(spell_entry_table[item_tex_state->slot_idx].name) * 12 + 124, 178,
++            Hud_DrawText((s32)strlen(spell_entry_table[item_tex_state->slot_idx].name) * 12 + 124, 178,
+                     "acquired.");
+         } else {
+             Hud_DrawText(112, 178, "Can't hold");
+@@ -3448,7 +3448,147 @@ void RingMenu_UpdateEquipList(void) {
+     }
+ }
+ 
+-INCLUDE_ASM(func_00171D38);
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_00171D38.md) */
++void func_00171D38(void) {
++    s32 sel;
++    s32 result;
++    s32 slot;
++    s32 i;
++    s32 k;
++    s32 mode;
++    s8 id;
++    RingMenuBuffer *buf;
++
++    Menu_DrawScreenBorder();
++    sel = ring_menu_work.equip_menu_sel;
++    if (ring_menu_work.step == 0) {
++        ListMenu_Open(sel + 2, 0);
++    }
++    ring_menu_work.step++;
++    MenuBar_DrawShaded(0x90, 8, 0x80, 0x100, 1);
++    if (sel == 0) {
++        StatusPanel_DrawElementPowers(0x168, 0x1A, 0xC0, ring_menu_work.equip_slots[0]);
++        Hud_DrawText(0xC2, 0xA, "(L) Mag Ring equipped");
++        effect_emit_a_noop(0x50, 0x20, 0);
++    }
++    if (sel == 1) {
++        StatusPanel_DrawElementPowers(0x28, 0x1A, 0xC0, ring_menu_work.equip_slots[0]);
++        Hud_DrawText(0xBC, 0xA, "(R) Attr Ring equipped");
++        effect_emit_a_noop(0x174, 0x20, 1);
++    }
++    if (ring_menu_work.equip_slots[0] == 0) {
++        result = ListMenu_Update(sel + 2, 0);
++        if (result == 0) {
++            ring_clear_menu_selection();
++            ring_menu_work.state = 1;
++            item_act_a_set_cursor_target(-0x80, ring_menu_work.page_index * 16 + 0x70, 8);
++        } else if (result & 0x100) {
++            ring_menu_work.equip_slots[0] = 1;
++            ring_menu_work.equip_slots[1] = result & 0xFF;
++            ring_menu_work.equip_slots[7] = 0;
++            item_act_a_set_cursor_target(sel == 0 ? 0x10 : 0x120, 0x68, 0xC);
++            for (k = 0; k < 8; k++) {
++                ring_menu_buffer->elem_power[k] = game_work_state.elem_power[k];
++            }
++            RingMenu_BuildCategoryList(ring_menu_work.equip_menu_sel, 1);
++            buf = ring_menu_buffer;
++            buf->name_list.item_count = ring_menu_entry_count + 1;
++            buf->name_list.selected =
++                    game_work_state.equipped_rings[(result & 0xFF) + sel * 5] == 0 && ring_menu_entry_count != 0;
++            buf->name_list.prev_selected = 999;
++            buf->name_list.pos_x = sel == 0 ? 0x18 : 0x138;
++            ring_menu_buffer->name_list.pos_y = 0x60;
++            ring_menu_buffer->name_list.width = 0xF8;
++            ring_menu_buffer->name_list.height = 0x46;
++            ring_menu_buffer->name_list.page_rows = 6;
++            ring_menu_buffer->name_list.flags = 3;
++            for (i = 0; i < ring_menu_entry_count; i++) {
++                strcpy(ring_menu_buffer->name_list.names[i + 1], spell_entry_table[(s8)ring_menu_list_entries[i].slot_id].name);
++            }
++            for (i = 0; i < ring_menu_entry_count; i++) {
++                ring_menu_buffer->name_list.icon_ids[i + 1] = ring_menu_list_entries[i].quantity;
++            }
++            item_act_c_reset_list_menu(&ring_menu_buffer->name_list);
++        }
++    }
++    mode = ring_menu_work.equip_slots[0];
++    if (mode == 1) {
++        ListMenu_Update(sel + 2, -1);
++        item_w28_i_draw_item_preview(1, ring_menu_work.equip_slots[7], sel == 0 ? 0x18 : 0x130, 0x38);
++        result = RingMenu_UpdateItemList(&ring_menu_buffer->name_list);
++        if (result == mode) {
++            ring_load_category_desc(1, ring_menu_work.equip_slots[7] = (s8)ring_menu_list_entries[ring_menu_buffer->name_list.selected - 1].slot_id);
++        }
++        if (result == 9) {
++            item_act_a_move_cursor_to_slot(sel + 2, ring_menu_work.equip_slots[1], 0xC);
++            ring_menu_work.equip_slots[0] = 0;
++        }
++        if (result == 2) {
++            game_work_state.ring_charge = 0;
++            slot = ring_menu_work.equip_slots[1] + sel * 5;
++            id = ring_menu_list_entries[ring_menu_buffer->name_list.selected - 1].slot_id;
++            game_work_state.equipped_rings[slot] = id;
++            if (slot < 5 && spell_entry_table[id].load_flag > 0) {
++                ring_menu_work.equip_slots[6] = spell_entry_table[id].spell_idx + 0x5DC;
++                ring_menu_work.equip_slots[0] = result;
++                return;
++            }
++            game_work_state.equipped_ring_count = 0;
++            for (k = 0; k < 5; k++) {
++                /* PC: retail tested the old list index, unset here, instead of the loop counter */
++                if (game_work_state.equipped_rings[k] != 0) {
++                    game_work_state.equipped_ring_count++;
++                }
++            }
++            for (k = 0; k < 5; k++) {
++                /* PC: retail tested the old list index, unset here, instead of the loop counter */
++                if (game_work_state.equipped_rings[k] != 0) {
++                    game_work_state.ring_slot = k;
++                    break;
++                }
++            }
++            RingMenu_FormatEquippedLabels();
++            CALL_UNPROTOTYPED(s32, Player_UpdateElemPower, (void))();
++            ring_menu_work.equip_slots[0] = 0;
++            item_act_a_move_cursor_to_slot(sel + 2, ring_menu_work.equip_slots[1], 0xC);
++            return;
++        }
++    }
++    if (ring_menu_work.equip_slots[0] == 2) {
++        ListMenu_Update(sel + 2, -1);
++        McSave_DrawAccessIcon(0x18, 0xB8, 0);
++        if (cd_archive_state.active_entry == 0) {
++            CdArchive_ReadEntry(ring_menu_work.equip_slots[6], stage_asset_buf_a, 1, 0);
++            ring_menu_work.equip_slots[0] = 3;
++        }
++    } else if (ring_menu_work.equip_slots[0] == 3) {
++        ListMenu_Update(sel + 2, -1);
++        item_w28_i_draw_item_preview(1, ring_menu_work.equip_slots[7], sel == 0 ? 0x18 : 0x130, 0x38);
++        McSave_DrawAccessIcon(0x18, 0xB8, 0);
++        if (cd_archive_state.last_completed == ring_menu_work.equip_slots[6] + 1) {
++            CALL_UNPROTOTYPED(s32, Texture_CaptureTableToSlot, (void *, s32))(stage_asset_buf_a, ring_menu_work.equip_slots[1] + sel * 5);
++            game_work_state.equipped_ring_count = 0;
++            for (k = 0; k < 5; k++) {
++                /* PC: retail tested the old list index, unset here, instead of the loop counter */
++                if (game_work_state.equipped_rings[k] != 0) {
++                    game_work_state.equipped_ring_count++;
++                }
++            }
++            for (k = 0; k < 5; k++) {
++                /* PC: retail tested the old list index, unset here, instead of the loop counter */
++                if (game_work_state.equipped_rings[k] != 0) {
++                    game_work_state.ring_slot = k;
++                    break;
++                }
++            }
++            RingMenu_FormatEquippedLabels();
++            CALL_UNPROTOTYPED(s32, Player_UpdateElemPower, (void))();
++            ring_menu_work.equip_slots[0] = 0;
++            item_act_a_move_cursor_to_slot(sel + 2, ring_menu_work.equip_slots[1], 0xC);
++        }
++    }
++}
++
+ 
+ void RingMenu_UpdateAccessoryEquip(void) {
+     /* retail reserves this frame space and never uses it */
+diff --git a/src/game/ui/ui_w34_j.h b/src/game/ui/ui_w34_j.h
+index 228b96cec3addd1822d30d8e7b8d4f3cee5b7d1d..b6269c07c203fcba810e9c0b12191f254a8bee99 100644
+--- a/src/game/ui/ui_w34_j.h
++++ b/src/game/ui/ui_w34_j.h
+@@ -9,7 +9,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 pad_02; /* 0x02 */
+     u32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+@@ -23,6 +23,10 @@ typedef struct {
+     s32 damage; /* 0x74 */
+     s8 active_flag; /* 0x78 */
+     u8 pad_79[0x27]; /* 0x79 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
+ } __attribute__((aligned(8))) UiW34JSpell;
+ 
+ extern void item_w44_c_copy_block64(void *src, void *dst);
+diff --git a/src/game/ui/ui_w36_j.c b/src/game/ui/ui_w36_j.c
+index a57f7810139aae8355df2e9391e0b795dd123399..32516dd9860ac1a1b61225cc8c0604a740a1880d 100644
+--- a/src/game/ui/ui_w36_j.c
++++ b/src/game/ui/ui_w36_j.c
+@@ -16,6 +16,8 @@ s32 ui_w36_j_spell_spawn_impact(Spell *spell) {
+         spawned =
+                 effect_w29_b_spawn_spell(0x10, spell->pos, spell->rot, spell->attack, spell->flags);
+         spell->timer = 1;
++        /* PC: one word on the PS2, a pointer or a number; here both have a place */
++        spawned->meta = spell->meta;
+         SPELL_DAMAGE(spawned) = SPELL_DAMAGE(spell);
+ 
+         return 1;

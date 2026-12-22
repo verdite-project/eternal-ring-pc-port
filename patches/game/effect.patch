@@ -1,0 +1,185 @@
+diff --git a/src/game/effect/effect_w29_b2.c b/src/game/effect/effect_w29_b2.c
+index ac94e2ccdf0d724b6f30eb855a8176f1dbd7abf8..cc9d94a185487318fecb597fd35247a1a54605f9 100644
+--- a/src/game/effect/effect_w29_b2.c
++++ b/src/game/effect/effect_w29_b2.c
+@@ -14,10 +14,12 @@ Spell *effect_w29_b_spawn_spell(s16 spell_id, f32 *pos, f32 *rot, ActorAttack *a
+     spell = Spell_AllocSlot(&slot_id);
+     if (spell == NULL) {
+         menu_spell_noop_b();
++
++        return NULL; /* PC: retail returned what the stub left in v0; callers take it for a spell */
+     } else {
+         u16 active_id;
+ 
+-        Memory_ZeroWords(spell, 0x28);
++        Memory_ZeroWords(spell, sizeof(Spell) / sizeof(u32));
+         active_id = slot_id;
+         spell->spell_id = spell_id;
+         spell->flags = flags;
+diff --git a/src/game/effect/effect_w31_g.h b/src/game/effect/effect_w31_g.h
+index 4e54d0c995dae71bd24a524557499cb939347593..2570bbf6ef67bd1bf2475c0995d5c5003b5e743b 100644
+--- a/src/game/effect/effect_w31_g.h
++++ b/src/game/effect/effect_w31_g.h
+@@ -8,7 +8,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 pad_02; /* 0x02 */
+     s32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+@@ -22,6 +22,10 @@ typedef struct {
+     u8 pad_79[2]; /* 0x79 */
+     s8 se_slot; /* 0x7B */
+     u8 pad_7C[0x24]; /* 0x7C */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
+ } __attribute__((aligned(8))) EffectW31GSpell;
+ 
+ typedef void (*EffectW31GStateFunc)(EffectW31GSpell *spell);
+diff --git a/src/game/effect/effect_w32_b.h b/src/game/effect/effect_w32_b.h
+index 733c94636e9795ccb0e7e6b4fe5aa533b02dfcfb..09fa70d2ab42b2eed2833a58c3f52f05d4562c98 100644
+--- a/src/game/effect/effect_w32_b.h
++++ b/src/game/effect/effect_w32_b.h
+@@ -11,7 +11,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 pad_02; /* 0x02 */
+     s32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+@@ -25,6 +25,10 @@ typedef struct {
+     s32 damage; /* 0x74 */
+     s8 active_flag; /* 0x78 */
+     u8 pad_79[0x27]; /* 0x79 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
+ } __attribute__((aligned(8))) EffectW32BSpell;
+ 
+ typedef void (*EffectW32BStateFunc)(EffectW32BSpell *spell);
+diff --git a/src/game/effect/effect_w33_e.h b/src/game/effect/effect_w33_e.h
+index 136e5d1989487509b3ddc387cdb2b23b01c21c5d..e4cae9e72b2b6737bf519432e6c1158ca69e77ca 100644
+--- a/src/game/effect/effect_w33_e.h
++++ b/src/game/effect/effect_w33_e.h
+@@ -8,12 +8,16 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 pad_02; /* 0x02 */
+     s32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+     s32 state; /* 0x18 */
+     u8 pad_1C[0x84]; /* 0x1C */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
+ } __attribute__((aligned(8))) EffectW33ESpell;
+ 
+ typedef void (*EffectW33EStateFunc)(EffectW33ESpell *spell);
+diff --git a/src/game/effect/effect_w34_a.h b/src/game/effect/effect_w34_a.h
+index 66b72203ee8c95518c90f50f47e9fd7bd195438c..7b0a686b2cb9b9f0c127790499f3ad071c5c392a 100644
+--- a/src/game/effect/effect_w34_a.h
++++ b/src/game/effect/effect_w34_a.h
+@@ -9,7 +9,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 spell_id; /* 0x02 */
+     s32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+@@ -22,9 +22,15 @@ typedef struct {
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
+     s32 kind; /* 0x70 */
+-    void *meta; /* 0x74 */
++    u32 pc_74; /* 0x74 */
+     s8 active_flag; /* 0x78 */
+     u8 pad_79[0x27]; /* 0x79 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
++    u8 pc_gap_74[0xD0];
++    void *meta;
+ } __attribute__((aligned(8))) EffectW34ASpell;
+ 
+ typedef void (*EffectW34AUpdateFunc)(EffectW34ASpell *spell);
+diff --git a/src/game/effect/effect_w34_c.h b/src/game/effect/effect_w34_c.h
+index c0c90878236124366ba6852fe709919e11afbafd..048ee5a89c2ba240a3c2a0acc9300e28c48c0220 100644
+--- a/src/game/effect/effect_w34_c.h
++++ b/src/game/effect/effect_w34_c.h
+@@ -11,7 +11,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 spell_id; /* 0x02 */
+     u32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     s32 max_timer; /* 0x10 */
+     s32 sub_timer; /* 0x14 */
+@@ -22,9 +22,15 @@ typedef struct {
+     f32 pos[4]; /* 0x50 */
+     f32 rot[4]; /* 0x60 */
+     s32 kind; /* 0x70 */
+-    void *meta; /* 0x74 */
++    u32 pc_74; /* 0x74 */
+     s8 active_flag; /* 0x78 */
+     u8 pad_79[0x27]; /* 0x79 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
++    u8 pc_gap_74[0xD0];
++    void *meta;
+ } __attribute__((aligned(8))) EffectW34CSpell;
+ 
+ extern const Vec4 effect_color_128_vec4;
+diff --git a/src/game/effect/effect_w36_a.h b/src/game/effect/effect_w36_a.h
+index 99d3355cd4f2d7831f12b2607ef235290c61e9eb..2c0feb5bed193cbb5d0efff4036c8e6897acbada 100644
+--- a/src/game/effect/effect_w36_a.h
++++ b/src/game/effect/effect_w36_a.h
+@@ -9,7 +9,7 @@ typedef struct {
+     u16 active; /* 0x00 */
+     u16 spell_id; /* 0x02 */
+     u32 timer; /* 0x04 */
+-    void *owner; /* 0x08 */
++    u32 pc_08; /* 0x08 */
+     u32 flags; /* 0x0C */
+     u32 max_timer; /* 0x10 */
+     u32 sub_timer; /* 0x14 */
+@@ -19,6 +19,10 @@ typedef struct {
+     u8 pad_34[0x44]; /* 0x34 */
+     s8 active_flag; /* 0x78 */
+     u8 pad_79[0x27]; /* 0x79 */
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_08[0x10];
++    void *owner;
+ } __attribute__((aligned(8))) EffectW36ASpell;
+ 
+ void effect_w36_a_trail_init(EffectW36ASpell *spell);
+diff --git a/src/game/effect/particle_spawn.c b/src/game/effect/particle_spawn.c
+index d9acb524efeec1bc10ea13fba6b9beaaacf9e00b..b844f087914a8fbd1e8b478cc49d0acb026feba4 100644
+--- a/src/game/effect/particle_spawn.c
++++ b/src/game/effect/particle_spawn.c
+@@ -28,7 +28,7 @@ void *Particle_Spawn(s32 model, s32 type, f32 *pos, f32 *rot, void *scale, void
+     }
+ 
+     D_0035C1BC = i;
+-    Memory_ZeroWords(particle, 0x24);
++    Memory_ZeroWords(particle, sizeof(Particle) / sizeof(u32));
+     particle->active = i + 1;
+     particle->type = type;
+     particle->model = &entity_model_slots[model];

@@ -1,0 +1,217 @@
+diff --git a/src/game/sound/sound.c b/src/game/sound/sound.c
+index f464f5a44df3bc7c7222258079d4ba18880471da..fbb7763f6d00f729ba3ecace318d0d0a9c338c1f 100644
+--- a/src/game/sound/sound.c
++++ b/src/game/sound/sound.c
+@@ -142,16 +142,17 @@ s32 SoundDriver_Remote(s32 blocking, ...) {
+     va_list arg_list;
+     s32 command;
+     s32 no_wait;
+-    s32 result;
++    s32 result = 0; /* PC: retail leaves it unset for a command with a reply */
+     s32 i;
+ 
+     va_start(arg_list, blocking);
+-    sound_rpc_buffer.self = &sound_rpc_buffer;
++    sound_rpc_buffer.self = EE_WORD(&sound_rpc_buffer);
+     command = va_arg(arg_list, s32);
+     /* copies eight words although the save area only holds six more */
+     for (i = 0; i < 8; i++) {
+         sound_rpc_buffer.args[i] = va_arg(arg_list, s32);
+     }
++    va_end(arg_list);
+ 
+     no_wait = FALSE;
+     if (blocking == 0) {
+@@ -160,10 +161,10 @@ s32 SoundDriver_Remote(s32 blocking, ...) {
+ 
+     if (command & SOUND_COMMAND_REPLY) {
+         sceSifCallRpc(&sound_rpc_client, command, no_wait, &sound_rpc_buffer, 0xA0,
+-                (void *)sound_rpc_buffer.args[0], 0xA0, 0, (void *)sound_rpc_buffer.args[0]);
++                EE_PTR(void *, sound_rpc_buffer.args[0]), 0xA0, 0, EE_PTR(void *, sound_rpc_buffer.args[0]));
+     } else if (command & SOUND_COMMAND_SENDS_BUFFER) {
+-        sceSifCallRpc(&sound_rpc_client, command, no_wait, (void *)sound_rpc_buffer.args[0], 0x40,
+-                &sound_rpc_buffer, 0x10, 0, sound_rpc_buffer.self);
++        sceSifCallRpc(&sound_rpc_client, command, no_wait, EE_PTR(void *, sound_rpc_buffer.args[0]), 0x40,
++                &sound_rpc_buffer, 0x10, 0, EE_PTR(void *, sound_rpc_buffer.self));
+         result = (s32)sound_rpc_buffer.self;
+     } else {
+         sceSifCallRpc(&sound_rpc_client, command, no_wait, &sound_rpc_buffer, 0x40,
+@@ -446,7 +447,7 @@ s32 SoundDriver_LoadVoiceFiles(
+         return -1;
+     }
+ 
+-    if (SoundDriver_LoadIopFile(header_name, (void *)voice->stereo_header_block) != 0) {
++    if (SoundDriver_LoadIopFile(header_name, (void *)(uptr)voice->stereo_header_block) != 0) {
+         return -1; /* the voice is not released here (the other loaders call SoundDriver_FreeVoice first) */
+     }
+ 
+@@ -478,7 +479,7 @@ s32 SoundDriver_LoadVoiceFiles(
+         return -1;
+     }
+ 
+-    if (SoundDriver_LoadIopFile(sample_name, (void *)voice->iop_heap) != 0) {
++    if (SoundDriver_LoadIopFile(sample_name, (void *)(uptr)voice->iop_heap) != 0) {
+         SoundDriver_FreeVoice(voice_index);
+ 
+         return -1;
+@@ -1225,7 +1226,7 @@ s32 SoundDriver_LoadSequenceFile(s32 bank_id, s32 voice_index, char *name) {
+         return -1;
+     }
+ 
+-    if (SoundDriver_LoadIopFile(name, (void *)bank->iop_heap) != 0) {
++    if (SoundDriver_LoadIopFile(name, (void *)(uptr)bank->iop_heap) != 0) {
+         return -1;
+     }
+ 
+@@ -1505,7 +1506,7 @@ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, ch
+         return -1;
+     }
+ 
+-    queue_size = (s32 *)((uptr)state->dma_dest | EE_UNCACHED_ALIAS);
++    queue_size = state->dma_dest /* PC: no uncached alias */;
+     length = 0x19;
+     if (program != -1) {
+         length = 0x1B;
+@@ -1517,7 +1518,7 @@ s32 SoundDriver_NoteOn(u32 slot, s32 voice_index, char channel, char program, ch
+     }
+ 
+     offset = queued + 4;
+-    out = (u8 *)(((s32)queue_size + offset) | EE_UNCACHED_ALIAS);
++    out = (u8 *)queue_size + offset;
+     voice = &state->voices[voice_index];
+     if (slot >= 0x7E) {
+         return -1;
+@@ -1584,14 +1585,14 @@ s32 SoundDriver_NoteOff(u32 key_index) {
+         return -1;
+     }
+ 
+-    command_list = (s32 *)((uptr)sound_state->dma_dest | EE_UNCACHED_ALIAS);
++    command_list = sound_state->dma_dest /* PC: no uncached alias */;
+     list_used = *command_list;
+     if ((u32)(list_used + 10) >= 0x3FC) {
+         return -2;
+     }
+ 
+     write_offset = list_used + 4;
+-    write_ptr = (u8 *)(((s32)command_list + write_offset) | EE_UNCACHED_ALIAS);
++    write_ptr = (u8 *)command_list + write_offset;
+     key = (SoundKey *)sound_state->note_keys[key_index];
+     *write_ptr++ = 0xFF;
+     /* byte 0x18 of the voice (low byte of driver_voice_id), read as a byte */
+@@ -1628,14 +1629,14 @@ s32 SoundDriver_SetNoteControl(s32 kind, u32 slot, s32 value) {
+         return -1;
+     }
+ 
+-    queue_size = (s32 *)((uptr)state->dma_dest | EE_UNCACHED_ALIAS);
++    queue_size = state->dma_dest /* PC: no uncached alias */;
+     queued = *queue_size;
+     if ((u32)(queued + 10) >= 0x3FC) {
+         return -2;
+     }
+ 
+     offset = queued + 4;
+-    out = (u8 *)(((s32)queue_size + offset) | EE_UNCACHED_ALIAS);
++    out = (u8 *)queue_size + offset;
+     key = (SoundKey *)state->note_keys[slot];
+     voice = &state->voices[key->voice];
+     *out++ = 0xFF;
+@@ -1691,14 +1692,14 @@ s32 SoundDriver_ProgramChange(s32 voice_index, char first_value, char second_val
+         return -1;
+     }
+ 
+-    command_list = (s32 *)((uptr)sound_state->dma_dest | EE_UNCACHED_ALIAS);
++    command_list = sound_state->dma_dest /* PC: no uncached alias */;
+     list_used = *command_list;
+     if ((u32)(list_used + 5) >= 0x3FC) {
+         return -2;
+     }
+ 
+     write_offset = list_used + 4;
+-    write_ptr = (u8 *)(((s32)command_list + write_offset) | EE_UNCACHED_ALIAS);
++    write_ptr = (u8 *)command_list + write_offset;
+     *write_ptr++ = 0xFF;
+     *write_ptr++ = (u8)sound_state->voices[voice_index].driver_voice_id;
+     *write_ptr++ = 2;
+@@ -1722,13 +1723,13 @@ s32 SoundDriver_FlushCommands(void) {
+         return -1;
+     }
+ 
+-    flag = (s32 *)((uptr)sound_state->dma_dest | EE_UNCACHED_ALIAS);
++    flag = sound_state->dma_dest /* PC: no uncached alias */;
+     size = *flag + 4;
+     while (size & 0xF) {
+         size++;
+     }
+ 
+-    dest = (s32)sound_state->dma_dest;
++    dest = EE_WORD(sound_state->dma_dest);
+     sound_command_dma.dest = sound_state->dma_src;
+     sound_command_dma.src = dest;
+     sound_command_dma.size = size;
+@@ -1850,7 +1851,7 @@ s32 SoundDriver_FreeReverb(u32 effect_index) {
+ void SoundDriver_ApplyReverb(u32 effect_index) {
+     if (effect_index < 5) {
+         sound_state->effect = sound_state->effects[effect_index];
+-        SoundDriver_Remote(1, 0x40070, &sound_state->effect);
++        SoundDriver_Remote(1, 0x40070, EE_WORD(&sound_state->effect));
+     }
+ }
+ 
+diff --git a/src/game/sound/sound_w41_i.c b/src/game/sound/sound_w41_i.c
+index fef61daff0a221ebf2eff685aa94fcd00d142960..fcc32a45908bedfd983cb672077b601170576d1e 100644
+--- a/src/game/sound/sound_w41_i.c
++++ b/src/game/sound/sound_w41_i.c
+@@ -21,7 +21,7 @@ s32 sound_w41_i_step_load_bgm_pack(void) {
+                 return 0;
+             }
+ 
+-            SoundDriver_StartUpload(bgm_iop_header_addr, (s32)((u8 *)pack + pack->header_offset),
++            SoundDriver_StartUpload(bgm_iop_header_addr, (s32)EE_WORD((u8 *)pack + pack->header_offset),
+                     pack->header_size);
+             bgm_voice_upload_substep++;
+             break;
+@@ -33,7 +33,7 @@ s32 sound_w41_i_step_load_bgm_pack(void) {
+                 }
+ 
+                 SoundDriver_StartUpload(bgm_iop_sample_addr,
+-                        (s32)((u8 *)pack + pack->sample_offset), pack->sample_size);
++                        (s32)EE_WORD((u8 *)pack + pack->sample_offset), pack->sample_size);
+                 bgm_voice_upload_substep++;
+             }
+ 
+@@ -78,7 +78,7 @@ s32 sound_w41_i_step_load_bgm_pack(void) {
+         case 0:
+             bgm_driver_state->seq_ids[0] =
+                     SoundDriver_LoadSequence(0, bgm_driver_state->voice_ids[0],
+-                            (s32)((u8 *)pack + pack->seq_offsets[0]), pack->seq_sizes[0]);
++                            (s32)EE_WORD((u8 *)pack + pack->seq_offsets[0]), pack->seq_sizes[0]);
+             bgm_transfer_substep++;
+             break;
+         case 1:
+@@ -106,7 +106,7 @@ s32 sound_w41_i_step_load_bgm_pack(void) {
+         case 0:
+             bgm_driver_state->seq_ids[1] =
+                     SoundDriver_LoadSequence(1, bgm_driver_state->voice_ids[0],
+-                            (s32)((u8 *)pack + pack->seq_offsets[1]), pack->seq_sizes[1]);
++                            (s32)EE_WORD((u8 *)pack + pack->seq_offsets[1]), pack->seq_sizes[1]);
+             bgm_transfer_substep++;
+             break;
+         case 1:
+@@ -130,7 +130,7 @@ s32 sound_w41_i_step_load_bgm_pack(void) {
+         case 0:
+             bgm_driver_state->seq_ids[2] =
+                     SoundDriver_LoadSequence(2, bgm_driver_state->voice_ids[0],
+-                            (s32)((u8 *)pack + pack->seq_offsets[2]), pack->seq_sizes[2]);
++                            (s32)EE_WORD((u8 *)pack + pack->seq_offsets[2]), pack->seq_sizes[2]);
+             bgm_transfer_substep++;
+             break;
+         case 1:
+@@ -154,7 +154,7 @@ s32 sound_w41_i_step_load_bgm_pack(void) {
+         case 0:
+             bgm_driver_state->seq_ids[3] =
+                     SoundDriver_LoadSequence(3, bgm_driver_state->voice_ids[0],
+-                            (s32)((u8 *)pack + pack->seq_offsets[3]), pack->seq_sizes[3]);
++                            (s32)EE_WORD((u8 *)pack + pack->seq_offsets[3]), pack->seq_sizes[3]);
+             bgm_transfer_substep++;
+             break;
+         case 1:

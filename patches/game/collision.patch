@@ -1,0 +1,1732 @@
+diff --git a/src/game/collision/collision_ai.h b/src/game/collision/collision_ai.h
+index 6641bc2d605f4637c55cf7fc4f1054c5262883ef..55db65bc491d41b511ad192fbf35ffe55ce77b65 100644
+--- a/src/game/collision/collision_ai.h
++++ b/src/game/collision/collision_ai.h
+@@ -6,19 +6,31 @@
+ #include "actor.h"
+ 
+ typedef struct {
+-    ModelInstance *actor;
++    u32 pc_00;
+     u8 pad04[0x20];
+-    BoneFxHandle *primary_fx[3];
++    u32 pc_24[3];
+     u8 pad30[0x18];
++    u32 pc_48[2];
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_00[0x130];
++    ModelInstance *actor;
++    u8 pc_gap_24[0x40];
++    BoneFxHandle *primary_fx[3];
++    u8 pc_gap_48[0x30];
+     BoneFxHandle *aux_fx[2];
+ } BoneFxSetCtrl;
+ 
+ typedef void (*HoverEntityActionFn)(ActorCtrl *ctrl, ModelInstance *actor);
+ 
+ typedef struct {
+-    ModelInstance *actor;
++    u32 pc_00;
+     u8 pad04[0x09];
+     u8 mode_flag;
++    /* PC: the pointers, which are larger here, stand behind the PS2 layout, each at twice its PS2
++       offset past it: every other field keeps its offset, and so do all records laid over this one */
++    u8 pc_gap_00[0x170];
++    ModelInstance *actor;
+ } GuardianEntityCtrl;
+ 
+ void bone_fx_release_all(BoneFxSetCtrl *ctrl);
+diff --git a/src/game/collision/collision_queries.c b/src/game/collision/collision_queries.c
+index 9114867d442481744f6ff981c7373568bdede126..df733c01dc9ed91d12f6f9e790a5100a17b9c388 100644
+--- a/src/game/collision/collision_queries.c
++++ b/src/game/collision/collision_queries.c
+@@ -252,7 +252,7 @@ s32 Collision_FindStageFloor(f32 *pos, f32 *out_y) {
+ 
+         Vu0_LoadMatrix(model->world_mat);
+         cursor.vert = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count / 3;
+         do {
+             EE_PREFETCH(0, src + 3);
+@@ -264,7 +264,7 @@ s32 Collision_FindStageFloor(f32 *pos, f32 *out_y) {
+         } while (n != 0);
+ 
+         groups = hmd->group_count;
+-        first_group = hmd->groups;
++        first_group = EE_PTR(ModelHmdGroup *, hmd->groups);
+         n = hmd->vert_count % 3;
+         n--;
+         /* A local bound keeps the entry test on the decremented count. */
+@@ -285,8 +285,8 @@ s32 Collision_FindStageFloor(f32 *pos, f32 *out_y) {
+             if (cursor.entry->color[1] == 0xFF) {
+                 if (cursor.entry->color[2] != 1) {
+                     do {
+-                        core_w45_d_drop_onto_triangle(cursor.entry[0].target,
+-                                cursor.entry[1].target, cursor.entry[2].target, pos);
++                        core_w45_d_drop_onto_triangle(EE_PTR(f32 *, cursor.entry[0].target),
++                                EE_PTR(f32 *, cursor.entry[1].target), EE_PTR(f32 *, cursor.entry[2].target), pos);
+                         if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
+                             floor = COLLISION_POINT(1);
+                             kind = cursor.entry->color[2];
+@@ -408,7 +408,7 @@ void func_00121720(void) {
+ 
+         Vu0_LoadMatrix(model->world_mat);
+         dst = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count / 3;
+         n--;
+         while (n != -1) {
+@@ -420,7 +420,7 @@ void func_00121720(void) {
+         }
+ 
+         n = hmd->vert_count % 3;
+-        p.group = hmd->groups;
++        p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+         groups = hmd->group_count;
+         n--;
+         while (n != -1) {
+@@ -438,8 +438,8 @@ void func_00121720(void) {
+             if (entry->color[0] == 0xFF) {
+                 do {
+                     pos[1] = eye;
+-                    Collision_TestCylinderTriangle(entry[0].target, entry[1].target,
+-                            entry[2].target, pos, radius, player_render_work.height);
++                    Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                            EE_PTR(f32 *, entry[2].target), pos, radius, player_render_work.height);
+                     if (COLLISION_RESULT->hit != 0) {
+                         push[0] = pos[0] - COLLISION_RESULT->point[0];
+                         push[1] = 0.0f;
+@@ -458,7 +458,7 @@ void func_00121720(void) {
+                 do {
+                     pos[1] = drop_y;
+                     core_w45_d_drop_onto_triangle(
+-                            entry[0].target, entry[1].target, entry[2].target, pos);
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                     if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
+                         floor = COLLISION_RESULT->point[1];
+                         kind = entry->color[2];
+@@ -504,7 +504,7 @@ void func_00121720(void) {
+ 
+         Vu0_LoadMatrix(model->world_mat);
+         dst = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count;
+         n /= 3u;
+         n--;
+@@ -517,7 +517,7 @@ void func_00121720(void) {
+         }
+ 
+         n = hmd->vert_count % 3;
+-        p.group = hmd->groups;
++        p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+         groups = hmd->group_count;
+         n--;
+         while (n != -1) {
+@@ -535,8 +535,8 @@ void func_00121720(void) {
+                 do {
+                     EE_PREFETCH(0, entry + 1);
+                     pos[1] = eye;
+-                    Collision_TestCylinderTriangle(entry[0].target, entry[1].target,
+-                            entry[2].target, pos, radius, player_render_work.height);
++                    Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                            EE_PTR(f32 *, entry[2].target), pos, radius, player_render_work.height);
+                     if (COLLISION_RESULT->hit != 0) {
+                         push[0] = pos[0] - COLLISION_RESULT->point[0];
+                         push[1] = 0.0f;
+@@ -556,7 +556,7 @@ void func_00121720(void) {
+                     EE_PREFETCH(0, entry + 1);
+                     pos[1] = drop_y;
+                     core_w45_d_drop_onto_triangle(
+-                            entry[0].target, entry[1].target, entry[2].target, pos);
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                     if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
+                         floor = COLLISION_RESULT->point[1];
+                         kind = entry->color[2];
+@@ -688,7 +688,7 @@ void Collision_SetActorFloorHeights(void) {
+ 
+         Vu0_LoadMatrix(model->world_mat);
+         dst = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count / 3;
+         do {
+             EE_PREFETCH(0, src + 3);
+@@ -715,7 +715,7 @@ void Collision_SetActorFloorHeights(void) {
+                 pos[0] = actor->pos[0];
+                 pos[1] = actor->pos[1] - 80.0f;
+                 pos[2] = actor->pos[2];
+-                p.group = hmd->groups;
++                p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+                 n = hmd->group_count;
+                 do {
+                     entry = p.group->entries;
+@@ -723,7 +723,7 @@ void Collision_SetActorFloorHeights(void) {
+                     if (entry->color[1] == 0xFF) {
+                         do {
+                             core_w45_d_drop_onto_triangle(
+-                                    entry[0].target, entry[1].target, entry[2].target, pos);
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                             if (COLLISION_HIT != 0) {
+                                 if (COLLISION_POINT(1) < lowest) {
+                                     actor->model_index = i;
+@@ -828,7 +828,7 @@ void Collision_FindPropFloors(void) {
+         Matrix_Multiply(matrix, model->world_mat, prop_collision_scale);
+         Vu0_LoadMatrix(matrix);
+         dst = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count / 3;
+         do {
+             EE_PREFETCH(0, src + 3);
+@@ -855,7 +855,7 @@ void Collision_FindPropFloors(void) {
+                 pos[0] = prop->pos[0];
+                 pos[1] = prop->pos[1] - 80.0f;
+                 pos[2] = prop->pos[2];
+-                p.group = hmd->groups;
++                p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+                 n = hmd->group_count;
+                 do {
+                     entry = p.group->entries;
+@@ -863,7 +863,7 @@ void Collision_FindPropFloors(void) {
+                     if (entry->color[1] == 0xFF) {
+                         do {
+                             core_w45_d_drop_onto_triangle(
+-                                    entry[0].target, entry[1].target, entry[2].target, pos);
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                             if (COLLISION_HIT != 0) {
+                                 if (COLLISION_POINT(1) < lowest) {
+                                     lowest = COLLISION_POINT(1);
+diff --git a/src/game/collision/collision_w37_a.c b/src/game/collision/collision_w37_a.c
+index 528a5069dd0c646ea1bf25cd210322dc1e34b9bd..0e13e5fc4d5681cbb2da18752e6791398c9bf943 100644
+--- a/src/game/collision/collision_w37_a.c
++++ b/src/game/collision/collision_w37_a.c
+@@ -77,7 +77,7 @@ void collision_w37_a_ease_wing_rot(ModelInstance *actor, s32 bone_idx, f32 rate)
+     f32 rot_x;
+     f32 rot_z;
+ 
+-    keyframe = actor->anim_bank->tracks[0]->keyframes;
++    keyframe = EE_PTR(AnimKeyframe *, actor->anim_bank->tracks[0]->keyframes);
+     bone = &actor->bones[bone_idx];
+     rot_x = bone->rot[0];
+     rot_z = bone->rot[2];
+diff --git a/src/game/collision/collision_w47_h.h b/src/game/collision/collision_w47_h.h
+index 050022cd2f10de7e0573420462442b87e5519d25..95ab117afbc151e9456c65747ecf5083d737a2c3 100644
+--- a/src/game/collision/collision_w47_h.h
++++ b/src/game/collision/collision_w47_h.h
+@@ -6,7 +6,7 @@
+ #include "actor.h"
+ #include "game_work.h"
+ 
+-#define COLLISION_W47_H_SPR_BASE 0x70000000
++#define COLLISION_W47_H_SPR_BASE SPR(void *, 0) /* PC: a host pointer */
+ #define COLLISION_W47_H_COLLISION ((CollisionW47HCollisionResult *)COLLISION_W47_H_SPR_BASE)
+ 
+ typedef struct {
+diff --git a/src/game/collision/movement.c b/src/game/collision/movement.c
+index 6a0e191e5b7e7c4402c90fe3fb01fffb5b17340e..b1c74da8839980b7f981c70bb0370c20462d7e22 100644
+--- a/src/game/collision/movement.c
++++ b/src/game/collision/movement.c
+@@ -10,9 +10,1380 @@
+ #include "game/player.h"
+ #include "sdk/libvu0.h"
+ 
+-INCLUDE_ASM(func_0011CF80);
+-INCLUDE_ASM(func_0011D9E0);
+-INCLUDE_ASM(func_0011E488);
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0011CF80.md) */
++void func_0011CF80(void) {
++    sceVu0FVECTOR pos;
++    sceVu0FVECTOR push;
++    /* The stack frame keeps the upward direction even though it is never read. */
++    Vec4 up = collision_up;
++    ModelInstance *model;
++    s32 landed;
++    ModelInstance *floor_model = NULL; /* PC: retail left it unset when only an actor's top was landed on */
++    ModelHmdHeader *hmd;
++    ModelHmdCursor p;
++    ModelHmdEntry *entry;
++    ActorData *data;
++    sceVu0FVECTOR *src;
++    sceVu0FVECTOR *dst;
++    f32 radius;
++    f32 eye;
++    f32 height;
++    f32 floor;
++    f32 actor_top;
++    f32 diff;
++    f32 range;
++    s32 actor_count;
++    s32 slot_count;
++    s32 prop_count;
++    s32 n;
++    s32 i;
++    s32 count;
++    s32 groups;
++    s32 end;
++    s32 kind = 0;
++    PlayerRenderWork *player;
++
++    (void)up;
++    end = -1;
++    if (player_render_work.unk_C7 & 1) {
++        return;
++    }
++
++    game_work_state.previous_area = game_work_state.cur_area;
++    if (!player_render_work.falling) {
++        player_render_work.fall_frames = 0;
++    }
++
++    if (!player_render_work.climbing) {
++        player_render_work.climb_frames = 0;
++    }
++
++    landed = 0;
++    floor = 65536.0f;
++    actor_top = floor;
++    slot_count = stage_control->slot_count;
++    prop_count = stage_control->prop_count;
++    actor_count = stage_control->active_slots;
++    model = stage_actor_model_slots;
++    radius = player_render_work.radius;
++    height = player_render_work.height;
++    eye = player_render_work.eye_height_offset;
++    pos[0] = game_camera.pos[0];
++    pos[1] = game_camera.pos[1];
++    pos[2] = game_camera.pos[2];
++    for (i = 0; i < actor_count; i++, model++) {
++        data = model->data;
++        if (model->flags & 4) {
++            continue;
++        }
++
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if (model->flags & 0x20) {
++            continue;
++        }
++
++        if (!(data->unk_08 & 4)) {
++            continue;
++        }
++
++        pos[1] = eye;
++        COLLISION_RESULT->hit = 0;
++        core_w45_d_cylinder_cylinder(pos, radius, height, model->pos, model->radius, model->height);
++        if (COLLISION_HIT == 0) {
++            continue;
++        }
++
++        if (model->pos[1] < eye - height * 0.8f) {
++            model->pos[1] = pos[1] - height;
++            continue;
++        }
++
++        if (!(model->ctrl->motion.fields.flags & 8) && eye < model->pos[1] - model->height * 0.8f) {
++            actor_top = model->pos[1] - model->height;
++            landed = 1;
++            continue;
++        }
++
++        push[0] = pos[0] - model->pos[0];
++        push[1] = 0.0f;
++        push[2] = pos[2] - model->pos[2];
++        sceVu0Normalize(push, push);
++        Vector_Scale(push, push, radius + 0.1f);
++        pos[0] = COLLISION_RESULT->point[0] + push[0];
++        pos[2] = COLLISION_POINT(2) + push[2];
++    }
++
++    model = stage_model_slots;
++    for (i = 0; i < slot_count; i++, model++) {
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if (model->flags & 0x20) {
++            continue;
++        }
++
++        hmd = model->hmd_data;
++        range = hmd->radius + radius;
++        if (hmd->vert_count < 4) {
++            continue;
++        }
++
++        if (Model_IsBeyondRangeXZ(model, pos, range) != 0) {
++            continue;
++        }
++
++        Vu0_LoadMatrix(model->world_mat);
++        dst = COLLISION_VERTS;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
++        n = hmd->vert_count / 3;
++        do {
++            EE_PREFETCH(0, src + 3);
++            VU0_APPLY_LOADED_MATRIX3(dst, dst + 1, dst + 2, src, src + 1, src + 2);
++            src += 3;
++            n--;
++            dst += 3;
++        } while (n != 0);
++
++        groups = hmd->group_count;
++        p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
++        n = hmd->vert_count % 3;
++        n--;
++        /* A local bound keeps the entry test on the decremented count. */
++        if (n != end) {
++            do {
++                EE_PREFETCH(0, src + 1);
++                VU0_APPLY_LOADED_MATRIX(dst, src);
++                src++;
++                dst++;
++                n--;
++            } while (n != -1);
++        }
++
++        n = groups;
++        do {
++            entry = p.group->entries;
++            count = p.group->entry_count - 2;
++            if (entry->color[0] == 0xFF) {
++                pos[1] = eye;
++                do {
++                    Collision_TestCylinderTriangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                    if (COLLISION_RESULT->hit != 0) {
++                        push[0] = pos[0] - COLLISION_RESULT->point[0];
++                        push[1] = 0.0f;
++                        push[2] = pos[2] - COLLISION_RESULT->point[2];
++                        sceVu0Normalize(push, push);
++                        Vector_Scale(push, push, radius);
++                        pos[0] = COLLISION_RESULT->point[0] + push[0];
++                        pos[2] = COLLISION_RESULT->point[2] + push[2];
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else if (entry->color[1] == 0xFF) {
++                pos[1] = eye - 80.0f;
++                do {
++                    core_w45_d_drop_onto_triangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                    if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
++                        floor = COLLISION_RESULT->point[1];
++                        kind = entry->color[2] & 0xFF;
++                        player_render_work.stage_floor_index = i;
++                        floor_model = model;
++                        landed = 1;
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else {
++                entry += n;
++            }
++
++            p.entry = entry + 2;
++            n--;
++        } while (n != 0);
++    }
++
++    model = stage_prop_model_slots;
++    for (i = 0; i < prop_count; i++, model++) {
++        if (model->flags & 2) {
++            continue;
++        }
++
++        hmd = model->hmd_data;
++        range = hmd->radius + radius;
++        if (hmd->vert_count < 4) {
++            continue;
++        }
++
++        if (Model_IsBeyondRangeXZ(model, pos, range) != 0) {
++            continue;
++        }
++
++        Vu0_LoadMatrix(model->world_mat);
++        dst = COLLISION_VERTS;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
++        n = hmd->vert_count;
++        n /= 3u;
++        n--;
++        while (n != -1) {
++            EE_PREFETCH(0, src + 3);
++            VU0_APPLY_LOADED_MATRIX3(dst, dst + 1, dst + 2, src, src + 1, src + 2);
++            src += 3;
++            n--;
++            dst += 3;
++        }
++
++        n = hmd->vert_count % 3;
++        p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
++        groups = hmd->group_count;
++        n--;
++        while (n != -1) {
++            VU0_APPLY_LOADED_MATRIX(dst, src);
++            src++;
++            dst++;
++            n--;
++        }
++
++        n = groups;
++        do {
++            entry = p.group->entries;
++            count = p.group->entry_count - 2;
++            if (entry->color[0] == 0xFF) {
++                pos[1] = eye;
++                do {
++                    Collision_TestCylinderTriangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                    if (COLLISION_RESULT->hit != 0) {
++                        push[0] = pos[0] - COLLISION_RESULT->point[0];
++                        push[1] = 0.0f;
++                        push[2] = pos[2] - COLLISION_RESULT->point[2];
++                        sceVu0Normalize(push, push);
++                        Vector_Scale(push, push, radius);
++                        pos[0] = COLLISION_RESULT->point[0] + push[0];
++                        pos[2] = COLLISION_RESULT->point[2] + push[2];
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else if (entry->color[1] == 0xFF) {
++                pos[1] = eye - 80.0f;
++                do {
++                    core_w45_d_drop_onto_triangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                    if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
++                        floor = COLLISION_RESULT->point[1];
++                        kind = entry->color[2] & 0xFF;
++                        floor_model = model;
++                        landed = 1;
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else {
++                entry += n;
++            }
++
++            p.entry = entry + 2;
++            n--;
++        } while (n != 0);
++    }
++
++    if (landed) {
++        if (actor_top < floor) {
++            floor = actor_top;
++        }
++
++        if (eye < floor) {
++            player = &player_render_work;
++            player->climbing = 0;
++            player->climb_frames = 0;
++            player->floor_height = floor;
++            /* Retail assumes an integer result at the fall call before testing the floor. */
++            CALL_UNPROTOTYPED(s32, Player_FallToFloor, (void))();
++            if (kind == 1) {
++                goto check_damage;
++            }
++
++            if (kind == 2) {
++                goto check_damage;
++            }
++
++            player->floor_kind = kind;
++            goto platform;
++        } else if (floor < eye) {
++            player = &player_render_work;
++            player->falling = 0;
++            player->fall_frames = 0;
++            player->floor_height = floor;
++            /* The climb call uses the same implicit integer convention. */
++            CALL_UNPROTOTYPED(s32, Player_ClimbToFloor, (void))();
++            if (kind == 1) {
++                goto check_damage;
++            }
++
++            if (kind == 2) {
++                goto check_damage;
++            }
++
++            player->floor_kind = kind;
++            goto platform;
++check_damage:
++            if (-50.0f < eye - player->floor_height) {
++                u16 max_hp = game_work_state.max_hp;
++
++                player->unk_164 = 0x7FFF;
++                game_work_state.fall_damage = max_hp;
++                player->floor_kind = kind;
++            }
++        } else {
++            player_render_work.climbing = 0;
++            player_render_work.falling = 0;
++            player_render_work.climb_frames = 0;
++            player_render_work.fall_frames = 0;
++        }
++
++platform:
++        diff = floor - player_render_work.eye_height_offset;
++        if (diff < 0.0f) {
++            diff = -diff;
++        }
++
++        if (diff < 80.0f && floor_model != NULL) { /* PC: an actor's top is no platform */
++            player_render_work.platform_active = 1;
++            if (player_render_work.platform_actor != floor_model) {
++                Vector_Copy(player_render_work.anchor_pos, floor_model->pos);
++                Vector_Copy(player_render_work.anchor_rot, floor_model->rot);
++            }
++
++            player_render_work.platform_actor = floor_model;
++        } else {
++            player_render_work.platform_active = 0;
++        }
++    }
++
++    game_camera.pos[0] = pos[0];
++    game_camera.pos[2] = pos[2];
++    game_work_state.cur_area =
++            stage_model_slots[player_render_work.stage_floor_index].info->flags.fields.area;
++}
++
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0011D9E0.md) */
++void func_0011D9E0(void) {
++    sceVu0FVECTOR pos;
++    sceVu0FVECTOR push;
++    /* The stack frame keeps the upward direction even though it is never read. */
++    Vec4 up = collision_up;
++    s32 landed;
++    ModelInstance *floor_model = NULL; /* PC: retail left it unset when only an actor's top was landed on */
++    ModelHmdHeader *hmd;
++    ModelHmdCursor p;
++    ModelHmdEntry *entry;
++    ActorData *data;
++    sceVu0FVECTOR *src;
++    sceVu0FVECTOR *dst;
++    f32 radius;
++    f32 eye;
++    f32 height;
++    f32 floor;
++    f32 actor_top;
++    f32 diff;
++    f32 range;
++    s32 actor_count;
++    s32 slot_count;
++    s32 prop_count;
++    s32 side;
++    s32 n;
++    s32 i;
++    s32 count;
++    s32 groups;
++    s32 end;
++    ModelInstance *model;
++    s32 kind = 0;
++    PlayerRenderWork *player;
++
++    (void)up;
++    end = -1;
++    if (player_render_work.unk_C7 & 1) {
++        return;
++    }
++
++    if (!player_render_work.falling) {
++        player_render_work.fall_frames = 0;
++    }
++
++    if (!player_render_work.climbing) {
++        player_render_work.climb_frames = 0;
++    }
++
++    landed = 0;
++    floor = 65536.0f;
++    actor_top = floor;
++    slot_count = stage_control->slot_count;
++    prop_count = stage_control->prop_count;
++    actor_count = stage_control->active_slots;
++    side = game_work_state.active_stage_layer;
++    model = stage_actor_model_slots;
++    radius = player_render_work.radius;
++    height = player_render_work.height;
++    eye = player_render_work.eye_height_offset;
++    pos[0] = game_camera.pos[0];
++    pos[1] = game_camera.pos[1];
++    pos[2] = game_camera.pos[2];
++    for (i = 0; i < actor_count; i++, model++) {
++        data = model->data;
++        if (model->flags & 4) {
++            continue;
++        }
++
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if (model->flags & 0x20) {
++            continue;
++        }
++
++        if (!(data->unk_08 & 4)) {
++            continue;
++        }
++
++        if ((model->info->stage_layer & 1) != side) {
++            continue;
++        }
++
++        pos[1] = eye;
++        COLLISION_RESULT->hit = 0;
++        core_w45_d_cylinder_cylinder(pos, radius, height, model->pos, model->radius, model->height);
++        if (COLLISION_HIT == 0) {
++            continue;
++        }
++
++        if (model->pos[1] < eye - height * 0.8f) {
++            model->pos[1] = pos[1] - height;
++            continue;
++        }
++
++        if (!(model->ctrl->motion.fields.flags & 8) && eye < model->pos[1] - model->height * 0.8f) {
++            actor_top = model->pos[1] - model->height;
++            landed = 1;
++            continue;
++        }
++
++        push[0] = pos[0] - model->pos[0];
++        push[1] = 0.0f;
++        push[2] = pos[2] - model->pos[2];
++        sceVu0Normalize(push, push);
++        Vector_Scale(push, push, radius + 0.1f);
++        pos[0] = COLLISION_RESULT->point[0] + push[0];
++        pos[2] = COLLISION_POINT(2) + push[2];
++    }
++
++    model = stage_model_slots;
++    for (i = 0; i < slot_count; i++, model++) {
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if (model->flags & 0x20) {
++            continue;
++        }
++
++        if ((model->info->stage_layer & 1) != side) {
++            continue;
++        }
++
++        hmd = model->hmd_data;
++        range = hmd->radius + radius;
++        if (hmd->vert_count < 4) {
++            continue;
++        }
++
++        if (Model_IsBeyondRangeXZ(model, pos, range) != 0) {
++            continue;
++        }
++
++        Vu0_LoadMatrix(model->world_mat);
++        dst = COLLISION_VERTS;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
++        n = hmd->vert_count / 3;
++        do {
++            EE_PREFETCH(0, src + 3);
++            VU0_APPLY_LOADED_MATRIX3(dst, dst + 1, dst + 2, src, src + 1, src + 2);
++            src += 3;
++            n--;
++            dst += 3;
++        } while (n != 0);
++
++        groups = hmd->group_count;
++        p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
++        n = hmd->vert_count % 3;
++        n--;
++        /* A local bound keeps the entry test on the decremented count. */
++        if (n != end) {
++            do {
++                EE_PREFETCH(0, src + 1);
++                VU0_APPLY_LOADED_MATRIX(dst, src);
++                src++;
++                dst++;
++                n--;
++            } while (n != -1);
++        }
++
++        n = groups;
++        do {
++            entry = p.group->entries;
++            count = p.group->entry_count - 2;
++            if (entry->color[0] == 0xFF) {
++                pos[1] = eye;
++                do {
++                    Collision_TestCylinderTriangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                    if (COLLISION_RESULT->hit != 0) {
++                        push[0] = pos[0] - COLLISION_RESULT->point[0];
++                        push[1] = 0.0f;
++                        push[2] = pos[2] - COLLISION_RESULT->point[2];
++                        sceVu0Normalize(push, push);
++                        Vector_Scale(push, push, radius);
++                        pos[0] = COLLISION_RESULT->point[0] + push[0];
++                        pos[2] = COLLISION_RESULT->point[2] + push[2];
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else if (entry->color[1] == 0xFF) {
++                pos[1] = eye - 80.0f;
++                do {
++                    core_w45_d_drop_onto_triangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                    if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
++                        floor = COLLISION_RESULT->point[1];
++                        kind = entry->color[2] & 0xFF;
++                        player_render_work.stage_floor_index = i;
++                        floor_model = model;
++                        landed = 1;
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else {
++                entry += n;
++            }
++
++            p.entry = entry + 2;
++            n--;
++        } while (n != 0);
++    }
++
++    model = stage_prop_model_slots;
++    for (i = 0; i < prop_count; i++, model++) {
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if ((model->info->stage_layer & 1) != side) {
++            continue;
++        }
++
++        hmd = model->hmd_data;
++        range = hmd->radius + radius;
++        if (hmd->vert_count < 4) {
++            continue;
++        }
++
++        if (Model_IsBeyondRangeXZ(model, pos, range) != 0) {
++            continue;
++        }
++
++        Vu0_LoadMatrix(model->world_mat);
++        dst = COLLISION_VERTS;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
++        n = hmd->vert_count;
++        n /= 3u;
++        n--;
++        while (n != -1) {
++            EE_PREFETCH(0, src + 3);
++            VU0_APPLY_LOADED_MATRIX3(dst, dst + 1, dst + 2, src, src + 1, src + 2);
++            src += 3;
++            n--;
++            dst += 3;
++        }
++
++        n = hmd->vert_count % 3;
++        p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
++        groups = hmd->group_count;
++        n--;
++        while (n != -1) {
++            VU0_APPLY_LOADED_MATRIX(dst, src);
++            src++;
++            dst++;
++            n--;
++        }
++
++        n = groups;
++        do {
++            entry = p.group->entries;
++            count = p.group->entry_count - 2;
++            if (entry->color[0] == 0xFF) {
++                pos[1] = eye;
++                do {
++                    Collision_TestCylinderTriangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                    if (COLLISION_RESULT->hit != 0) {
++                        push[0] = pos[0] - COLLISION_RESULT->point[0];
++                        push[1] = 0.0f;
++                        push[2] = pos[2] - COLLISION_RESULT->point[2];
++                        sceVu0Normalize(push, push);
++                        Vector_Scale(push, push, radius);
++                        pos[0] = COLLISION_RESULT->point[0] + push[0];
++                        pos[2] = COLLISION_RESULT->point[2] + push[2];
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else if (entry->color[1] == 0xFF) {
++                pos[1] = eye - 80.0f;
++                do {
++                    core_w45_d_drop_onto_triangle(
++                            EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                    if (COLLISION_RESULT->hit != 0 && COLLISION_RESULT->point[1] < floor) {
++                        floor = COLLISION_RESULT->point[1];
++                        kind = entry->color[2] & 0xFF;
++                        floor_model = model;
++                        landed = 1;
++                    }
++
++                    count--;
++                    entry++;
++                } while (count != 0);
++            } else {
++                entry += n;
++            }
++
++            p.entry = entry + 2;
++            n--;
++        } while (n != 0);
++    }
++
++    if (landed) {
++        if (actor_top < floor) {
++            floor = actor_top;
++        }
++
++        if (eye < floor) {
++            player = &player_render_work;
++            player->climbing = 0;
++            player->climb_frames = 0;
++            player->floor_height = floor;
++            /* Retail assumes an integer result at the fall call before testing the floor. */
++            CALL_UNPROTOTYPED(s32, Player_FallToFloor, (void))();
++            if (kind == 1) {
++                goto check_damage;
++            }
++
++            if (kind == 2) {
++                goto check_damage;
++            }
++
++            player->floor_kind = kind;
++            goto platform;
++        } else if (floor < eye) {
++            player = &player_render_work;
++            player->falling = 0;
++            player->fall_frames = 0;
++            player->floor_height = floor;
++            /* The climb call uses the same implicit integer convention. */
++            CALL_UNPROTOTYPED(s32, Player_ClimbToFloor, (void))();
++            if (kind == 1) {
++                goto check_damage;
++            }
++
++            if (kind == 2) {
++                goto check_damage;
++            }
++
++            player->floor_kind = kind;
++            goto platform;
++check_damage:
++            if (-50.0f < eye - player->floor_height) {
++                u16 max_hp = game_work_state.max_hp;
++
++                player->unk_164 = 0x7FFF;
++                game_work_state.fall_damage = max_hp;
++                player->floor_kind = kind;
++            }
++        } else {
++            player_render_work.climbing = 0;
++            player_render_work.falling = 0;
++            player_render_work.climb_frames = 0;
++            player_render_work.fall_frames = 0;
++        }
++
++platform:
++        diff = floor - player_render_work.eye_height_offset;
++        if (diff < 0.0f) {
++            diff = -diff;
++        }
++
++        if (diff < 80.0f && floor_model != NULL) { /* PC: an actor's top is no platform */
++            player_render_work.platform_active = 1;
++            if (player_render_work.platform_actor != floor_model) {
++                Vector_Copy(player_render_work.anchor_pos, floor_model->pos);
++                Vector_Copy(player_render_work.anchor_rot, floor_model->rot);
++            }
++
++            player_render_work.platform_actor = floor_model;
++        } else {
++            player_render_work.platform_active = 0;
++        }
++    }
++
++    game_camera.pos[0] = pos[0];
++    game_camera.pos[2] = pos[2];
++    game_work_state.cur_area =
++            stage_model_slots[player_render_work.stage_floor_index].info->flags.fields.area;
++}
++
++/* PC: retail's function, from the decomp's near-miss draft (decomp/docs/near_misses/func_0011E488.md) */
++void func_0011E488(void) {
++    s32 k;
++    ModelHmdHeader *hmd;
++    s32 slot_count;
++    s32 prop_count;
++    sceVu0FVECTOR pos;
++    sceVu0FVECTOR push;
++    /* Retail copies both direction vectors even though neither is read. */
++    Vec4 down = collision_down;
++    Vec4 up = collision_up;
++    union {
++        struct {
++            u8 landed[128];
++            u8 skip[128];
++        } fields;
++        u32 words[64];
++    } contact;
++    u8 kinds[128] = { 0 }; /* PC: retail left the kind of a landing on a prop alone unset; 0 is an ordinary floor */
++    f32 floors[128];
++    f32 reach[128];
++    s32 i;
++    ActorCtrl *ctrl;
++    ModelInstance *actor;
++    ModelInstance *model;
++    ActorData *data;
++    ModelHmdCursor p;
++    ModelHmdEntry *entry;
++    sceVu0FVECTOR *src;
++    sceVu0FVECTOR *dst;
++    f32 radius;
++    f32 height;
++    f32 floor;
++    f32 range;
++    s32 weight;
++    s32 actor_count;
++    s32 far;
++    s32 n;
++    s32 tri;
++    u64 excluded_flags;
++    u64 model_bits;
++    ActorCtrl *next;
++    s32 next_index;
++    s32 count;
++    s32 side;
++    s32 landed_model;
++    ModelInstance *next_model;
++    s32 next_slot;
++
++    (void)down;
++    (void)up;
++    count = 0;
++    side = game_work_state.active_stage_layer;
++    slot_count = stage_control->slot_count;
++    prop_count = stage_control->prop_count;
++    actor_count = stage_control->active_slots;
++    /* Retail calls the clear routine without a prototype here. */
++    CALL_UNPROTOTYPED(s32, Memory_ZeroWords, (void *, s32))(
++            contact.words, sizeof(contact.words) / sizeof(u32));
++    ctrl = active_actor_slots;
++    /* The separate count check leaves the countdown setup inside the active path. */
++    if (actor_count != 0) {
++        excluded_flags = 0x60000;
++        for (i = actor_count; i != 0; i--, ctrl++) {
++            actor = ctrl->actor;
++            if (!ctrl->motion.fields.falling) {
++                ctrl->motion.fields.reset_flag = 0;
++            }
++
++            if (!ctrl->motion.fields.climbing) {
++                ctrl->motion.fields.climb_frames = 0;
++            }
++
++            ctrl->unk_78 = 0;
++            /* The low doubleword contains the model flags in its second halfword. */
++            __builtin_memcpy(&model_bits, actor, sizeof(model_bits));
++            if (model_bits & excluded_flags) {
++                continue;
++            }
++
++            if (actor->flags & 0x20) {
++                continue;
++            }
++
++            if ((ctrl->motion.fields.flags & 2) && (ctrl->motion.fields.flags & 1)) {
++                continue;
++            }
++
++            if ((actor->info->stage_layer & 1) != side) {
++                continue;
++            }
++
++            floors[count] = 65536.0f;
++            collision_actor_list[count] = ctrl;
++            reach[count] = actor->radius + actor->radius;
++            count++;
++        }
++    }
++
++    if (count == 0) {
++        return;
++    }
++
++    ctrl = active_actor_slots;
++    for (i = 0; i < actor_count; i = next_index, ctrl = next) {
++        next_index = i + 1;
++        next = ctrl + 1;
++        actor = ctrl->actor;
++        data = actor->data;
++        if (actor->flags & 4) {
++            continue;
++        }
++
++        if (actor->flags & 2) {
++            continue;
++        }
++
++        if (actor->flags & 0x20) {
++            continue;
++        }
++
++        if ((actor->info->stage_layer & 1) != side) {
++            continue;
++        }
++
++        if (!(data->unk_08 & 4)) {
++            continue;
++        }
++
++        weight = data->unk_1E6;
++        radius = actor->radius;
++        height = actor->height;
++        for (k = 0; k < actor_count; k++) {
++            if (i == k) {
++                if (ctrl->entity_id == 0) {
++                    continue;
++                }
++
++                model = &player_actor_data;
++                COLLISION_RESULT->hit = 0;
++                core_w45_d_cylinder_cylinder(
++                        actor->pos, radius, height, model->pos, model->radius, model->height);
++                if (COLLISION_HIT == 0) {
++                    continue;
++                }
++
++                if (actor->pos[1] < model->pos[1] - model->height * 0.8f) {
++                    ctrl->floor_height = actor->pos[1] = model->pos[1] - model->height;
++                    ctrl->unk_78 |= 0xC;
++                } else if (actor->pos[1] - actor->height * 0.8f < model->pos[1]) {
++                    push[0] = actor->pos[0] - COLLISION_POINT(0);
++                    push[1] = 0.0f;
++                    push[2] = actor->pos[2] - COLLISION_RESULT->point[2];
++                    sceVu0Normalize(push, push);
++                    Vector_Scale(push, push, radius);
++                    actor->pos[0] = COLLISION_POINT(0) + push[0];
++                    actor->pos[2] = COLLISION_RESULT->point[2] + push[2];
++                    ctrl->unk_78 |= 4;
++                }
++            } else {
++                model = active_actor_slots[k].actor;
++                if (model->flags & 4) {
++                    continue;
++                }
++
++                if (model->flags & 2) {
++                    continue;
++                }
++
++                if (model->flags & 0x20) {
++                    continue;
++                }
++
++                if ((model->info->stage_layer & 1) != side) {
++                    continue;
++                }
++
++                COLLISION_RESULT->hit = 0;
++                core_w45_d_cylinder_cylinder(
++                        actor->pos, radius, height, model->pos, model->radius, model->height);
++                if (COLLISION_HIT == 0) {
++                    continue;
++                }
++
++                if (actor->pos[1] < model->pos[1] - model->height * 0.8f) {
++                    ctrl->floor_height = actor->pos[1] = model->pos[1] - model->height;
++                    ctrl->unk_78 |= 0xC;
++                } else if (model->data->unk_1E6 >= weight &&
++                           actor->pos[1] - actor->height * 0.8f < COLLISION_POINT(1)) {
++                    push[0] = actor->pos[0] - COLLISION_POINT(0);
++                    push[1] = 0.0f;
++                    push[2] = actor->pos[2] - COLLISION_RESULT->point[2];
++                    sceVu0Normalize(push, push);
++                    Vector_Scale(push, push, actor->radius);
++                    actor->pos[0] = COLLISION_POINT(0) + push[0];
++                    actor->pos[2] = COLLISION_RESULT->point[2] + push[2];
++                    ctrl->unk_78 |= 4;
++                }
++            }
++        }
++    }
++
++    model = stage_model_slots;
++    for (k = 0; k < slot_count; k = next_slot, model = next_model) {
++        next_slot = k + 1;
++        next_model = model + 1;
++        if (model->flags & 0x20) {
++            continue;
++        }
++
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if ((model->info->stage_layer & 1) != side) {
++            continue;
++        }
++
++        hmd = model->hmd_data;
++        if (hmd->vert_count < 4) {
++            continue;
++        }
++
++        range = hmd->radius;
++        far = 0;
++        i = count - 1;
++        do {
++            ctrl = collision_actor_list[i];
++            actor = ctrl->actor;
++            if ((contact.fields.skip[i] =
++                                Model_IsBeyondRangeXZ(model, actor->pos, reach[i] + range)) != 0) {
++                far++;
++            }
++        } while (--i != -1);
++
++        if (far == count) {
++            continue;
++        }
++
++        Vu0_LoadMatrix(model->world_mat);
++        dst = COLLISION_VERTS;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
++        n = hmd->vert_count / 3;
++        do {
++            EE_PREFETCH(0, src + 3);
++            VU0_APPLY_LOADED_MATRIX3(dst, dst + 1, dst + 2, src, src + 1, src + 2);
++            src += 3;
++            n--;
++            dst += 3;
++        } while (n != 0);
++
++        n = hmd->vert_count % 3 - 1;
++        while (n != -1) {
++            VU0_APPLY_LOADED_MATRIX(dst, src);
++            src++;
++            dst++;
++            n--;
++        }
++
++        i = count - 1;
++        do {
++            if (contact.fields.skip[i]) {
++                continue;
++            }
++
++            ctrl = collision_actor_list[i];
++            radius = reach[i];
++            floor = floors[i];
++            actor = ctrl->actor;
++            height = actor->height;
++            landed_model = actor->model_index;
++            pos[0] = actor->pos[0];
++            pos[2] = actor->pos[2];
++            p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
++            n = hmd->group_count;
++            if (!(ACTOR_STATUS_BITS(ctrl) & 0x30000)) {
++                do {
++                    entry = p.group->entries;
++                    tri = p.group->entry_count - 2;
++                    if (entry->color[0] == 0xFF) {
++                        pos[1] = actor->pos[1];
++                        do {
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                            if (COLLISION_RESULT->hit != 0) {
++                                push[0] = pos[0] - COLLISION_RESULT->point[0];
++                                push[1] = 0.0f;
++                                push[2] = pos[2] - COLLISION_RESULT->point[2];
++                                sceVu0Normalize(push, push);
++                                Vector_Scale(push, push, radius);
++                                Vector_Copy(ctrl->fly_dir, COLLISION_RESULT->normal);
++                                pos[0] = COLLISION_RESULT->point[0] + push[0];
++                                pos[2] = COLLISION_RESULT->point[2] + push[2];
++                                ctrl->unk_78 |= 1;
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else if (entry->color[1] == 0xFF) {
++                        pos[1] = actor->pos[1] - 80.0f;
++                        do {
++                            core_w45_d_drop_onto_triangle(
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                            if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
++                                floor = COLLISION_POINT(1);
++                                contact.fields.landed[i] = 1;
++                                landed_model = k;
++                                kinds[i] = entry->color[2];
++                                ctrl->unk_78 |= 2;
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else {
++                        entry += tri;
++                    }
++
++                    p.entry = entry + 2;
++                    n--;
++                } while (n != 0);
++            } else if (ctrl->motion.fields.flags & 2) {
++                do {
++                    entry = p.group->entries;
++                    tri = p.group->entry_count - 2;
++                    if (entry->color[0] == 0xFF) {
++                        pos[1] = actor->pos[1];
++                        do {
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                            if (COLLISION_RESULT->hit != 0) {
++                                push[0] = pos[0] - COLLISION_RESULT->point[0];
++                                push[1] = 0.0f;
++                                push[2] = pos[2] - COLLISION_RESULT->point[2];
++                                sceVu0Normalize(push, push);
++                                Vector_Scale(push, push, radius);
++                                Vector_Copy(ctrl->fly_dir, COLLISION_RESULT->normal);
++                                pos[0] = COLLISION_RESULT->point[0] + push[0];
++                                pos[2] = COLLISION_RESULT->point[2] + push[2];
++                                ctrl->unk_78 |= 1;
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else {
++                        entry += tri;
++                    }
++
++                    p.entry = entry + 2;
++                    n--;
++                } while (n != 0);
++            } else {
++                do {
++                    entry = p.group->entries;
++                    tri = p.group->entry_count - 2;
++                    if (entry->color[1] == 0xFF) {
++                        pos[1] = actor->pos[1] - 80.0f;
++                        do {
++                            core_w45_d_drop_onto_triangle(
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                            if (COLLISION_HIT != 0) {
++                                if (COLLISION_POINT(1) < floor) {
++                                    floor = COLLISION_POINT(1);
++                                }
++
++                                contact.fields.landed[i] = 1;
++                                landed_model = k;
++                                ctrl->unk_78 |= 2;
++                                kinds[i] = entry->color[2];
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else {
++                        entry += tri;
++                    }
++
++                    p.entry = entry + 2;
++                    n--;
++                } while (n != 0);
++            }
++
++            actor->pos[0] = pos[0];
++            actor->pos[2] = pos[2];
++            if (actor->model_index != 0xFFFF) {
++                actor->model_index = landed_model;
++            }
++
++            floors[i] = floor;
++        } while (--i != -1);
++    }
++
++    model = stage_prop_model_slots;
++    for (k = 0; k < prop_count; k = next_slot, model = next_model) {
++        next_slot = k + 1;
++        next_model = model + 1;
++        if (model->flags & 2) {
++            continue;
++        }
++
++        if ((model->info->stage_layer & 1) != side) {
++            continue;
++        }
++
++        hmd = model->hmd_data;
++        if (hmd->vert_count < 4) {
++            continue;
++        }
++
++        range = hmd->radius;
++        far = 0;
++        i = count - 1;
++        do {
++            ctrl = collision_actor_list[i];
++            actor = ctrl->actor;
++            if ((contact.fields.skip[i] =
++                                Model_IsBeyondRangeXZ(model, actor->pos, reach[i] + range)) != 0) {
++                far++;
++            }
++        } while (--i != -1);
++
++        if (far == count) {
++            continue;
++        }
++
++        Vu0_LoadMatrix(model->world_mat);
++        dst = COLLISION_VERTS;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
++        n = hmd->vert_count / 3;
++        do {
++            EE_PREFETCH(0, src + 3);
++            VU0_APPLY_LOADED_MATRIX3(dst, dst + 1, dst + 2, src, src + 1, src + 2);
++            src += 3;
++            n--;
++            dst += 3;
++        } while (n != 0);
++
++        n = hmd->vert_count % 3 - 1;
++        while (n != -1) {
++            VU0_APPLY_LOADED_MATRIX(dst, src);
++            src++;
++            dst++;
++            n--;
++        }
++
++        i = count - 1;
++        do {
++            if (contact.fields.skip[i]) {
++                continue;
++            }
++
++            ctrl = collision_actor_list[i];
++            radius = reach[i];
++            floor = floors[i];
++            actor = ctrl->actor;
++            height = actor->height;
++            pos[0] = actor->pos[0];
++            pos[2] = actor->pos[2];
++            p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
++            n = hmd->group_count;
++            if (!(ACTOR_STATUS_BITS(ctrl) & 0x30000)) {
++                do {
++                    entry = p.group->entries;
++                    tri = p.group->entry_count - 2;
++                    if (entry->color[0] == 0xFF) {
++                        pos[1] = actor->pos[1];
++                        do {
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                            if (COLLISION_RESULT->hit != 0) {
++                                push[0] = pos[0] - COLLISION_RESULT->point[0];
++                                push[1] = 0.0f;
++                                push[2] = pos[2] - COLLISION_RESULT->point[2];
++                                sceVu0Normalize(push, push);
++                                Vector_Scale(push, push, radius);
++                                Vector_Copy(ctrl->fly_dir, COLLISION_RESULT->normal);
++                                pos[0] = COLLISION_RESULT->point[0] + push[0];
++                                pos[2] = COLLISION_RESULT->point[2] + push[2];
++                                ctrl->unk_78 |= 1;
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else if (entry->color[1] == 0xFF) {
++                        pos[1] = actor->pos[1] - 80.0f;
++                        do {
++                            core_w45_d_drop_onto_triangle(
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                            if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
++                                floor = COLLISION_POINT(1);
++                                contact.fields.landed[i] = 1;
++                                ctrl->unk_78 |= 2;
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else {
++                        entry += tri;
++                    }
++
++                    p.entry = entry + 2;
++                    n--;
++                } while (n != 0);
++            } else if (ctrl->motion.fields.flags & 2) {
++                do {
++                    entry = p.group->entries;
++                    tri = p.group->entry_count - 2;
++                    if (entry->color[0] == 0xFF) {
++                        pos[1] = actor->pos[1];
++                        do {
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
++                            if (COLLISION_RESULT->hit != 0) {
++                                push[0] = pos[0] - COLLISION_RESULT->point[0];
++                                push[1] = 0.0f;
++                                push[2] = pos[2] - COLLISION_RESULT->point[2];
++                                Vector_Copy(ctrl->fly_dir, COLLISION_RESULT->normal);
++                                sceVu0Normalize(push, push);
++                                Vector_Scale(push, push, radius);
++                                pos[0] = COLLISION_RESULT->point[0] + push[0];
++                                pos[2] = COLLISION_RESULT->point[2] + push[2];
++                                ctrl->unk_78 |= 1;
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else {
++                        entry += tri;
++                    }
++
++                    p.entry = entry + 2;
++                    n--;
++                } while (n != 0);
++            } else {
++                do {
++                    entry = p.group->entries;
++                    tri = p.group->entry_count - 2;
++                    if (entry->color[1] == 0xFF) {
++                        pos[1] = actor->pos[1] - 80.0f;
++                        do {
++                            core_w45_d_drop_onto_triangle(
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
++                            if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
++                                floor = COLLISION_POINT(1);
++                                contact.fields.landed[i] = 1;
++                                ctrl->unk_78 |= 2;
++                                kinds[i] = entry->color[2];
++                            }
++
++                            tri--;
++                            entry++;
++                        } while (tri != 0);
++                    } else {
++                        entry += tri;
++                    }
++
++                    p.entry = entry + 2;
++                    n--;
++                } while (n != 0);
++            }
++
++            actor->pos[0] = pos[0];
++            actor->pos[2] = pos[2];
++            floors[i] = floor;
++        } while (--i != -1);
++    }
++
++    i = count - 1;
++    do {
++        ctrl = collision_actor_list[i];
++        actor = ctrl->actor;
++        if (contact.fields.landed[i]) {
++            /* A prop hit in the combined pass leaves the previous kind untouched. */
++            switch (kinds[i]) {
++            case 1:
++                if (!(ctrl->motion.fields.flags & 8) &&
++                        -50.0f < actor->pos[1] - ctrl->floor_height) {
++                    ctrl->health = 0;
++                    actor->unk_15A = 1;
++                }
++
++                break;
++            case 2:
++                if (!(ctrl->motion.fields.flags & 8) &&
++                        -50.0f < actor->pos[1] - ctrl->floor_height) {
++                    ctrl->health = 0;
++                    actor->unk_15A = 2;
++                }
++
++                break;
++            }
++
++            if (actor->unk_15A != 1) {
++                if (actor->pos[1] < floors[i]) {
++                    ctrl->motion.fields.climbing = 0;
++                    ctrl->motion.fields.climb_frames = 0;
++                    if (!(ctrl->unk_78 & 8)) {
++                        ctrl->floor_height = floors[i];
++                        if (!(ctrl->motion.fields.flags & 8)) {
++                            Actor_FallToFloor(ctrl);
++                        }
++                    }
++                } else if (floors[i] < actor->pos[1]) {
++                    ctrl->motion.fields.falling = 0;
++                    ctrl->motion.fields.reset_flag = 0;
++                    ctrl->floor_height = floors[i];
++                    Actor_ClimbToFloor(ctrl);
++                } else {
++                    ctrl->motion.fields.climbing = 0;
++                    ctrl->motion.fields.falling = 0;
++                    ctrl->motion.fields.climb_frames = 0;
++                    ctrl->motion.fields.reset_flag = 0;
++                }
++            }
++        }
++
++        if (actor->unk_15A == 1) {
++            ctrl->floor_height = 65536.0f;
++            Actor_FallToFloor(ctrl);
++        }
++    } while (--i != -1);
++}
++
+ 
+ void Collision_MoveActors(void) {
+     s32 k;
+@@ -235,7 +1606,7 @@ void Collision_MoveActors(void) {
+ 
+         Vu0_LoadMatrix(model->world_mat);
+         dst = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count / 3;
+         do {
+             EE_PREFETCH(0, src + 3);
+@@ -269,7 +1640,7 @@ void Collision_MoveActors(void) {
+             landed_model = actor->model_index;
+             pos[0] = actor->pos[0];
+             pos[2] = actor->pos[2];
+-            p.group = hmd->groups;
++            p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+             n = hmd->group_count;
+             if (!(ACTOR_STATUS_BITS(ctrl) & 0x30000)) {
+                 do {
+@@ -278,8 +1649,8 @@ void Collision_MoveActors(void) {
+                     if (entry->color[0] == 0xFF) {
+                         pos[1] = actor->pos[1];
+                         do {
+-                            Collision_TestCylinderTriangle(entry[0].target, entry[1].target,
+-                                    entry[2].target, pos, radius, height);
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
+                             if (COLLISION_RESULT->hit != 0) {
+                                 push[0] = pos[0] - COLLISION_RESULT->point[0];
+                                 push[1] = 0.0f;
+@@ -299,7 +1670,7 @@ void Collision_MoveActors(void) {
+                         pos[1] = actor->pos[1] - drop;
+                         do {
+                             core_w45_d_drop_onto_triangle(
+-                                    entry[0].target, entry[1].target, entry[2].target, pos);
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                             if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
+                                 floor = COLLISION_POINT(1);
+                                 landed.bytes[i] = 1;
+@@ -325,8 +1696,8 @@ void Collision_MoveActors(void) {
+                     tri = p.group->entry_count - 2;
+                     if (entry->color[0] == 0xFF) {
+                         do {
+-                            Collision_TestCylinderTriangle(entry[0].target, entry[1].target,
+-                                    entry[2].target, pos, radius, height);
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
+                             if (COLLISION_RESULT->hit != 0) {
+                                 push[0] = pos[0] - COLLISION_RESULT->point[0];
+                                 push[1] = 0.0f;
+@@ -357,7 +1728,7 @@ void Collision_MoveActors(void) {
+                     if (entry->color[1] == 0xFF) {
+                         do {
+                             core_w45_d_drop_onto_triangle(
+-                                    entry[0].target, entry[1].target, entry[2].target, pos);
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                             if (COLLISION_HIT != 0) {
+                                 if (COLLISION_POINT(1) < floor) {
+                                     floor = COLLISION_POINT(1);
+@@ -419,7 +1790,7 @@ void Collision_MoveActors(void) {
+ 
+         Vu0_LoadMatrix(model->world_mat);
+         dst = COLLISION_VERTS;
+-        src = hmd->verts;
++        src = EE_PTR(sceVu0FVECTOR *, hmd->verts);
+         n = hmd->vert_count / 3;
+         do {
+             EE_PREFETCH(0, src + 3);
+@@ -452,7 +1823,7 @@ void Collision_MoveActors(void) {
+             height = actor->height;
+             pos[0] = actor->pos[0];
+             pos[2] = actor->pos[2];
+-            p.group = hmd->groups;
++            p.group = EE_PTR(ModelHmdGroup *, hmd->groups);
+             n = hmd->group_count;
+             if (!(ACTOR_STATUS_BITS(ctrl) & 0x30000)) {
+                 do {
+@@ -461,8 +1832,8 @@ void Collision_MoveActors(void) {
+                     if (entry->color[0] == 0xFF) {
+                         pos[1] = actor->pos[1];
+                         do {
+-                            Collision_TestCylinderTriangle(entry[0].target, entry[1].target,
+-                                    entry[2].target, pos, radius, height);
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
+                             if (COLLISION_RESULT->hit != 0) {
+                                 push[0] = pos[0] - COLLISION_RESULT->point[0];
+                                 push[1] = 0.0f;
+@@ -482,7 +1853,7 @@ void Collision_MoveActors(void) {
+                         pos[1] = actor->pos[1] - drop;
+                         do {
+                             core_w45_d_drop_onto_triangle(
+-                                    entry[0].target, entry[1].target, entry[2].target, pos);
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                             if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
+                                 floor = COLLISION_POINT(1);
+                                 landed.bytes[i] = 1;
+@@ -507,8 +1878,8 @@ void Collision_MoveActors(void) {
+                     tri = p.group->entry_count - 2;
+                     if (entry->color[0] == 0xFF) {
+                         do {
+-                            Collision_TestCylinderTriangle(entry[0].target, entry[1].target,
+-                                    entry[2].target, pos, radius, height);
++                            Collision_TestCylinderTriangle(EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target),
++                                    EE_PTR(f32 *, entry[2].target), pos, radius, height);
+                             if (COLLISION_RESULT->hit != 0) {
+                                 push[0] = pos[0] - COLLISION_RESULT->point[0];
+                                 push[1] = 0.0f;
+@@ -539,7 +1910,7 @@ void Collision_MoveActors(void) {
+                     if (entry->color[1] == 0xFF) {
+                         do {
+                             core_w45_d_drop_onto_triangle(
+-                                    entry[0].target, entry[1].target, entry[2].target, pos);
++                                    EE_PTR(f32 *, entry[0].target), EE_PTR(f32 *, entry[1].target), EE_PTR(f32 *, entry[2].target), pos);
+                             if (COLLISION_HIT != 0 && COLLISION_POINT(1) < floor) {
+                                 floor = COLLISION_POINT(1);
+                                 landed.bytes[i] = 1;
