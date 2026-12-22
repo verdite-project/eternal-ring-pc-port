@@ -10,7 +10,8 @@ a link cannot attach a file. **The game sends nothing.** The browser asks GitHub
 1. The menu closes. The newest picture is written, a quick save is asked for (`port_quick_request_save_file`: not in the
    history, and no words about it), and the PC's facts are taken.
 2. When the game has made the quick save, or could not within a second, a thread of its own zips everything into
-   `reports/eternal-ring-report-<date>-<time>.zip`; play goes on.
+   `reports/eternal-ring-report-<date>-<time>.zip`. The menu opens again and the game stands still until the player closes it
+   (`port_ui_hold_at`), so nobody dies while filling in the form.
 3. The zip's folder and the form open, and a notice says what to do with the two. Where no browser opens, the form's link is
    beside the zip, as `<zip>.url.txt`.
 

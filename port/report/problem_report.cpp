@@ -26,6 +26,7 @@ extern "C" {
 #include "port/platform.h"
 #include "port/settings.h"
 #include "port/shots.h"
+#include "port/ui.h"
 #include "port/version.h"
 #include "port/window.h"
 }
@@ -302,6 +303,7 @@ extern "C" void port_report_vblank(void) {
             now.made = make(now.taken);
             now.done = true;
         });
+        port_ui_hold_at("report"); // (nobody shall die while the form is filled in)
     } else if (now.step == Report::Step::zip && now.done) {
         now.thread.join();
         now.step = Report::Step::none;
