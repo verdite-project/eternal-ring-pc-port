@@ -7,7 +7,7 @@
 static const PortSettingName renderers[] = {
     {"soft", PORT_RENDERER_SOFT}, {"native", PORT_RENDERER_NATIVE}, {"gs", PORT_RENDERER_GS}, {NULL, 0}};
 static const PortSettingName resolutions[] = {{"window", PORT_RESOLUTION_WINDOW}, {NULL, 0}};
-static const PortSettingName frame_rates[] = {{"screen", PORT_FRAME_RATE_SCREEN}, {NULL, 0}};
+static const PortSettingName frame_rates[] = {{"screen", PORT_FRAME_RATE_SCREEN}, {"game", PORT_FRAME_RATE_GAME}, {NULL, 0}};
 static const PortSettingName shapes[] = {{"4:3", PORT_SHAPE_4_3},     {"16:9", PORT_SHAPE_16_9},
                                          {"16:10", PORT_SHAPE_16_10}, {"21:9", PORT_SHAPE_21_9},
                                          {"32:9", PORT_SHAPE_32_9},   {"window", PORT_SHAPE_WINDOW},
@@ -35,8 +35,8 @@ static const PortSettingInfo table[SETTING_COUNT] = {
     [SETTING_ANISOTROPY] = CHOICE("graphics.anisotropic_filtering", 16, SETTING_NOT_YET, taps),
     /* pictures a second */
     [SETTING_FRAME_RATE] = {"graphics.frame_rate", SETTING_IS_NUMBER, 30, 500, 10, PORT_FRAME_RATE_SCREEN,
-                            SETTING_NOT_YET, frame_rates},
-    [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_NOT_YET),
+                            SETTING_AT_ONCE, frame_rates},
+    [SETTING_VSYNC] = BOOL("graphics.vsync", 1, SETTING_AT_ONCE),
     /* people, effects and the sky without perspective in their textures, as the PS2 drew them */
     [SETTING_BENT_TEXTURES] = BOOL("graphics.bent_textures", 0, SETTING_NOT_YET),
 

@@ -53,7 +53,8 @@ Kept current by each pull request.
 | --- | --- |
 | Foundation | done: all of the game's code but the movie player (replaced by `port/movie`) compiles for 64 bits and links ([MEMORY_LAYOUT.md](MEMORY_LAYOUT.md): how records with pointers are laid out) |
 | Boot | the logo, the title, the card's load screen and the opening scene of a new game run on Windows; later play, saving and the other stages are not tested yet |
-| Controls | sticks, mouse look, keyboard, rebinding and rumble in play ([CONTROLS.md](CONTROLS.md)); not yet played by a person; the view turns once a step, not yet at the display's rate |
+| Controls | sticks, mouse look, keyboard, rebinding and rumble in play ([CONTROLS.md](CONTROLS.md)); not yet played by a person |
+| Frame rate | pictures at the screen's rate or a limit between the game's 60 steps, which stay as they are ([DESIGN.md](render/DESIGN.md), "Pictures between game frames"); low-latency mouse look; not yet seen on a screen by a person |
 | Window | any size and shape, fullscreen, focus, its size kept ([WINDOW.md](WINDOW.md)); tested hidden only, with a list of what to try by hand |
 | Memory card saves | save points and the title's load screen, two cards, in the game's own format; a save that fails leaves the one before it ([SAVES.md](SAVES.md)) |
 | Quick saves | F2 and F4, anywhere in play, in the game's own save ([QUICK_SAVES.md](QUICK_SAVES.md)); save states are not there yet |

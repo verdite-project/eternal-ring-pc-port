@@ -20,6 +20,7 @@
 #include "port/native.h"
 #include "port/notice.h"
 #include "port/platform.h"
+#include "port/play_priority.h"
 #include "port/play_input.h"
 #include "port/quicksave.h"
 #include "port/sanitize.h"
@@ -77,6 +78,10 @@ static void usage(FILE *out) {
         "  --dump-frames DIR  write the pictures as PNG files in DIR (every Nth vblank's with --dump-every N, from\n"
         "                     vblank V with --dump-from V)\n"
         "  --dump-at V,V,...  with --dump-frames: only these vblanks' pictures\n"
+        "  --dump-between N   (developers) and N - 1 pictures between it and the frame before (the modern renderer)\n"
+        "  --dump-state FILE  (developers) the game's memory at the end of --frames, for tools/state_diff.py\n"
+        "  --pictures RATE    (developers) headless: so many pictures a second are drawn between the game's frames, and\n"
+        "                     nobody sees them (ER_PICTURES_LOG=FILE: what each showed)\n"
         "  --draw-for-dumps   draw only the frames a dumped picture needs (soft): much faster\n"
         "  --clock YYYY-MM-DDTHH:MM:SS  the PS2's clock starts there and runs with the game (a run is the same\n"
         "                     every time); the host's time by default\n"
@@ -193,6 +198,7 @@ static void parse_options(int argc, char **argv) {
         {"--quick-load", &quick_load},            {"--shots", &shots},
         {"--shot-sizes", &shot_sizes},
         {"--record-gs", &port_options.record_gs},
+        {"--dump-state", &dev_options.dump_state},
     };
     static const struct {
         const char *name;
@@ -202,6 +208,8 @@ static void parse_options(int argc, char **argv) {
         {"--dump-every", &port_options.dump_every},
         {"--dump-from", &port_options.dump_from},
         {"--record-from", &port_options.record_from},
+        {"--pictures", &port_options.pictures},
+        {"--dump-between", &port_options.between},
     };
 
     port_options.dump_every = 1;
@@ -496,6 +504,10 @@ int main(int argc, char **argv) {
     }
     /* a headless run is silent */
     port_sound_init(!port_options.headless && !port_options.no_audio);
+    if (!port_options.headless) {
+        port_play_process();
+        port_play_thread();
+    }
     port_kernel_init();
     return port_kernel_run(er_game_main);
 }

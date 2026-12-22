@@ -55,6 +55,7 @@ typedef struct {
     int give_all;    /* --give all */
     int float_check; /* --float-check: port/dev/float_check.c */
     int list_stages; /* --list-stages */
+    const char *dump_state; /* --dump-state: port/dev/state_dump.c */
     DevAction actions[DEV_MAX_ACTIONS];
     int action_count;
     int active; /* any of them was given */
@@ -70,5 +71,7 @@ int dev_option_do(const char *text);   /* one action, or @FILE: a file with one 
 int port_dev_list_stages(void);
 /* Lets the calling thread's float operations trap that the EE answers otherwise; again each frame. */
 void port_dev_float_check(void);
+/* --dump-state, at the end of the run */
+void port_dev_dump_state(void);
 
 #endif

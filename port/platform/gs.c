@@ -295,6 +295,20 @@ void port_gs_show_again(void) {
     }
 }
 
+/* --dump-between N: the N - 1 pictures from the frame before to this one, "frame_000700_1of4" */
+static void dump_between(void) {
+    PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS};
+
+    for (int k = 1; k < port_options.between; k++) {
+        char name[32];
+
+        (void)snprintf(name, sizeof(name), "%dof%d", k, (int)port_options.between);
+        if (port_native_picture_at((float)k / (float)port_options.between, 0, frame.rgba, &frame.width, &frame.height)) {
+            dump(&frame, name);
+        }
+    }
+}
+
 /* The native renderer's vblank: the newest frame shown, and the pictures asked for */
 static void native_vblank(const uint64_t *privileged, int field) {
     PortGsFrame frame = {0, 0, frame_pixels, PORT_GS_PIXELS}, other = {0, 0, reference_pixels, PORT_GS_PIXELS};
@@ -306,6 +320,7 @@ static void native_vblank(const uint64_t *privileged, int field) {
     if (reference == NULL) {
         if (drawn) {
             dump(&frame, "");
+            dump_between();
         }
     } else if (reference->vsync(privileged, field, dumping ? &other : NULL) && dumping && drawn) {
         dump(&frame, "native");
@@ -314,8 +329,8 @@ static void native_vblank(const uint64_t *privileged, int field) {
     }
     if (port_window_is_open()) {
         port_window_present(&frame); /* (the window's events) */
-        port_native_present();
     }
+    port_native_present();
 }
 
 void port_gs_vblank(void) {
@@ -335,6 +350,7 @@ void port_gs_vblank(void) {
         port_zone_picture();
         return;
     }
+    port_native_blind_vblank();
     showing = port_window_is_open();
     if (renderer == NULL) {
         if (showing) {

@@ -68,8 +68,11 @@ void port_hand_read(double at, double right, double up) {
 void port_hand_dropped(void) {
     LOCK();
     /* (what was not taken is no turn: the view was never told of it) */
-    taken[0] = hand[0];
-    taken[1] = hand[1];
+    hand[0] = taken[0];
+    hand[1] = taken[1];
+    if (count > 0) {
+        note(back(0)->at + JUST_BEFORE);
+    }
     UNLOCK();
 }
 

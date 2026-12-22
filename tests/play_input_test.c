@@ -7,6 +7,7 @@
 
 #include "port/controls.h"
 #include "port/input.h"
+#include "port/platform.h"
 #include "port/play_input.h"
 
 static float amounts[PLAY_ACTION_COUNT];
@@ -69,7 +70,7 @@ static void second_of_turning(int each, double *turned, double *by_mouse) {
     *turned = *by_mouse = 0.0;
     for (int v = 0; v < 60; v += each) {
         for (int i = 0; i < each; i++) {
-            port_play_mouse_motion(1.5f, 0.0f);
+            port_play_mouse_motion(port_wall_seconds(), 1.5f, 0.0f);
             vblanks(1);
         }
         pass(1);

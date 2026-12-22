@@ -3,6 +3,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <dwmapi.h>
+#include <process.h>
 #include <stdint.h>
 #include <stdlib.h>
 #elif defined(__APPLE__)
@@ -118,7 +119,7 @@ static int find_screen(int width, int height, int refresh_hz, WCHAR name[32]) {
 
 /* The thread: the screen asked for opened, each of its vblanks waited for and its time kept, opened again when another
    is asked for */
-static DWORD WINAPI vblank_thread(LPVOID unused) {
+static unsigned __stdcall vblank_thread(void *unused) {
     unsigned generation = 0;
     KmtWaitForVerticalBlankEvent wait;
     int open = 0, failures = 0;
@@ -206,7 +207,8 @@ int port_screen_vblank_open(int width, int height, int refresh_hz) {
     refresh_qpc = refresh_hz > 0 ? frequency.QuadPart / refresh_hz : 0;
     ReleaseSRWLockExclusive(&lock);
     if (found && thread == NULL) {
-        thread = CreateThread(NULL, 0, vblank_thread, NULL, 0, NULL);
+        /* (not CreateThread, whose name the game has for its own) */
+        thread = (HANDLE)_beginthreadex(NULL, 0, vblank_thread, NULL, 0, NULL);
     }
     return found || port_screen_vblank_last(&at);
 }

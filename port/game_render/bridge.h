@@ -56,6 +56,8 @@ void bridge_camera_numbers(NativeMatrix screen, RenderCamera *camera);
 RenderTexture bridge_texture(const char *tag, uint64_t tex0, bool *of_frame);
 
 void bridge_models_end_frame(void);
+/* The renderer has started again: every mesh it had is gone. */
+void bridge_models_lost(void);
 
 extern NativeDrawStats bridge_stats;
 extern int bridge_checks;

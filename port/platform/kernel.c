@@ -24,6 +24,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "port/dev_options.h"
 #include "port/host.h"
 #include "port/hold.h"
 #include "port/host_keys.h"
@@ -33,6 +34,7 @@
 #include "port/settings.h"
 #include "port/sound_iop.h"
 #include "port/savestate.h"
+#include "port/window.h"
 #include "port/zones.h"
 #include "sdk/eekernel.h"
 
@@ -293,6 +295,7 @@ static int bad_cause(int cause) {
 
 /* ---- Time ------------------------------------------------------------------------------------ */
 static PortPacing pacing;
+#define MOUSE_EVERY_SECONDS 0.001
 
 static void wake_vsync_waiters(void);
 static void frame_end(void);
@@ -321,13 +324,24 @@ static void zone_resume(void) {
 /* Until the vblank is due on the wall clock (not with --fast): port/include/port/pacing.h */
 static void pace(void) {
     static ZoneId zone;
-    double wait = port_pacing_step(&pacing, port_wall_seconds());
+    double now = port_wall_seconds(), wait = port_pacing_step(&pacing, now), until = now + wait;
     int zoned = wait > 0.0 && port_zone_begin(port_zone_named(&zone, "vblank: pacing the game's steps", ZONE_WAIT));
 
-    port_sleep(wait);
+    /* (the mouse is read all the while, for pictures that turn with the hand) */
+    while ((wait = until - port_wall_seconds()) > 0.0) {
+        if (!port_window_read_mouse()) {
+            port_sleep(wait);
+            break;
+        }
+        port_sleep(wait < MOUSE_EVERY_SECONDS * 1.5 ? wait : MOUSE_EVERY_SECONDS);
+    }
     if (zoned) {
         port_zone_end(zone);
     }
+}
+
+double port_step_due(void) {
+    return port_options.fast ? port_wall_seconds() : port_pacing_due(&pacing);
 }
 
 static void sound_vblank(void) {
@@ -361,6 +375,7 @@ static void vblank_start(void) {
     }
     if (!port_options.fast) {
         pace();
+        port_window_events(); /* (what the player did while the step waited, for this one) */
     }
     port_pad_poll(vblank_count);
     sound_vblank();
@@ -1034,6 +1049,7 @@ void scePrintf(char *fmt, ...) {
 static void frame_end(void) {
     if (port_options.frames > 0 && vblank_count >= (uint64_t)port_options.frames) {
         port_log("stop: %lld vblanks run", port_options.frames);
+        port_dev_dump_state();
         port_gs_shutdown();
         exit(0);
     }

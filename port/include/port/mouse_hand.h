@@ -15,8 +15,9 @@ extern "C" {
 void port_hand_read(double at, double right, double up);
 /* Motion the game will not take (the mouse was let go): the hand is back where the game is */
 void port_hand_dropped(void);
-/* The game took all there was, for the frame it is making. follows: it turned the player's view by it */
+/* The game took all there was, for the frame it is making */
 void port_hand_taken(void);
+/* ...and turned the player's view by it: said in each such frame */
 void port_hand_turned_view(void);
 
 /* What the game had taken when it made the frame just ended, and whether the view followed it in that frame */

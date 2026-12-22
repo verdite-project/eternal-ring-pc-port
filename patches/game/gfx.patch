@@ -2278,7 +2278,7 @@ index f80773d613be5472c37ddff2b757c94fbc537c3b..734f6bf24a147b81eeb5386d7562d7e1
      }
  }
 diff --git a/src/game/gfx/vram_copy.c b/src/game/gfx/vram_copy.c
-index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d424981cf9a 100644
+index 5e989c6d58372d8c4038b50e74f38714a10a98ab..ae7e41732123dd24921c832aeca83ff131faa200 100644
 --- a/src/game/gfx/vram_copy.c
 +++ b/src/game/gfx/vram_copy.c
 @@ -4,11 +4,17 @@
@@ -2308,7 +2308,13 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d42
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
      }
  }
-@@ -55,6 +61,7 @@ void GsVram_ShiftDown(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_y)
+@@ -50,11 +56,13 @@ void GsVram_ShiftDown(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_y)
+             &load_img, (s16)vram_bp, (s16)buf_w, (s16)psm, 0, 0, (s16)width, (s16)shift_y);
+     FlushCache(0);
+     sceGsExecLoadImage(&load_img, EE_SPR);
++    native_scrolled(vram_bp, 0.0f, (f32)shift_y / (f32)height);
+     while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
+     }
  }
  
  void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x) {
@@ -2316,7 +2322,7 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d42
      sceGsLoadImage load_img;
      sceGsStoreImage store_img;
      s32 buf_w;
-@@ -76,8 +83,14 @@ void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x)
+@@ -76,8 +84,14 @@ void GsVram_ShiftLeft(s32 vram_bp, s32 width, s32 height, s32 psm, s32 shift_x)
  
  void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width, s32 height,
          s32 dbp, s32 dbw, s32 dpsm, s32 dst_x, s32 dst_y) {
@@ -2331,7 +2337,7 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..b2e85498c293de98f56907a7edf51d42
      p.word = gs_copy_packet;
      *p.word++ = 0x8004;
      *p.word++ = 0x10004000;
-@@ -95,12 +108,13 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+@@ -95,12 +109,13 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
      p.pair[2].data = 2;
      p.pair[2].reg = GS_REG_TRXDIR;
      p.pair = p.pair + 3;

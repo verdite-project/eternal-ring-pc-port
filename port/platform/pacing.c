@@ -20,3 +20,7 @@ double port_pacing_step(PortPacing *pacing, double now) {
     }
     return late < 0.0 ? -late : 0.0;
 }
+
+double port_pacing_due(const PortPacing *pacing) {
+    return pacing->start + (double)pacing->steps * PORT_STEP_SECONDS;
+}

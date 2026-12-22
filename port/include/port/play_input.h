@@ -39,14 +39,17 @@ int port_play_frame(int in_play, unsigned *buttons);
 /* What the player's own code is to do on this pass; 0 when it reads the pad itself, as port_play_frame. Out of play
    there is nothing in it. */
 int port_play_move(PortPlayMove *move);
+/* The player's code turned the view by the mouse on this pass, as port_play_move had it: pictures may turn on with it
+   (port/include/port/mouse_hand.h) */
+void port_play_view_turned(void);
 
 /* ---- For the platform ---------------------------------------------------------------------------------------- */
 /* Each vblank, from the pad's poll */
 void port_play_capture(long long vblank);
 /* 1 while the game is in play: the window holds the mouse then */
 int port_play_active(void);
-/* The mouse moved, in pixels, while the window held it */
-void port_play_mouse_motion(float dx, float dy);
+/* The mouse moved, in pixels, while the window held it: at a moment (port_wall_seconds). 0, 0: it was read, and had not */
+void port_play_mouse_motion(double at, float dx, float dy);
 /* The mouse was let go: what has not been taken is dropped */
 void port_play_mouse_released(void);
 /* A motion in pixels as a turn and a look in radians, right and up positive */

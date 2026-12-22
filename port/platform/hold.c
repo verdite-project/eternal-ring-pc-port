@@ -28,7 +28,7 @@ int port_hold_while_open(void) {
         if (port_window_is_open()) {
             double left;
 
-            port_gs_show_again(); /* (the window's events too; with VSync it waits for the screen) */
+            port_gs_show_again(); /* (the window's events too) */
             left = 1.0 / port_window_refresh_rate() - (port_wall_seconds() - start);
             if (left > 0.0) {
                 port_sleep(left);

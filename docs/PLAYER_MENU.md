@@ -91,6 +91,6 @@ the whole menu by SDL's events; `window`; and the renderer's `render_menu` and `
 
 ## Not there yet
 
-- Rows for frame rate, mouse look, stick speeds, the presets and the play actions: with the parts that use them.
+- Rows for mouse look, stick speeds, the presets and the play actions: with the parts that use them.
 - Save states (F5, F7).
 - Sounds for the menu.

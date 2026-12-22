@@ -7,7 +7,9 @@
 #include <string.h>
 
 #include "port/input.h"
+#include "port/mouse_hand.h"
 #include "port/pacing.h"
+#include "port/platform.h"
 #include "port/play_controls.h"
 
 #define OUT_OF_PLAY_VBLANKS 15 /* no pass of the game's loop for this long: it is loading, or in a menu's own loop */
@@ -32,6 +34,7 @@ static PortPlayMove current;
 
 /* ---- A script's actions (developers) --------------------------------------------------------------------------- */
 #define MAX_ACTS 1024
+#define MOUSE_READINGS 16 /* a step's motion of a scripted mouse in so many parts */
 
 typedef struct {
     long long from, hold;
@@ -130,7 +133,13 @@ static void add_script(long long vblank) {
             continue;
         }
         if (act->action < 0) {
-            port_play_mouse_motion((float)act->amount, (float)act->dy);
+            double now = port_wall_seconds();
+
+            /* (over the step that has passed, as a hand moves) */
+            for (int k = MOUSE_READINGS - 1; k >= 0; k--) {
+                port_play_mouse_motion(now - PORT_STEP_SECONDS * k / MOUSE_READINGS, (float)act->amount / MOUSE_READINGS,
+                                       (float)act->dy / MOUSE_READINGS);
+            }
         } else if (AMOUNT(act->action) < (float)act->amount) {
             AMOUNT(act->action) = (float)act->amount;
         }
@@ -191,15 +200,24 @@ int port_play_active(void) {
     return in_play && ours();
 }
 
-void port_play_mouse_motion(float dx, float dy) {
-    if (isfinite(dx) && isfinite(dy)) {
-        mouse_x += dx;
-        mouse_y += dy;
+void port_play_mouse_motion(double at, float dx, float dy) {
+    const PortControls *controls = port_controls();
+    float turn = 0.0f, look = 0.0f;
+
+    if (!isfinite(dx) || !isfinite(dy)) {
+        return;
     }
+    mouse_x += dx;
+    mouse_y += dy;
+    if (controls->mouse_look) {
+        play_mouse_turn(dx, dy, controls->mouse_sensitivity, controls->invert_y, &turn, &look);
+    }
+    port_hand_read(at, turn, look);
 }
 
 void port_play_mouse_released(void) {
     mouse_x = mouse_y = 0.0;
+    port_hand_dropped();
 }
 
 static double held_to(double value, double most) {
@@ -226,11 +244,16 @@ static const struct {
     {ACTION_GAME_MENU, PAD_START},
 };
 
+/* What came together since the last pass is taken, or not wanted */
 static void forget(void) {
     turned = looked = 0.0;
     turn_vblanks = 0;
     tapped = 0;
     port_play_mouse_released();
+}
+
+void port_play_view_turned(void) {
+    port_hand_turned_view();
 }
 
 int port_play_frame(int playing, unsigned *buttons) {
@@ -293,6 +316,7 @@ int port_play_frame(int playing, unsigned *buttons) {
             *buttons |= game_buttons[i].button;
         }
     }
+    port_hand_taken();
     forget();
     return 1;
 }

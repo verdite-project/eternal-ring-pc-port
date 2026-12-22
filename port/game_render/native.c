@@ -6,18 +6,19 @@
 #include "port/gs_backend.h"
 #include "port/host.h"
 #include "port/native_draw.h"
+#include "port/notice.h"
+#include "port/pictures.h"
 #include "port/platform.h"
+#include "port/quicksave.h"
+#include "port/settings.h"
 #include "port/ui.h"
+#include "port/window.h"
 #include "bridge.h"
 #include "render.h"
 #include "ui.h"
 
 static int started;
 static RenderSettings settings;
-
-static void say(const char *line) {
-    port_log("%s", line);
-}
 
 /* Which colour is which draw's, for the last picture. */
 static void say_tags(void) {
@@ -30,11 +31,76 @@ static void say_tags(void) {
     }
 }
 
+/* ---- The window ---- */
+
+static int on_window;
+
+static void start_pictures(int window) {
+    on_window = window;
+    if (window || port_options.pictures > 0) {
+        port_pictures_start(window, (double)port_options.pictures);
+    }
+}
+
+/* How large the window is, and what the menu shows in it */
+static void show_window(void) {
+    PortWindowPlace place;
+
+    if (!port_window_is_open()) {
+        return;
+    }
+    port_window_place(&place);
+    render_window_size(place.width, place.height);
+    port_pictures_screen(place.screen_width, place.screen_height, port_window_refresh_rate());
+    render_ui(port_ui_window_frame());
+}
+
+/* The graphics device does not come back: the game runs on unseen for the moment that a quick save needs, which is all
+   there is left to do for the player, and ends. (The slot's older save is in the history.) */
+#define LAST_SAVE_VBLANKS 180
+static long long blind_since = -1;
+
+static void go_blind(void) {
+    port_log("native: the graphics device is gone, and did not start again: saving and ending");
+    started = 0;
+    port_native_on = 0; /* (nothing of the game's drawing is said any more) */
+    blind_since = (long long)port_vblank_count();
+    port_quick_request_save(0);
+}
+
+void port_native_blind_vblank(void) {
+    if (blind_since < 0 || (port_quick_wanted() != PORT_QUICK_NONE &&
+                            (long long)port_vblank_count() - blind_since < LAST_SAVE_VBLANKS)) {
+        return;
+    }
+    blind_since = -1;
+    port_window_say("The graphics card stopped answering and could not be started again, so Eternal Ring ends here.\n"
+                    "Where the game allowed it, your progress is in quick save 0.");
+    exit(1);
+}
+
+/* The graphics device was lost (a driver's update or crash, a card taken out): all begins anew on the window */
+static void start_again(void) {
+    port_pictures_stop();
+    port_pictures_say();
+    port_log("native: the graphics device was lost: starting again");
+    if (!render_restart()) {
+        go_blind();
+        return;
+    }
+    bridge_models_lost();
+    port_ui_textures_lost();
+    show_window();
+    start_pictures(on_window);
+    port_notice("The graphics card stopped answering, and was started again");
+}
+
 int port_native_open(void *sdl_window) {
     RenderConfig config = {0};
 
     config.sdl_window = sdl_window;
-    config.log = say;
+    config.log = port_pictures_log;
+    config.now = port_wall_seconds;
     config.validation = getenv("ER_VK_VALIDATION") != NULL; /* (developers) */
     if (!render_init(&config)) {
         return 0;
@@ -46,15 +112,19 @@ int port_native_open(void *sdl_window) {
     /* (developers: each draw in its tag's colour; and the checks of native_draw.h, whose list is said at the end) */
     settings.tags = getenv("ER_NATIVE_TAGS") != NULL;
     native_checks(getenv("ER_NATIVE_CHECKS") != NULL);
-    settings.vsync = false; /* (the game's own clock paces it) */
+    settings.vsync = port_setting(SETTING_VSYNC) != 0;
     render_set_settings(&settings);
     started = 1;
+    show_window();
+    start_pictures(sdl_window != NULL);
     return 1;
 }
 
 void port_native_close(void) {
     if (started) {
         started = 0;
+        port_pictures_stop();
+        port_pictures_say();
         if (settings.tags) {
             say_tags();
         }
@@ -64,10 +134,22 @@ void port_native_close(void) {
 }
 
 void port_native_present(void) {
-    if (started) {
-        render_ui(port_ui_window_frame());
-        (void)render_present(1.0f);
+    int vsync = port_setting(SETTING_VSYNC) != 0;
+
+    if (!started) {
+        return;
     }
+    port_pictures_say();
+    if (port_pictures_lost()) {
+        start_again();
+        return;
+    }
+    if (settings.vsync != (vsync != 0)) {
+        settings.vsync = vsync != 0;
+        render_set_settings(&settings);
+    }
+    show_window();
+    port_pictures_wake();
 }
 
 int port_native_window_picture(uint32_t *rgba, int width, int height) {
@@ -79,6 +161,10 @@ int port_native_window_picture(uint32_t *rgba, int width, int height) {
 }
 
 int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
+    return port_native_picture_at(1.0f, strict, rgba, width, height);
+}
+
+int port_native_picture_at(float t, int strict, uint32_t *rgba, uint32_t *width, uint32_t *height) {
     RenderSettings as = settings;
     int w, h, got;
 
@@ -91,7 +177,7 @@ int port_native_picture(int strict, uint32_t *rgba, uint32_t *width, uint32_t *h
         render_set_settings(&as);
     }
     render_picture_size(&w, &h);
-    got = (uint64_t)w * (uint64_t)h <= PORT_GS_FRAME_PIXELS && render_read_picture(1.0f, rgba, w, h);
+    got = (uint64_t)w * (uint64_t)h <= PORT_GS_FRAME_PIXELS && render_read_picture(t, rgba, w, h);
     if (strict) {
         render_set_settings(&settings);
     }

@@ -19,9 +19,21 @@ int port_window_hidden_sizes(const char *text);
 int port_window_is_open(void);
 /* Shows a picture's pixels (none when its size is 0) and handles the window's events: closing it ends the program. */
 void port_window_present(const PortGsFrame *frame);
+/* Its events alone, as port_window_present does them. */
+void port_window_events(void);
+/* While the window holds the mouse in play: how far it moved, for port_play_mouse_motion. 0 when it does not. */
+int port_window_read_mouse(void);
+/* The window's size in pixels (0 x 0: minimised), and the screen it is on. */
+typedef struct {
+    int width, height;
+    int screen_width, screen_height;
+} PortWindowPlace;
+void port_window_place(PortWindowPlace *place);
 /* The window over the whole screen or not (F11, and the setting graphics.fullscreen); nothing without a window. */
 int port_window_fullscreen(void);
 void port_window_set_fullscreen(int on);
+/* A last word to the player before the program ends: in a box over the window, in the log without a visible one. */
+void port_window_say(const char *text);
 /* How many pictures a second the window's screen shows; 60 when it does not say. */
 double port_window_refresh_rate(void);
 

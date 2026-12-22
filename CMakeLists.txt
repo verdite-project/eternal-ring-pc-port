@@ -236,6 +236,7 @@ set_source_files_properties(port/platform/vu1.c PROPERTIES COMPILE_OPTIONS "-fro
 add_library(er_port STATIC
     port/dev/dev_options.c
     port/dev/float_check.c
+    port/dev/state_dump.c
     port/platform/crash_note.c
     port/platform/data_dir.c
     port/platform/data_folder.c
@@ -256,9 +257,13 @@ add_library(er_port STATIC
     port/platform/kernel.c
     port/platform/log_ring.c
     port/platform/memory.c
+    port/platform/mouse_hand.c
     port/platform/notice.c
     port/platform/pacing.c
     port/platform/play_input.c
+    port/platform/play_priority.c
+    port/platform/refresh_clock.c
+    port/platform/screen_vblank.c
     port/platform/window_size.c
     port/platform/png.c
     port/platform/quick_history.c
@@ -326,7 +331,20 @@ target_compile_options(er_cjson PRIVATE -w)
 
 target_link_libraries(er_port PUBLIC er_profile er_cjson PRIVATE er_gs_stream er_chdr m)
 if(WIN32)
-    target_link_libraries(er_port PRIVATE winmm) # timeBeginPeriod (host_time.c)
+    target_link_libraries(er_port PRIVATE winmm dwmapi) # timeBeginPeriod (host_time.c), the screen's (screen_vblank.c)
+else()
+    # when the screen refreshes (port/platform/screen_vblank.c), from the kernel; without libdrm the pictures go by the
+    # screen's rate alone
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND)
+        pkg_check_modules(LIBDRM QUIET IMPORTED_TARGET libdrm)
+    endif()
+    if(LIBDRM_FOUND)
+        target_compile_definitions(er_port PRIVATE ER_HAVE_LIBDRM)
+        target_link_libraries(er_port PRIVATE PkgConfig::LIBDRM)
+    else()
+        message(STATUS "libdrm not found: pictures are timed by the screen's rate, not by its refreshes")
+    endif()
 endif()
 
 # the controls' table (port/include/port/controls.h) and its part of settings.json
@@ -422,6 +440,9 @@ if(SDL3_FOUND AND WIN32)
 endif()
 
 # ---- Tests ------------------------------------------------------------------------------------------
+if(WIN32)
+    set(ER_CLOCK_LIBS winmm) # (what port/platform/host_time.c needs)
+endif()
 # er_test(NAME SOURCES... [LIBS ...] [ARGS ...]): tests/NAME_test.c with the sources it checks
 function(er_test name)
     cmake_parse_arguments(T "" "" "LIBS;ARGS" ${ARGN})
@@ -434,8 +455,8 @@ if(SDL3_FOUND)
     er_test(controls port/platform/controls_sdl.c port/platform/controls_json.c port/platform/play_controls.c
         LIBS er_cjson SDL3::SDL3 m)
     er_test(window port/platform/window_sdl.c port/platform/controls_sdl.c port/platform/play_controls.c
-        port/platform/play_input.c port/platform/input.c port/platform/window_size.c
-        LIBS SDL3::SDL3 er_cjson m)
+        port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c port/platform/input.c port/platform/window_size.c
+        LIBS SDL3::SDL3 er_cjson ${ER_CLOCK_LIBS} m)
     set_tests_properties(window PROPERTIES ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_VIDEODRIVER=dummy")
 endif()
 er_test(window_size port/platform/window_size.c LIBS er_cjson)
@@ -454,7 +475,8 @@ target_include_directories(memcard_test PRIVATE ${ER_SRC}/include)
 er_test(movie LIBS er_movie_stream)
 er_test(movie_player port/movie/movie_gs.c port/movie/movie_player.c port/movie/movie_sound.c LIBS er_movie_stream)
 er_test(pacing port/platform/pacing.c LIBS m)
-er_test(play_input port/platform/play_input.c LIBS m)
+er_test(play_input port/platform/play_input.c port/platform/mouse_hand.c port/platform/host_time.c
+    LIBS ${ER_CLOCK_LIBS} m)
 er_test(png port/platform/png.c ARGS ${CMAKE_BINARY_DIR}/png_test.png)
 er_test(profile LIBS er_profile)
 er_test(quick_history port/platform/quick_history_rules.c)
