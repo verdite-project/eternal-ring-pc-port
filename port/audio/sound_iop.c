@@ -238,6 +238,10 @@ void port_sound_init(int with_device) {
     port_host_float_end(saved);
 }
 
+void port_sound_hold(int on) {
+    sound_clock_hold(on);
+}
+
 void port_sound_vblank(void) {
     uint32_t saved = port_host_float_begin();
 

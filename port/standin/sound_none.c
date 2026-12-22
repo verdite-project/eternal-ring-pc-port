@@ -43,6 +43,10 @@ static void driver(uint32_t command, const void *send, int ssize, void *recv, in
     }
 }
 
+void port_sound_hold(int on) {
+    (void)on;
+}
+
 void port_sound_init(int device) {
     (void)device;
     port_iop_register(SOUND_IOP_SERVICE, driver);
