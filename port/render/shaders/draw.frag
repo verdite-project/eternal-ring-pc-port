@@ -44,6 +44,28 @@ vec4 strict_texture(vec2 uv, int layer) {
     return floor(mix(top, low, part.y) + 1.0 / 512.0);
 }
 
+// Catmull-Rom over 4x4 texels, in nine bilinear samples: it goes through every texel, so the picture at its own size is
+// the texels themselves, and is sharper than bilinear when larger.
+vec4 smooth_texture(vec2 uv, float layer) {
+    vec2 size = vec2(textureSize(textures[texture_index], 0).xy);
+    vec2 middle = floor(uv * size - 0.5) + 0.5;
+    vec2 f = uv * size - middle;
+    vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+    vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+    vec2 w12 = w1 + w2;
+    vec2 at[3] = vec2[3]((middle - 1.0) / size, (middle + w2 / w12) / size, (middle + 2.0) / size);
+    vec2 w[3] = vec2[3](w0, w12, w3);
+    vec4 sum = vec4(0.0);
+    for (int y = 0; y < 3; y++) {
+        for (int x = 0; x < 3; x++) {
+            sum += w[x].x * w[y].y *
+                   textureLod(sampler2DArray(textures[texture_index], samplers[sampler_index]),
+                              vec3(at[x].x, at[y].y, layer), 0.0);
+        }
+    }
+    return clamp(sum, 0.0, 1.0);
+}
+
 void main() {
     Instance inst = scene.instances.at[instance];
     vec4 c = STRICT != 0 ? floor(v_colour + 1.0 / 512.0) : v_colour;
@@ -52,6 +74,8 @@ void main() {
         int layer = (flags & FLAG_BLED_LAYER) != 0u ? 1 : 0;
         vec4 t = STRICT != 0
                      ? strict_texture(uv, layer)
+                 : (flags & FLAG_SMOOTH) != 0u
+                     ? smooth_texture(uv, float(layer)) * 255.0
                      : texture(sampler2DArray(textures[texture_index], samplers[sampler_index]),
                                vec3(uv, float(layer))) * 255.0;
         vec3 plain = t.rgb;

@@ -69,7 +69,14 @@ struct GpuPush {
 };
 static_assert(sizeof(GpuInstance) == 192 && sizeof(GpuPoint) == 48 && sizeof(GpuScene) == 80 && sizeof(GpuPush) == 32);
 
-enum { FLAG_ONLY_HOLES = 1, FLAG_BLED_LAYER = 2, FLAG_NEAREST = 4, FLAG_CLAMP = 8, FLAG_DECAL = 16 };
+enum {
+    FLAG_ONLY_HOLES = 1,
+    FLAG_BLED_LAYER = 2,
+    FLAG_NEAREST = 4,
+    FLAG_CLAMP = 8,
+    FLAG_DECAL = 16,
+    FLAG_SMOOTH = 32
+};
 enum GpuBlend { GPU_OPAQUE, GPU_ADD, GPU_SUBTRACT };
 
 struct Texture {
@@ -187,6 +194,8 @@ public:
     // textures
     RenderTexture texture(const std::vector<uint32_t> &texels, uint32_t w, uint32_t h, bool keep);
     RenderTexture texture_tex0(uint64_t bits);
+    RenderTexture texture_picture(const uint32_t *texels, uint32_t w, uint32_t h);
+    RenderTexture add_texture(Texture &&t);
     void touch(RenderTexture t) {
         if (t < textures_.size() && textures_[t].image.image)
             textures_[t].used = serial_;
@@ -268,6 +277,7 @@ private:
     uint8_t fog_colour_[3] = {};
     std::vector<Texture> textures_; // by handle; 0 is none
     std::vector<uint32_t> free_textures_;
+    std::vector<uint32_t> movie_textures_; // texture_picture's
     std::unordered_map<Hash128, uint32_t, HashOfHash> by_content_, by_identity_;
     std::vector<MeshEntry> meshes_;
     std::vector<uint32_t> free_meshes_;
@@ -560,6 +570,10 @@ RenderTexture Renderer::texture(const std::vector<uint32_t> &texels, uint32_t w,
         }
     }
     texture_uploads_.push_back(std::move(up));
+    return by_content_[content] = add_texture(std::move(t));
+}
+
+RenderTexture Renderer::add_texture(Texture &&t) {
     uint32_t handle;
     if (!free_textures_.empty()) {
         handle = free_textures_.back();
@@ -569,9 +583,45 @@ RenderTexture Renderer::texture(const std::vector<uint32_t> &texels, uint32_t w,
         handle = uint32_t(textures_.size());
         textures_.push_back(std::move(t));
     }
-    by_content_[content] = handle;
     name_image(handle, textures_[handle].image.view);
     return handle;
+}
+
+RenderTexture Renderer::texture_picture(const uint32_t *texels, uint32_t w, uint32_t h) {
+    RenderTexture r = 0;
+    // An image neither the newest frame nor the one before it shows (three do for a picture every frame)
+    for (uint32_t i : movie_textures_) {
+        const Texture &t = textures_[i];
+        if (t.used + 2 <= serial_ && t.image.width == w && t.image.height == h)
+            r = i;
+    }
+    if (!r) {
+        if (free_textures_.empty() && textures_.size() >= FIRST_CAPTURE) {
+            log("render: too many textures at once");
+            return 0;
+        }
+        Texture t;
+        t.most_alpha = 128;
+        t.image = gpu.make_image(VK_FORMAT_R8G8B8A8_UNORM, w, h,
+                                 VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, 1, 1);
+        if (!t.image.image)
+            return 0;
+        r = add_texture(std::move(t));
+        movie_textures_.push_back(r);
+    }
+    Texture &t = textures_[r];
+    t.used = serial_;
+    // (one that was never drawn, with no window to draw to, is still waiting)
+    TextureUpload *up = nullptr;
+    for (auto &u : texture_uploads_)
+        if (u.image == t.image.image)
+            up = &u;
+    if (!up) {
+        texture_uploads_.push_back({t.image.image, w, h, 1, 1, {}});
+        up = &texture_uploads_.back();
+    }
+    up->texels.assign(texels, texels + size_t(w) * h);
+    return r;
 }
 
 RenderTexture Renderer::texture_tex0(uint64_t bits) {
@@ -608,7 +658,11 @@ void Renderer::forget_unused() {
         Texture &t = textures_[i];
         if (!t.image.image || t.kept || t.pins || t.used + FORGET_AFTER > serial_)
             continue;
-        by_content_.erase(t.content);
+        auto movie = std::find(movie_textures_.begin(), movie_textures_.end(), i);
+        if (movie != movie_textures_.end())
+            movie_textures_.erase(movie);
+        else
+            by_content_.erase(t.content);
         for (auto &h : t.identities)
             by_identity_.erase(h);
         for (size_t k = 0; k < texture_uploads_.size(); k++)
@@ -966,8 +1020,8 @@ void Renderer::flush(VkCommandBuffer cmd) {
         buffer_uploads_.clear();
     }
     for (auto &u : texture_uploads_) {
-        gpu.barrier(u.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_PIPELINE_STAGE_2_NONE,
-                    0, COPY, WRITE);
+        // (READ: an image used again waits for the draws of the frame it was in)
+        gpu.barrier(u.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, READ, 0, COPY, WRITE);
         Span s = gpu.span(u.texels.size() * 4);
         memcpy(s.data, u.texels.data(), u.texels.size() * 4);
         std::vector<VkBufferImageCopy> copies;
@@ -1239,6 +1293,7 @@ void Renderer::record(VkCommandBuffer cmd, const Frame &now, const Frame *before
             push.instance = uint32_t(now.instances.size()) + item.index;
             name_texture(push, f.style.texture, f.style.nearest,
                          f.style.clamp_texture || f.style.texture >= FIRST_CAPTURE, false, f.style.cut_holes);
+            push.flags |= f.style.smooth ? FLAG_SMOOTH : 0;
             send(push);
             vkCmdDraw(cmd, f.count, 1, f.first_point, 0);
             stats.draw_calls++;
@@ -1400,6 +1455,12 @@ RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height)
         return 0;
     return self->texture(std::vector<uint32_t>(texels, texels + size_t(width) * size_t(height)), uint32_t(width),
                          uint32_t(height), true);
+}
+
+RenderTexture render_texture_picture(const uint32_t *texels, int width, int height) {
+    if (width <= 0 || height <= 0)
+        return 0;
+    return self->texture_picture(texels, uint32_t(width), uint32_t(height));
 }
 
 void render_texmem_upload(int block, int buffer_width, int format, int x, int y, int width, int height,

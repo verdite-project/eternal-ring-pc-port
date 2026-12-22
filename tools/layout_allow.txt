@@ -58,13 +58,13 @@ ModelPacketCursor one pointer seen as several types while a file or a packet is 
 ModelPacketMatrixSlot the matrix slot of a packet: its address in the packet stays 4 bytes (EEWord), the PC's pointer to it is beside it
 ModelStripCursor one pointer seen as several types while a file or a packet is walked; never stored in one
 ModelWorkCursor one pointer seen as several types while a file or a packet is walked; never stored in one
-MovieAudio the movie player's, which the PC does not compile (port/sdk/movie.c)
-MovieErrorCallbackData the movie player's, which the PC does not compile (port/sdk/movie.c)
-MovieOutBuffer the movie player's, which the PC does not compile (port/sdk/movie.c)
-MovieStreamBuffer the movie player's, which the PC does not compile (port/sdk/movie.c)
-MovieStreamCallbackData the movie player's, which the PC does not compile (port/sdk/movie.c)
-MovieVideoDecoder the movie player's, which the PC does not compile (port/sdk/movie.c)
-MovieWorkBuffers the movie player's, which the PC does not compile (port/sdk/movie.c)
+MovieAudio the movie player's, which the PC does not compile (port/movie)
+MovieErrorCallbackData the movie player's, which the PC does not compile (port/movie)
+MovieOutBuffer the movie player's, which the PC does not compile (port/movie)
+MovieStreamBuffer the movie player's, which the PC does not compile (port/movie)
+MovieStreamCallbackData the movie player's, which the PC does not compile (port/movie)
+MovieVideoDecoder the movie player's, which the PC does not compile (port/movie)
+MovieWorkBuffers the movie player's, which the PC does not compile (port/movie)
 PadSlotWork the SDK's own state, between the game and the port's stand-ins only
 Particle a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
 PlayerRenderWork a pointer behind the PS2 layout; the rest keeps its offsets (docs/MEMORY_LAYOUT.md, tests/record_views.c)
