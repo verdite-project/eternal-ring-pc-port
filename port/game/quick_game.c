@@ -13,6 +13,7 @@
 #include "game/save.h"
 #include "game/script.h"
 #include "game/ui.h"
+#include "port/game_speed.h"
 #include "port/platform.h"
 #include "port/quick_game.h"
 #include "port/quicksave.h"
@@ -191,6 +192,17 @@ static void try_load(void) {
     }
 }
 
+/* Whether play goes on by the player's hand: no menu, message, scene, load or death */
+static int in_control(void) {
+    const GameWork *work = &game_work_state;
+    const PlayerRenderWork *player = &player_render_work;
+
+    return player->death_frames == 0 && work->cur_hp > 0 && work->menu_request == 0 && work->ring_menu_open_timer == 0 &&
+           work->cam_anchor_flag_b == 0 && message_window.state == 0 && work->clock_pause_b == 0 &&
+           player->cam_path.active == 0 && player->cam_path.look_active == 0 && work->fade_mode == 0 &&
+           (player->input_lock_frames == 0 || !event_runs()) && !stage_begins();
+}
+
 void port_quick_here(PortQuickInfo *info) {
     *info = describe();
 }
@@ -202,6 +214,7 @@ void port_quick_play_frame(void) {
         loading = 0;
         port_quick_placed(&info);
     }
+    port_game_speed_play(in_control());
     switch (port_quick_wanted()) {
     case PORT_QUICK_SAVE:
         try_save();
