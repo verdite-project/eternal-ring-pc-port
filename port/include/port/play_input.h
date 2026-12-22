@@ -60,6 +60,8 @@ void play_mouse_turn(double dx, double dy, double sensitivity, int invert_y, flo
    the mouse moved that many pixels in all over HOLD vblanks (1). 1 when understood. */
 int port_play_script_add(const char *text);
 int port_play_script_mouse(const char *text);
+/* While the vblank due at `until` (port_wall_seconds) is waited for: a scripted mouse moves on. 0 when there is none now. */
+int port_play_script_moves(double until);
 
 #ifdef __cplusplus
 }

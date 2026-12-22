@@ -10,6 +10,11 @@
 #include "port/platform.h"
 #include "port/play_input.h"
 
+/* (kernel.c is not here) */
+double port_step_due(void) {
+    return port_wall_seconds();
+}
+
 static float amounts[PLAY_ACTION_COUNT];
 static int menu_has_input, scripted, held_over;
 static PortControls controls;

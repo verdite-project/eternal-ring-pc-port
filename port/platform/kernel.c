@@ -30,6 +30,7 @@
 #include "port/host_keys.h"
 #include "port/pacing.h"
 #include "port/platform.h"
+#include "port/play_input.h"
 #include "port/quicksave.h"
 #include "port/settings.h"
 #include "port/sound_iop.h"
@@ -329,7 +330,7 @@ static void pace(void) {
 
     /* (the mouse is read all the while, for pictures that turn with the hand) */
     while ((wait = until - port_wall_seconds()) > 0.0) {
-        if (!port_window_read_mouse()) {
+        if (!port_play_script_moves(until) && !port_window_read_mouse()) {
             port_sleep(wait);
             break;
         }

@@ -126,22 +126,57 @@ int port_play_script_mouse(const char *text) {
     return 1;
 }
 
+static int acts_at(const Act *act, long long vblank) {
+    return vblank >= act->from && vblank - act->from < act->hold;
+}
+
+/* The mouse's motion of the step that ends at `vblank`, its next part of MOUSE_READINGS */
+static int mouse_parts_given;
+
+static int add_mouse_part(long long vblank, double at) {
+    int moves = 0;
+
+    for (int i = 0; i < act_count; i++) {
+        if (acts[i].action < 0 && acts_at(&acts[i], vblank)) {
+            port_play_mouse_motion(at, (float)acts[i].amount / MOUSE_READINGS, (float)acts[i].dy / MOUSE_READINGS);
+            moves = 1;
+        }
+    }
+    mouse_parts_given++;
+    return moves;
+}
+
+/* While the vblank due at `until` is waited for: a scripted mouse moves as time goes by, as a hand does */
+int port_play_script_moves(double until) {
+    double now = port_wall_seconds();
+    int moves = 0;
+
+    for (int i = 0; i < act_count && !moves; i++) {
+        moves = acts[i].action < 0 && acts_at(&acts[i], vblank_now + 1);
+    }
+    while (moves && mouse_parts_given < MOUSE_READINGS - 1) {
+        double at = until - PORT_STEP_SECONDS * (MOUSE_READINGS - 1 - mouse_parts_given) / MOUSE_READINGS;
+
+        if (at > now) {
+            break;
+        }
+        (void)add_mouse_part(vblank_now + 1, at);
+    }
+    return moves;
+}
+
 static void add_script(long long vblank) {
+    double now = port_step_due();
+
+    /* (what is left of the step's; all of it with --fast) */
+    while (mouse_parts_given < MOUSE_READINGS &&
+           add_mouse_part(vblank, now - PORT_STEP_SECONDS * (MOUSE_READINGS - 1 - mouse_parts_given) / MOUSE_READINGS)) {
+    }
+    mouse_parts_given = 0;
     for (int i = 0; i < act_count; i++) {
         const Act *act = &acts[i];
 
-        if (vblank < act->from || vblank - act->from >= act->hold) {
-            continue;
-        }
-        if (act->action < 0) {
-            double now = port_wall_seconds();
-
-            /* (over the step that has passed, as a hand moves) */
-            for (int k = MOUSE_READINGS - 1; k >= 0; k--) {
-                port_play_mouse_motion(now - PORT_STEP_SECONDS * k / MOUSE_READINGS, (float)act->amount / MOUSE_READINGS,
-                                       (float)act->dy / MOUSE_READINGS);
-            }
-        } else if (AMOUNT(act->action) < (float)act->amount) {
+        if (act->action >= 0 && acts_at(act, vblank) && AMOUNT(act->action) < (float)act->amount) {
             AMOUNT(act->action) = (float)act->amount;
         }
     }
