@@ -1,7 +1,9 @@
-#! --frames 90000
+#! --frames 140000
 # Back through stage 17 with the key: by the entrance somebody speaks again
-fight on
+fight off
 safe on
+meet 1900 3265 80
+fight on
 meet -5130 6560 30
 until free = 1 within 9000
 meet -5700 6900 40
