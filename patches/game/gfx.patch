@@ -118,6 +118,40 @@ index 282010da46e37fcab1e5144c710f502b0e72b34c..33dcbf0c3644177d9e42463b45c2a9bf
                      model->anim_bank->tracks[model->anim_bank->active_slot][i].sibling_offset;
          }
  
+diff --git a/src/game/gfx/frame_backup.c b/src/game/gfx/frame_backup.c
+index 16bf73b7b5d5a2f2e1b1f984f6d281e9ff49ed53..e5b866657d6cebca1da6b18275091cf3978bd2a1 100644
+--- a/src/game/gfx/frame_backup.c
++++ b/src/game/gfx/frame_backup.c
+@@ -2,11 +2,17 @@
+ #include "sdk/libgraph.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/native_draw.h"
+ 
+ void Vram_BackupFrame(void) {
+     s32 row;
+     s32 col;
+ 
++    native_frame_backup();
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     sceGsSyncPath(0, 0);
+     if (context1_buffer_half != 0) {
+         for (row = 0; row < 10; row++) {
+@@ -33,6 +39,11 @@ void Vram_RestoreFrame(void) {
+     s32 row;
+     s32 col;
+ 
++    native_frame_restore();
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     sceGsSyncPath(0, 0);
+     if (context1_buffer_half != 0) {
+         for (row = 0; row < 10; row++) {
 diff --git a/src/game/gfx/gfx_w28_h.c b/src/game/gfx/gfx_w28_h.c
 index fba64059bb5214a767a93673c84ce71a6de5d757..1e848ef38ea92b0d49960f02384484067ed77c9d 100644
 --- a/src/game/gfx/gfx_w28_h.c
@@ -197,10 +231,18 @@ index 78068dc52a8b5cbcd72138e8e08a007e07548417..2bce0490ba787511305bb65f94adeb06
      }
  }
 diff --git a/src/game/gfx/gif_prim.c b/src/game/gfx/gif_prim.c
-index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6bbc6bbc7b 100644
+index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..5594da60968dbf93a02820de2dd5064b2acd5d80 100644
 --- a/src/game/gfx/gif_prim.c
 +++ b/src/game/gfx/gif_prim.c
-@@ -31,9 +31,9 @@ static inline void GifPrim_SendTexturedPairInline(
+@@ -2,6 +2,7 @@
+ #include "game/core.h"
+ #include "game/gfx.h"
+ #include "game/math.h"
++#include "port/native_draw.h"
+ 
+ static inline void GifPrim_SendTexturedPairInline(
+         GifCursor *cursor, const SpriteVertex *verts, const f32 *tex_uv, const s32 *color) {
+@@ -31,9 +32,9 @@ static inline void GifPrim_SendTexturedPairInline(
          out->rgbaq[3] = color[3];
      }
  
@@ -212,7 +254,31 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6b
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -146,9 +146,9 @@ static inline void GifPrim_SendVertexPairInline(
+@@ -43,6 +44,11 @@ void GifPrim_DrawTexturedSprite(s32 *color, SpriteVertex *verts, u64 tex0, f32 *
+     GsAdPair *texture;
+     GsAdPair *palette;
+ 
++    native_sprite("sprite", color, (const s32(*)[4])verts, tex0, tex_uv, prim, 0);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = &SPR_GIF_AREA->tex_cursor;
+     SPR_GIF_AREA->tex_tag.words[1] = 0x10004000;
+     SPR_GIF_AREA->tex_tag.words[2] = 0xE;
+@@ -86,6 +92,11 @@ void GifPrim_DrawTexturedSpriteContext2(
+     GsAdPair *texture;
+     GsAdPair *palette;
+ 
++    native_sprite("sprite", color, (const s32(*)[4])verts, tex0, tex_uv, prim, 0);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = &SPR_GIF_AREA->tex_cursor;
+     SPR_GIF_AREA->tex_tag.words[1] = 0x10004000;
+     SPR_GIF_AREA->tex_tag.words[2] = 0xE;
+@@ -146,14 +157,19 @@ static inline void GifPrim_SendVertexPairInline(
          out->rgbaq.words[3] = color[3];
      }
  
@@ -224,7 +290,34 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6b
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -228,9 +228,9 @@ void GifPrim_DrawTexturedQuad(
+ 
+ void GifPrim_DrawSolidSprite(s32 *color, SpriteVertex *verts, u32 prim) {
++    native_sprite("plain sprite", color, (const s32(*)[4])verts, 0, NULL, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     SPR_GIF_AREA->prim_tag.words[0] = 0x8002;
+     SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+     SPR_GIF_AREA->prim_tag.words[1] = prim;
+@@ -174,6 +190,16 @@ void GifPrim_DrawTexturedQuad(
+     s32 i;
+     s32 qwc;
+ 
++    {
++        const f32 uv[4][2] = { { tex_uv[0], tex_uv[1] }, { tex_uv[2], tex_uv[1] },
++            { tex_uv[0], tex_uv[3] }, { tex_uv[2], tex_uv[3] } };
++
++        native_polygon("quad", (const s32(*)[4])colors, (const s32(*)[4])verts, 4, tex0, uv, prim, 0);
++    }
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = &SPR_GIF_AREA->tex_cursor;
+     SPR_GIF_AREA->tex_cursor.qw = gif_packet_bufs[gif_packet_index];
+     SPR_GIF_AREA->tex_tag.words[0] = 0x8004;
+@@ -228,9 +254,9 @@ void GifPrim_DrawTexturedQuad(
          cursor->tex_vert = end.tex_vert;
      }
  
@@ -236,7 +329,24 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6b
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -300,9 +300,9 @@ void GifPrim_DrawShadedTriangle(
+@@ -246,6 +272,16 @@ void GifPrim_DrawShadedTriangle(
+     s32 i;
+     s32 qwc;
+ 
++    {
++        const f32 uv[3][2] = { { tex_uv[0][0], tex_uv[0][1] }, { tex_uv[1][0], tex_uv[1][1] },
++            { tex_uv[2][0], tex_uv[2][1] } };
++
++        native_polygon("triangle", (const s32(*)[4])colors, (const s32(*)[4])verts, 3, tex0, uv, prim, 0);
++    }
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = &SPR_GIF_AREA->tex_cursor;
+     SPR_GIF_AREA->tex_cursor.qw = gif_packet_bufs[gif_packet_index];
+     SPR_GIF_AREA->tex_tag.words[0] = 0x8004;
+@@ -300,14 +336,19 @@ void GifPrim_DrawShadedTriangle(
          out->rgbaq[3] = colors[i][3];
      }
  
@@ -248,7 +358,17 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6b
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -360,9 +360,9 @@ void GifPrim_DrawWorldLine(f32 *pos0, f32 *pos1, s32 *color0, s32 *color1, s32 d
+ 
+ void func_00109090(s32 *color, SpriteVertex *verts, u32 prim) {
++    native_sprite("plain sprite", color, (const s32(*)[4])verts, 0, NULL, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     SPR_GIF_AREA->prim_tag.words[0] = 0x8002;
+     SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+     SPR_GIF_AREA->prim_tag.words[1] = prim;
+@@ -360,9 +401,9 @@ void GifPrim_DrawWorldLine(f32 *pos0, f32 *pos1, s32 *color0, s32 *color1, s32 d
          cursor->qw += 2;
      }
  
@@ -260,47 +380,82 @@ index 7ebc5e4ddb300ff27b383a4dc9aa62c0430b097e..a80d47745668fe0526befd167ebf0f6b
          gif_packet_index = gif_packet_index == 0;
      }
  }
+@@ -372,6 +413,11 @@ void GifPrim_DrawNearestSprite(s32 *color, SpriteVertex *verts, u64 tex0, f32 *t
+     GsAdPair *texture;
+     GsAdPair *palette;
+ 
++    native_sprite("sprite", color, (const s32(*)[4])verts, tex0, tex_uv, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = &SPR_GIF_AREA->tex_cursor;
+     SPR_GIF_AREA->tex_cursor.qw = gif_packet_bufs[gif_packet_index];
+     SPR_GIF_AREA->tex_tag.words[0] = 0x8004;
 diff --git a/src/game/gfx/gs_state.c b/src/game/gfx/gs_state.c
-index 217d8ead324f5b3396c2ddde556c39b4f66001de..3360558b84d6843c06adf7a593ae968523f7534e 100644
+index 217d8ead324f5b3396c2ddde556c39b4f66001de..6849ed0b4e6d6a281e661b2a479bc45266f2780e 100644
 --- a/src/game/gfx/gs_state.c
 +++ b/src/game/gfx/gs_state.c
-@@ -39,7 +39,7 @@ void GsState_SetStageDefaults(void) {
+@@ -4,6 +4,7 @@
+ #include "game_work.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/native_draw.h"
+ 
+ void GsState_SetStageDefaults(void) {
+     GsAdCursor p;
+@@ -39,7 +40,12 @@ void GsState_SetStageDefaults(void) {
      pairs[2].data = (s64)red | ((s64)green << 8) | ((s64)blue << 16);
      pairs[2].reg = GS_REG_FOGCOL;
      p.pair = pairs + 3;
 -    GifDma_SendChainWithTag((uptr)gs_stage_state_packet, (p.word - gs_stage_state_packet) / 4);
++    native_alpha(1, 0xA);
++    native_alpha(2, 0x44);
++    native_test(1, 0x70FF5);
++    native_test(2, 0x70FF5);
++    native_fog_colour(red, green, blue);
 +    GifDma_SendChainWithTag(EE_WORD(gs_stage_state_packet), (u32)((p.word - gs_stage_state_packet) / 4));
  }
  
  void GsState_SetBlackFogDefaults(void) {
-@@ -71,7 +71,7 @@ void GsState_SetBlackFogDefaults(void) {
+@@ -70,8 +76,13 @@ void GsState_SetBlackFogDefaults(void) {
+     pairs[2].data = 0;
      pairs[2].reg = GS_REG_FOGCOL;
      p.pair = pairs + 3;
++    native_alpha(1, 0x48);
++    native_alpha(2, 0x48);
++    native_test(1, 0x70FF5);
++    native_test(2, 0x71FF1);
++    native_fog_colour(0, 0, 0);
      GifDma_SendChainWithTag(
 -            (uptr)gs_black_fog_state_packet, (p.word - gs_black_fog_state_packet) / 4);
 +            EE_WORD(gs_black_fog_state_packet), (u32)((p.word - gs_black_fog_state_packet) / 4));
  }
  
  void GsState_SetAlpha(s32 a, s32 b, s32 c, s32 d, s32 fix, s32 context) {
-@@ -92,7 +92,7 @@ void GsState_SetAlpha(s32 a, s32 b, s32 c, s32 d, s32 fix, s32 context) {
+@@ -91,8 +102,9 @@ void GsState_SetAlpha(s32 a, s32 b, s32 c, s32 d, s32 fix, s32 context) {
+         p.pair[1].reg = GS_REG_ALPHA_2;
      }
  
++    native_alpha(context, p.pair[1].data);
      p.pair += 2;
 -    GifDma_SendChainWithTag((u32)gs_alpha_packet, (p.word - gs_alpha_packet) / 4);
 +    GifDma_SendChainWithTag(EE_WORD(gs_alpha_packet), (u32)((p.word - gs_alpha_packet) / 4));
  }
  
  void GsState_SetTest(s32 alpha_test, s32 alpha_method, s32 alpha_ref, s32 alpha_fail,
-@@ -115,7 +115,7 @@ void GsState_SetTest(s32 alpha_test, s32 alpha_method, s32 alpha_ref, s32 alpha_
+@@ -114,8 +126,9 @@ void GsState_SetTest(s32 alpha_test, s32 alpha_method, s32 alpha_ref, s32 alpha_
+         p.pair->reg = GS_REG_TEST_2;
      }
  
++    native_test(context, p.pair->data);
      p.pair++;
 -    GifDma_SendChainWithTag((u32)gs_test_packet, (p.word - gs_test_packet) / 4);
 +    GifDma_SendChainWithTag(EE_WORD(gs_test_packet), (u32)((p.word - gs_test_packet) / 4));
  }
  
  void GsState_SetZbuf(s32 zbp, s32 psm, s32 zmsk, s32 context) {
-@@ -134,7 +134,7 @@ void GsState_SetZbuf(s32 zbp, s32 psm, s32 zmsk, s32 context) {
+@@ -134,7 +147,7 @@ void GsState_SetZbuf(s32 zbp, s32 psm, s32 zmsk, s32 context) {
      }
  
      p.pair++;
@@ -309,7 +464,7 @@ index 217d8ead324f5b3396c2ddde556c39b4f66001de..3360558b84d6843c06adf7a593ae9685
  }
  
  void GsState_SetTexA(s32 ta0, s32 aem, s32 ta1) {
-@@ -151,7 +151,7 @@ void GsState_SetTexA(s32 ta0, s32 aem, s32 ta1) {
+@@ -151,7 +164,7 @@ void GsState_SetTexA(s32 ta0, s32 aem, s32 ta1) {
      pairs[0].reg = GS_REG_TEXA;
      pairs++;
      p.pair = pairs;
@@ -318,16 +473,17 @@ index 217d8ead324f5b3396c2ddde556c39b4f66001de..3360558b84d6843c06adf7a593ae9685
  }
  
  void GsState_SetFogColor(s32 red, s32 green, s32 blue) {
-@@ -168,7 +168,7 @@ void GsState_SetFogColor(s32 red, s32 green, s32 blue) {
+@@ -168,7 +181,8 @@ void GsState_SetFogColor(s32 red, s32 green, s32 blue) {
      pairs[0].reg = GS_REG_FOGCOL;
      pairs++;
      p.pair = pairs;
 -    GifDma_SendChainWithTag((u32)gs_fogcol_packet, (p.word - gs_fogcol_packet) / 4);
++    native_fog_colour(red, green, blue);
 +    GifDma_SendChainWithTag(EE_WORD(gs_fogcol_packet), (u32)((p.word - gs_fogcol_packet) / 4));
  }
  
  void GsState_SetTex1(s32 lcm, s32 mxl, s32 mmag, s32 mmin, s32 mtba, s32 l, s32 k, s32 context) {
-@@ -188,7 +188,7 @@ void GsState_SetTex1(s32 lcm, s32 mxl, s32 mmag, s32 mmin, s32 mtba, s32 l, s32
+@@ -188,7 +202,7 @@ void GsState_SetTex1(s32 lcm, s32 mxl, s32 mmag, s32 mmin, s32 mtba, s32 l, s32
      }
  
      p.pair++;
@@ -336,7 +492,7 @@ index 217d8ead324f5b3396c2ddde556c39b4f66001de..3360558b84d6843c06adf7a593ae9685
  }
  
  void GsState_SetTex2(s32 psm, s32 cbp, s32 cpsm, s32 csm, s32 csa, s32 cld, s32 context) {
-@@ -208,5 +208,5 @@ void GsState_SetTex2(s32 psm, s32 cbp, s32 cpsm, s32 csm, s32 csa, s32 cld, s32
+@@ -208,5 +222,5 @@ void GsState_SetTex2(s32 psm, s32 cbp, s32 cpsm, s32 csm, s32 csa, s32 cld, s32
      }
  
      p.pair++;
@@ -438,10 +594,18 @@ index 88b219facb74895694c1f47c7ba1778c8d9769f5..dec7e7abb61d879650e0109ebd8db2c7
          do {
              raw_strips--;
 diff --git a/src/game/gfx/model_gif_draw.c b/src/game/gfx/model_gif_draw.c
-index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577f445e325 100644
+index e97724408b474bd09c29765bd3b07c0a6681e3c7..4707b298bbbe654c898c943b134b4e22b58587f3 100644
 --- a/src/game/gfx/model_gif_draw.c
 +++ b/src/game/gfx/model_gif_draw.c
-@@ -17,11 +17,11 @@ static inline void LitPacket_PutTagInline(SprGifArea *area) {
+@@ -10,6 +10,7 @@
+ #include "sdk/libgraph.h"
+ #include "sdk/libvu0.h"
+ #include "sdk/math.h"
++#include "game/native_models.h"
+ 
+ const Vec4 model_strip_default_color = { { 128.0f, 128.0f, 128.0f, 255.0f } };
+ 
+@@ -17,11 +18,11 @@ static inline void LitPacket_PutTagInline(SprGifArea *area) {
      GifQword *dst;
      GifCursor cursor;
  
@@ -455,7 +619,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
  }
  
  static inline GifPointVertex *LitPacket_GetBufferInline(void) {
-@@ -61,11 +61,11 @@ static inline void LitPacket_FlushInline(SprGifArea *area) {
+@@ -61,11 +62,11 @@ static inline void LitPacket_FlushInline(SprGifArea *area) {
      s32 qwc;
  
      start = gif_packet_bufs[gif_packet_index];
@@ -470,7 +634,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
      }
  }
  
-@@ -118,7 +118,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -118,7 +119,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
              part_index = i;
          }
  
@@ -479,7 +643,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          Matrix_Multiply(area->matrix, world_view_matrix, model->bones[i].mat);
          bone = &model->bones[i];
          Matrix_Multiply(area->light, D_001F5880.m, bone->mat);
-@@ -126,9 +126,9 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -126,9 +127,9 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
          Vu0_LoadLightDirections(area->light);
          Vu0_LoadLightColors(entity_color_matrix.m);
          work.screen = gfx_work_buffer;
@@ -492,7 +656,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          for (n = area->vert_count / 3 - 1; n != -1; n--) {
              Vu0_ProjectToScreen3(&work.screen[0], &work.screen[1], &work.screen[2], source.vec[0],
                      source.vec[1], source.vec[2]);
-@@ -169,7 +169,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -169,7 +170,7 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
          }
  
          work.color = model_lit_colors;
@@ -501,7 +665,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          for (n = area->norm_count / 3 - 1; n != -1; n--) {
              Vu0_LightColor3(&work.color[0], &work.color[1], &work.color[2], source.vec[0],
                      source.vec[1], source.vec[2], color.vec, color.vec, color.vec);
-@@ -183,32 +183,32 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
+@@ -183,32 +184,32 @@ void Model_DrawLitStrips(ModelInstance *model, s32 build_instance) {
              source.vec++;
          }
  
@@ -548,7 +712,20 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              if (first_strip) {
                  first_strip = 0;
                  sceGsSyncPath(0, 0);
-@@ -314,7 +314,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -288,6 +289,12 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+         prim_bits = 0x300000;
+     }
+ 
++    NativeModel_DrawLitStrips(
++            model, NATIVE_PRIM_BLEND | (stage_control->settings.unk_61 ? NATIVE_PRIM_FOG : 0));
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     tag.words[2] = 0x412;
+     tex_tag.words[0] = 0x8003;
+     tex_tag.words[1] = 0x10004000;
+@@ -314,7 +321,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
          link = &model->op2_extra[part_index];
          vert_count = part->vert_count;
          norm_count = part->norm_count;
@@ -557,7 +734,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          if (vert_count + norm_count >= 0x200) {
              screen = gfx_work_buffer;
              clipped = 0;
-@@ -354,7 +354,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -354,7 +361,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
                  continue;
              }
  
@@ -566,7 +743,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              colors = model_lit_colors;
              Vu0_LoadLightColors(light_colors);
              if (link->vert_count != 0) {
-@@ -381,7 +381,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -381,7 +388,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
  
              n = norm_count % 3 - 1;
              strips_left = part->strip_count;
@@ -575,7 +752,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              for (; n != -1; n--) {
                  VU0_LIGHT_COLOR_N(colors, source.vec, color);
                  colors++;
-@@ -431,8 +431,8 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -431,8 +438,8 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
                      sceGsSyncPath(0, 0);
                  }
  
@@ -586,7 +763,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
                  gif_packet_index = gif_packet_index == 0;
              } while (--strip_count != 0);
          } else {
-@@ -474,7 +474,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -474,7 +481,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
                  continue;
              }
  
@@ -595,7 +772,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              Vu0_LoadLightColors(light_colors);
              lit.screen = screen;
              if (link->norm_count != 0) {
-@@ -503,7 +503,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -503,7 +510,7 @@ void Model_DrawLitTexturedStrips(ModelInstance *model, s32 unused_mode) {
              n = norm_count % 3 - 1;
              strips_left = part->strip_count;
              packet_index = gif_packet_index;
@@ -604,7 +781,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              for (; n != -1; n--) {
                  VU0_LIGHT_COLOR_N(screen, source.vec, color);
                  screen++;
-@@ -577,8 +577,8 @@ next_vertex:
+@@ -577,8 +584,8 @@ next_vertex:
                      sceGsSyncPath(0, 0);
                  }
  
@@ -615,7 +792,19 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
                  gif_packet_index = gif_packet_index == 0;
                  dst.qw = gif_packet_bufs[gif_packet_index];
                  start = dst.qw;
-@@ -659,7 +659,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -631,6 +638,11 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+         prim_bits = 0x1100000;
+     }
+ 
++    NativeModel_DrawProjectedStrips(model, stage_control->settings.unk_61 ? NATIVE_PRIM_FOG : 0);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     Vector_ToInt(color_int, color);
+     tag.words[2] = 0x412;
+     tex_tag.words[0] = 0x8003;
+@@ -659,7 +671,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
          part = &model->part_defs[part_index];
          link = &model->op2_extra[part_index];
          vert_count = part->vert_count;
@@ -624,7 +813,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          screen = SPR_SHADOW_VERTS;
          clipped = 0;
          if (link->vert_count != 0) {
-@@ -780,7 +780,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -780,7 +792,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
          }
  
          strip_count = part->strip_count;
@@ -633,7 +822,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          dst.qw = gif_packet_bufs[gif_packet_index];
          start = dst.qw;
          for (;;) {
-@@ -815,7 +815,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
+@@ -815,7 +827,7 @@ void Model_DrawProjectedStrips(ModelInstance *model, s32 unused_mode) {
                  sceGsSyncPath(0, 0);
              }
  
@@ -642,7 +831,19 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              gif_packet_index = gif_packet_index == 0;
              dst.qw = gif_packet_bufs[gif_packet_index];
              start = dst.qw;
-@@ -913,8 +913,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -881,6 +893,11 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+         prim_bits = 0;
+     }
+ 
++    NativeModel_DrawEnvironmentStrips(model, prim_bits != 0 ? NATIVE_PRIM_FOG : 0, 0x8007CC05DD31F240ULL);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     area->prim_tag.words[2] = 0x412;
+     area->tex_tag.words[0] = 0x8003;
+     area->tex_tag.words[1] = 0x10004000;
+@@ -913,8 +930,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          link = &model->op2_extra[part_index];
          SPR_GIF_AREA->vert_count = part->vert_count;
          SPR_GIF_AREA->norm_count = part->norm_count;
@@ -653,7 +854,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          screen = gfx_work_buffer;
          if (link->vert_count != 0) {
              Matrix_Multiply(
-@@ -1007,7 +1007,7 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1007,7 +1024,7 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          }
  
          colors = model_lit_colors;
@@ -662,7 +863,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          LightMatrix_Build(model, light, color_mat);
          Vu0_LoadLightColors(color_mat);
          if (link->vert_count != 0) {
-@@ -1044,8 +1044,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1044,8 +1061,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
              Vector_ApplyMatrix(eye, light, &game_camera);
              Vu0_ApplyMatrixNoTranslate(eye, D_001FF180, eye);
              sceVu0Normalize(eye, eye);
@@ -673,7 +874,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              for (n = SPR_GIF_AREA->norm_count / 3 - 1; n != -1; n--) {
                  EE_PREFETCH(0, source.vec + 3);
                  d0 = eye[0] * source.vec[0][0] + eye[1] * source.vec[0][1] +
-@@ -1105,8 +1105,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1105,8 +1122,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
          }
  
          prim = prim_bits | 0x30004000;
@@ -684,7 +885,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
          do {
              tri_count = strip->tri_count;
              dst.qw = gif_packet_bufs[gif_packet_index];
-@@ -1144,14 +1144,14 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1144,14 +1161,14 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
              }
  
              strip = src.head;
@@ -703,7 +904,7 @@ index e97724408b474bd09c29765bd3b07c0a6681e3c7..993c9ba4f2bee6ae957fd25d8b099577
              do {
                  tri_count = strip->tri_count;
                  dst.qw = gif_packet_bufs[gif_packet_index];
-@@ -1186,8 +1186,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
+@@ -1186,8 +1203,8 @@ void Model_DrawEnvironmentMappedStrips(ModelInstance *model, s32 unused_mode, u6
                  } while (--tri_count != 0);
  
                  strip = src.head;
@@ -1126,10 +1327,30 @@ index 5f40cab4cf54f648a0457dbdadc30eddb3365030..02472eff6f3e6a605be9737d2e32794c
              SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
          }
 diff --git a/src/game/gfx/model_strip_draw.c b/src/game/gfx/model_strip_draw.c
-index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b63879108ba32f31 100644
+index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..2c97cedb9df5b52910ced2337f6394d37668201b 100644
 --- a/src/game/gfx/model_strip_draw.c
 +++ b/src/game/gfx/model_strip_draw.c
-@@ -45,12 +45,12 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+@@ -11,6 +11,7 @@
+ #include "sdk/libgraph.h"
+ #include "sdk/libvu0.h"
+ #include "game/ring.h"
++#include "game/native_models.h"
+ 
+ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+     sceVu0IVECTOR color_int;
+@@ -30,6 +31,11 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+     s32 clip_flags;
+     const u64 *texture;
+ 
++    NativeModel_DrawColorStrips(model, color, NATIVE_PRIM_FOG, 0);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     buffers = gif_packet_bufs;
+     area = SPR_GIF_AREA;
+     Vector_ToInt(color_int, color);
+@@ -45,12 +51,12 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
          }
  
          /* The store uses a fixed address while the later reads share a base. */
@@ -1146,7 +1367,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          screen = gfx_work_buffer;
          n = SPR_GIF_AREA->vert_count / 3;
          do {
-@@ -91,8 +91,8 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+@@ -91,8 +97,8 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
              point++;
          }
  
@@ -1157,7 +1378,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          do {
              /* A word pointer keeps the texture load separate from the cached value. */
              texture = &strip.head->tex0.word;
-@@ -132,8 +132,8 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
+@@ -132,8 +138,8 @@ void Model_DrawTexturedStrips(ModelInstance *model, f32 *color) {
              } while (--tri_count != 0);
  
              strip.vert = src.vert;
@@ -1168,7 +1389,19 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              /* Refreshing the table here keeps its send address live across the strips. */
              buffers = gif_packet_bufs;
              gif_packet_index = gif_packet_index == 0;
-@@ -174,12 +174,12 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+@@ -159,6 +165,11 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+     s32 clip_flags;
+     const u64 *texture;
+ 
++    NativeModel_DrawColorStrips(model, color, NATIVE_PRIM_FOG | NATIVE_PRIM_BLEND, 0);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     buffers = gif_packet_bufs;
+     area = SPR_GIF_AREA;
+     Vector_ToInt(color_int, color);
+@@ -174,12 +185,12 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
          }
  
          /* The store uses a fixed address while the later reads share a base. */
@@ -1185,7 +1418,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          screen = gfx_work_buffer;
          n = SPR_GIF_AREA->vert_count / 3;
          do {
-@@ -220,8 +220,8 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+@@ -220,8 +231,8 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
              point++;
          }
  
@@ -1196,7 +1429,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          do {
              /* A word pointer keeps the texture load separate from the cached value. */
              texture = &strip.head->tex0.word;
-@@ -261,8 +261,8 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
+@@ -261,8 +272,8 @@ void Model_DrawOpaqueTexturedStrips(ModelInstance *model, f32 *color) {
              } while (--tri_count != 0);
  
              strip.vert = src.vert;
@@ -1207,7 +1440,19 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              /* Refreshing the table here keeps its send address live across the strips. */
              buffers = gif_packet_bufs;
              gif_packet_index = gif_packet_index == 0;
-@@ -315,7 +315,7 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+@@ -296,6 +307,11 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+     f32 q;
+     GifQword **bufs;
+ 
++    NativeModel_DrawColorStrips(model, color, 0, NATIVE_PRIM_FOG);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     (void)unused;
+     Vector_ToInt(color_int, color);
+     tag.words[2] = 0x412;
+@@ -315,7 +331,7 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
          part = &model->part_defs[i];
          VU0_LOAD_MATRIX_PRODUCT(model->view_mat, model->bones[i].mat);
          vert_count = part->vert_count;
@@ -1216,7 +1461,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          screen = SPR_SHADOW_VERTS;
          near = 0;
          clipped = 2;
-@@ -383,7 +383,7 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+@@ -383,7 +399,7 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
          }
  
          strip_count = part->strip_count;
@@ -1225,7 +1470,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          bufs = gif_packet_bufs;
          do {
              dst.qw = bufs[gif_packet_index];
-@@ -410,8 +410,8 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
+@@ -410,8 +426,8 @@ void Model_DrawFoggedStrips(ModelInstance *model, f32 *color) {
              q = 1.0f;
              MODEL_WRITE_FOG_STRIP(src, dst, remaining, positions, screen, q, clip_history);
              strip = src;
@@ -1236,7 +1481,19 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              gif_packet_index = gif_packet_index == 0;
          } while (--strip_count != 0);
      }
-@@ -462,7 +462,7 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+@@ -443,6 +459,11 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+     f32 q;
+     GifQword **bufs;
+ 
++    NativeModel_DrawColorStrips(model, color, NATIVE_PRIM_BLEND, NATIVE_PRIM_FOG);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     (void)unused;
+     Vector_ToInt(color_int, color);
+     tag.words[2] = 0x412;
+@@ -462,7 +483,7 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
          part = &model->part_defs[i];
          VU0_LOAD_MATRIX_PRODUCT(model->view_mat, model->bones[i].mat);
          vert_count = part->vert_count;
@@ -1245,7 +1502,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          screen = SPR_SHADOW_VERTS;
          near = 0;
          clipped = 2;
-@@ -530,7 +530,7 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+@@ -530,7 +551,7 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
          }
  
          strip_count = part->strip_count;
@@ -1254,7 +1511,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          bufs = gif_packet_bufs;
          do {
              dst.qw = bufs[gif_packet_index];
-@@ -558,8 +558,8 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
+@@ -558,8 +579,8 @@ void Model_DrawOpaqueFoggedStrips(ModelInstance *model, f32 *color) {
              q = 1.0f;
              MODEL_WRITE_FOG_STRIP(src, dst, remaining, positions, screen, q, clip_history);
              strip = src;
@@ -1265,7 +1522,22 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              gif_packet_index = gif_packet_index == 0;
          } while (--strip_count != 0);
      }
-@@ -629,7 +629,7 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+@@ -616,6 +637,14 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+                 model, &model->bones[i], model->bones[i].mat);
+     }
+ 
++    /* PC: every corner's alpha is 0x80 whatever the colour's */
++    scaled_color.vec[3] = 128.0f;
++    NativeModel_DrawSkyStrips(model, scaled_color.vec, stage_params[current_stage_id].sky_y_offset,
++            fog_bit != 0 ? NATIVE_PRIM_FOG : 0);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     vertex_tag.words[2] = 0x412;
+     tex_tag.words[0] = 0x8005;
+     tex_tag.words[1] = 0x10004000;
+@@ -629,7 +658,7 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
      for (i = 0; i < model->part_count; i++) {
          part = &model->part_defs[i];
          point_count = part->vert_count;
@@ -1274,7 +1546,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          Matrix_Multiply(mat, model->view_mat, model->bones[i].mat);
          mat[3][2] = 65536.0f;
          Vu0_LoadMatrix(mat);
-@@ -702,7 +702,7 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+@@ -702,7 +731,7 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
          }
  
          strip_count = part->strip_count;
@@ -1283,7 +1555,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
          prim = fog_bit | 0x30004000;
          do {
              clip_history = 0;
-@@ -749,8 +749,8 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
+@@ -749,8 +778,8 @@ void Model_DrawSkyStrips(ModelInstance *model, s32 billboard) {
                  sceGsSyncPath(0, 0);
              }
  
@@ -1294,7 +1566,19 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              gif_packet_index = gif_packet_index == 0;
              strip_count = remaining;
          } while (strip_count != 0);
-@@ -827,7 +827,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -796,6 +825,11 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+     s32 tri_count;
+     s32 adc;
+ 
++    NativeModel_DrawShadow(surface, caster, scale, 0x8007F40599307840ULL);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     i = 0;
+     inv_size = 1.0f / (scale * 100.0f);
+     range = caster->radius + 600.0f;
+@@ -827,7 +861,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
              dst.pair[0].reg = GS_REG_TEX1_1;
              dst.pair[2].data = 5;
              dst.pair[2].reg = GS_REG_CLAMP_1;
@@ -1303,7 +1587,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              gif_packet_index = gif_packet_index == 0;
              start = gif_packet_bufs[gif_packet_index];
              dst.qw = start;
-@@ -845,7 +845,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -845,7 +879,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
          if (vert_count >= 512) {
              clipped = 2;
              screen = gfx_work_buffer;
@@ -1312,7 +1596,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              Vu0_LoadMatrix(bone);
              uv = ring_menu_storage.projected_uv;
              for (n = vert_count / 3 - 1; n != -1; n--) {
-@@ -904,7 +904,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -904,7 +938,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
              Matrix_Multiply(shadow_bone, shadow, bones[i].mat);
              uv = ring_menu_storage.projected_uv;
              screen = gfx_work_buffer;
@@ -1321,7 +1605,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              Vu0_LoadMatrix(shadow_bone);
              for (n = vert_count - 1; n != -1; n--) {
                  if (screen[0].pad & 0x8000) {
-@@ -934,7 +934,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -934,7 +968,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
  
              if (clipped < vert_count) {
                  strip_count = part->strip_count;
@@ -1330,7 +1614,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
                  dst.qw = gif_packet_bufs[gif_packet_index];
                  *dst.qw++ = tex_tag;
                  dst.pair[1].data = 0x8007F40599307840ULL;
-@@ -966,8 +966,8 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -966,8 +1000,8 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
                      } while (--tri_count != 0);
  
                      strip = src;
@@ -1341,7 +1625,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
                      gif_packet_index = gif_packet_index == 0;
                      dst.qw = gif_packet_bufs[gif_packet_index];
                  } while (--strip_count != 0);
-@@ -975,7 +975,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -975,7 +1009,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
          } else {
              screen = SPR_SHADOW_VERTS;
              clipped = 2;
@@ -1350,7 +1634,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              Vu0_LoadMatrix(bone);
              uv = ring_menu_storage.projected_uv;
              for (n = vert_count / 3 - 1; n != -1; n--) {
-@@ -1015,7 +1015,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -1015,7 +1049,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
              }
  
              bones = surface->bones;
@@ -1359,7 +1643,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              for (n = vert_count % 3 - 1; n != -1; n--) {
                  VU0_PROJECT_Q(screen, point, uv);
                  if ((u32)screen[0].pos_z > 0xFFFFFF ||
-@@ -1065,7 +1065,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -1065,7 +1099,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
  
              if (clipped < vert_count) {
                  strip_count = part->strip_count;
@@ -1368,7 +1652,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
                  VU0_LOAD_STRIP_COLOR(color);
                  for (;;) {
                      tri_count = strip.head->tri_count;
-@@ -1096,7 +1096,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
+@@ -1096,7 +1130,7 @@ void ModelShadow_ProjectOntoSurface(ModelInstance *surface, ModelInstance *caste
                          continue;
                      }
  
@@ -1377,7 +1661,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
                      gif_packet_index = gif_packet_index == 0;
                      start = gif_packet_bufs[gif_packet_index];
                      dst.qw = start;
-@@ -1169,9 +1169,9 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+@@ -1169,9 +1203,9 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
          part_limit = part->vert_count;
          if (part_limit >= 512) {
              screen = gfx_work_buffer;
@@ -1389,7 +1673,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              VU0_LOAD_STRIP_COLOR(color);
              dst.qw = gif_packet_bufs[gif_packet_index];
              do {
-@@ -1190,16 +1190,16 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+@@ -1190,16 +1224,16 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
                  } while (--strip_vertices != 0);
  
                  strip = src;
@@ -1410,7 +1694,7 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
              VU0_LOAD_STRIP_COLOR(color);
              dst.qw = gif_packet_bufs[gif_packet_index];
              for (;;) {
-@@ -1223,8 +1223,8 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
+@@ -1223,8 +1257,8 @@ void ModelShadow_DrawSilhouette(ModelInstance *model) {
                      continue;
                  }
  
@@ -1421,6 +1705,297 @@ index 5b95a9f0fbac9514c7d04a105db95782fcdbd62e..ab9357e76836f26920c1c201b6387910
                  gif_packet_index = gif_packet_index == 0;
                  dst.qw = gif_packet_bufs[gif_packet_index];
                  if (--strip_count == 0) {
+diff --git a/src/game/gfx/native_models.c b/src/game/gfx/native_models.c
+new file mode 100644
+index 0000000000000000000000000000000000000000..f2c728d0b7c55b7a39797329b8049ed2850cfeeb
+--- /dev/null
++++ b/src/game/gfx/native_models.c
+@@ -0,0 +1,285 @@
++/* PC: the game's models said to the native renderer. The bridge (port/game_render) knows none of the game's structs:
++   this file reads them for it. */
++#include "common.h"
++#include "actor.h"
++#include "game_work.h"
++#include "game/core.h"
++#include "game/gfx.h"
++#include "game/item.h"
++#include "game/math.h"
++#include "game/native_models.h"
++#include "gfx/model_matrix.h"
++#include "sdk/libvu0.h"
++#include "sdk/string.h"
++
++/* as many parts as the renderer takes bones; the largest model of the game has 286 */
++enum { MOST_PARTS = 512 };
++
++static const f32 *part_bones[MOST_PARTS];
++static NativePart parts[MOST_PARTS];
++
++static const void *draw_owner;
++static u32 draw_life;
++
++void NativeModel_SetOwner(const void *owner, u32 life) {
++    draw_owner = owner;
++    draw_life = life;
++}
++
++/* The renderer's camera follows world_view_matrix: wherever the game makes it from its two parts, it is said before
++   the next draw. */
++static void NativeModel_UpdateCamera(void) {
++    static sceVu0FMATRIX said;
++
++    if (memcmp(said, world_view_matrix, sizeof(said)) != 0) {
++        memcpy(said, world_view_matrix, sizeof(said));
++        native_camera((NativeMatrix)D_001FF180, (NativeMatrix)D_001FF100);
++    }
++}
++
++static s32 NativeModel_InTable(const ModelInstance *model, const ModelInstance *table, u32 count) {
++    return table != NULL && model >= table && model < table + count;
++}
++
++static const char *NativeModel_Tag(const ModelInstance *model) {
++    if (draw_owner != NULL) {
++        return "particle";
++    }
++
++    if (model == &equipped_weapon_model) {
++        return "weapon";
++    }
++
++    if (stage_control != NULL) {
++        if (NativeModel_InTable(model, stage_model_slots, stage_control->slot_count)) {
++            return "slot";
++        }
++
++        if (NativeModel_InTable(model, stage_prop_model_slots, stage_control->prop_count)) {
++            return "prop";
++        }
++
++        if (NativeModel_InTable(model, stage_actor_model_slots, stage_control->active_slots)) {
++            return "actor";
++        }
++
++        if (NativeModel_InTable(model, stage_item_model_slots, stage_control->item_count)) {
++            return "item";
++        }
++    }
++
++    return "model";
++}
++
++static NativeModel NativeModel_Begin(ModelInstance *model, u32 part_count, s32 context) {
++    NativeModel out = { 0 };
++
++    NativeModel_UpdateCamera();
++    if (part_count > MOST_PARTS) {
++        PORT_FATAL("a model of %u parts", part_count);
++    }
++
++    out.tag = NativeModel_Tag(model);
++    out.owner = draw_owner != NULL ? draw_owner : model;
++    out.life = draw_owner != NULL ? draw_life : model->model_id;
++    out.context = context;
++    out.part_count = part_count;
++    out.bones = part_bones;
++    out.fog[0] = D_001FF330.v[2];
++    out.fog[1] = D_001FF330.v[3];
++
++    return out;
++}
++
++void NativeModel_DrawPacket(ModelInstance *model, u8 *packet, ModelOmdSlot *slots, sceVu0FMATRIX view_mat,
++        sceVu0FMATRIX light_mat, sceVu0FMATRIX color_mat, f32 *fog_vec, f32 *vec0, f32 *vec1) {
++    NativeModel draw;
++    ModelPacketMatrixSlot slot;
++    uptr base;
++    u32 i;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    draw = NativeModel_Begin(model, model->mesh_count, 1);
++    draw.pass = packet == model->omd_packet_end ? 0 : 1;
++    draw.light = (NativeMatrix)light_mat;
++    draw.colours = (NativeMatrix)color_mat;
++    draw.fog[0] = fog_vec[2];
++    draw.fog[1] = fog_vec[3];
++    draw.point_light = vec0;
++    draw.point_colour = vec1;
++    draw.z_bias = view_mat[3][2] - world_view_matrix[3][2];
++    /* the packet itself says which matrix each part takes: the binders wrote their addresses into it */
++    base = (uptr)packet - (model->mesh_count * 0x60 + 0x10);
++    for (i = 0; i < model->mesh_count; i++) {
++        slot.addr = slots[i].offset + base;
++        part_bones[i] = NULL;
++        if (*slot.matrix != 0 && *slot.matrix != EE_WORD(zero_matrix) &&
++                ee_bytes_from(*slot.matrix) >= sizeof(sceVu0FMATRIX)) {
++            part_bones[i] = EE_PTR(const f32 *, *slot.matrix);
++        }
++    }
++
++    native_packet(&draw, slots, packet);
++}
++
++/* The parts of a TP2 or OP2 model, one for each bone. With `mapped` the animation says which part a bone shows. */
++static void NativeModel_CollectParts(ModelInstance *model, s32 mapped, s32 linked) {
++    s32 i;
++    s32 part;
++    const ModelPartDef *def;
++    const ModelOp2Link *link;
++
++    for (i = 0; i < model->part_count; i++) {
++        part = mapped ? model->anim_bank->tracks[model->anim_bank->active_slot][i].part_index : i;
++        memset(&parts[i], 0, sizeof(parts[i]));
++        part_bones[i] = NULL;
++        if (part == 0xFFFF) {
++            continue;
++        }
++
++        def = &model->part_defs[part];
++        parts[i].strips = EE_PTR(const void *, def->strips);
++        parts[i].strip_count = def->strip_count;
++        parts[i].verts = EE_PTR(NativeMatrix, def->verts);
++        parts[i].vert_count = def->vert_count;
++        parts[i].norms = EE_PTR(NativeMatrix, def->norms);
++        parts[i].norm_count = def->norm_count;
++        if (!model->bones[i].hidden) {
++            part_bones[i] = &model->bones[i].mat[0][0];
++        }
++
++        if (linked) {
++            link = &model->op2_extra[part];
++            if (link->vert_count != 0) {
++                parts[i].link_verts = link->vert_count;
++                parts[i].link_norms = link->norm_count;
++                parts[i].link = &model->bones[link->part_id].mat[0][0];
++            }
++        }
++    }
++}
++
++void NativeModel_DrawLitStrips(ModelInstance *model, u32 prim_set) {
++    sceVu0FMATRIX light_mat;
++    sceVu0FMATRIX color_mat;
++    NativeModel draw;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    LightMatrix_Build(model, light_mat, color_mat);
++    draw = NativeModel_Begin(model, model->part_count, 1);
++    draw.light = (NativeMatrix)light_mat;
++    draw.colours = (NativeMatrix)color_mat;
++    NativeModel_CollectParts(model, 1, 1);
++    native_strips_lit(&draw, parts, prim_set);
++}
++
++void NativeModel_DrawEnvironmentStrips(ModelInstance *model, u32 prim_set, u64 environment_tex0) {
++    sceVu0FMATRIX light_mat;
++    sceVu0FMATRIX color_mat;
++    NativeModel draw;
++    s32 i;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    LightMatrix_Build(model, light_mat, color_mat);
++    draw = NativeModel_Begin(model, model->part_count, 1);
++    draw.light = (NativeMatrix)light_mat;
++    draw.colours = (NativeMatrix)color_mat;
++    NativeModel_CollectParts(model, model->render_flags & 1, 1);
++    native_strips_lit(&draw, parts, prim_set);
++    /* (the original draws both passes of a part before the next part: the same picture, as the second only shows
++       where its own part won) */
++    for (i = 0; i < model->part_count; i++) {
++        if (!model->bones[i].environment_mapped) {
++            part_bones[i] = NULL;
++        }
++    }
++
++    draw.pass = 1;
++    native_strips_environment(&draw, parts, environment_tex0);
++}
++
++void NativeModel_DrawColorStrips(ModelInstance *model, f32 *color, u32 prim_clear, u32 prim_set) {
++    NativeModel draw;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    draw = NativeModel_Begin(model, model->part_count, 2);
++    draw.world = (NativeMatrix)model->world_mat;
++    NativeModel_CollectParts(model, 0, 0);
++    native_strips_colour(&draw, parts, color, prim_clear, prim_set);
++}
++
++void NativeModel_DrawProjectedStrips(ModelInstance *model, u32 prim_set) {
++    static const f32 color[4] = { 128.0f, 128.0f, 128.0f, 128.0f };
++    NativeModel draw;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    draw = NativeModel_Begin(model, model->part_count, 2);
++    NativeModel_CollectParts(model, model->render_flags & 1, 1);
++    native_strips_colour(&draw, parts, color, NATIVE_PRIM_BLEND, prim_set);
++}
++
++void NativeModel_DrawSkyStrips(ModelInstance *model, f32 *color, s32 y_offset, u32 prim_set) {
++    NativeModel draw;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    draw = NativeModel_Begin(model, model->part_count, 1);
++    draw.tag = "sky";
++    draw.world = (NativeMatrix)model->world_mat;
++    NativeModel_CollectParts(model, 0, 0);
++    native_strips_sky(&draw, parts, (NativeMatrix)D_001FF100, color, prim_set, y_offset);
++}
++
++void NativeModel_DrawShadow(ModelInstance *surface, ModelInstance *caster, f32 scale, u64 tex0) {
++    sceVu0FMATRIX to_caster;
++    sceVu0FVECTOR delta;
++    NativeModel draw;
++    f32 range;
++    s32 i;
++
++    if (!port_native_on) {
++        return;
++    }
++
++    range = caster->radius + 600.0f;
++    range = range * range;
++    draw = NativeModel_Begin(surface, surface->part_count, 1);
++    draw.tag = "shadow";
++    /* one receiver has many shadows, so a shadow is its caster's */
++    draw.owner = caster;
++    draw.life = caster->model_id;
++    draw.pass = 0x100 + (u32)(surface - stage_linked_model_slots);
++    draw.z_bias = 1000000.0f;
++    NativeModel_CollectParts(surface, 0, 0);
++    for (i = 0; i < surface->part_count; i++) {
++        /* (the original asks neither whether the part is hidden) */
++        part_bones[i] = &surface->bones[i].mat[0][0];
++        Vector_Subtract(delta, surface->bones[i].mat[3], caster->pos);
++        if (range < delta[0] * delta[0] + delta[2] * delta[2]) {
++            part_bones[i] = NULL;
++        }
++    }
++
++    sceVu0RotMatrixY(to_caster, identity_matrix, WRAP_ANGLE(caster->bones[1].rot[1]));
++    sceVu0TransMatrix(to_caster, to_caster, caster->bones[1].local_pos);
++    Matrix_Multiply(to_caster, caster->world_mat, to_caster);
++    sceVu0InversMatrix(to_caster, to_caster);
++    native_strips_shadow(&draw, parts, (NativeMatrix)to_caster, scale, tex0);
++}
 diff --git a/src/game/gfx/tex_ops_a.c b/src/game/gfx/tex_ops_a.c
 index 242f2a8aa95065e86f28eab8266ca313cb229233..30c2f2eaf2ba601485bc9123284a9a1d6ab225be 100644
 --- a/src/game/gfx/tex_ops_a.c
@@ -1573,10 +2148,28 @@ index f80773d613be5472c37ddff2b757c94fbc537c3b..734f6bf24a147b81eeb5386d7562d7e1
      }
  }
 diff --git a/src/game/gfx/vram_copy.c b/src/game/gfx/vram_copy.c
-index 5e989c6d58372d8c4038b50e74f38714a10a98ab..26ee67d8208ad8d870fe0c90a89fe4ffcee76030 100644
+index 5e989c6d58372d8c4038b50e74f38714a10a98ab..13e10bd6b6c330967039f5312ae6a0f6aa4d8729 100644
 --- a/src/game/gfx/vram_copy.c
 +++ b/src/game/gfx/vram_copy.c
-@@ -27,7 +27,7 @@ void GsVram_CopyRectReverse(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s3
+@@ -4,11 +4,17 @@
+ #include "sdk/libgraph.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/native_draw.h"
+ 
+ void GsVram_CopyRectReverse(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width, s32 height,
+         s32 dbp, s32 dbw, s32 dpsm, s32 dst_x, s32 dst_y) {
+     GsAdCursor p;
+ 
++    native_copy(sbp, sbw, src_x, src_y, dbp, dbw, dst_x, dst_y, dpsm, width, height);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     p.word = gs_reverse_copy_packet;
+     *p.word++ = 0x8004;
+     *p.word++ = 0x10004000;
+@@ -27,7 +33,7 @@ void GsVram_CopyRectReverse(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s3
      p.pair[2].data = 2;
      p.pair[2].reg = GS_REG_TRXDIR;
      p.pair = p.pair + 3;
@@ -1585,7 +2178,19 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..26ee67d8208ad8d870fe0c90a89fe4ff
      while ((*D2_CHCR & D_CHCR_STR) || (*GIF_STAT & GIF_STAT_APATH)) {
      }
  }
-@@ -95,7 +95,7 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+@@ -78,6 +84,11 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
+         s32 dbp, s32 dbw, s32 dpsm, s32 dst_x, s32 dst_y) {
+     GsAdCursor p;
+ 
++    native_copy(sbp, sbw, src_x, src_y, dbp, dbw, dst_x, dst_y, dpsm, width, height);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     p.word = gs_copy_packet;
+     *p.word++ = 0x8004;
+     *p.word++ = 0x10004000;
+@@ -95,7 +106,7 @@ void GsVram_CopyRect(s32 sbp, s32 sbw, s32 spsm, s32 src_x, s32 src_y, s32 width
      p.pair[2].data = 2;
      p.pair[2].reg = GS_REG_TRXDIR;
      p.pair = p.pair + 3;
@@ -1595,10 +2200,33 @@ index 5e989c6d58372d8c4038b50e74f38714a10a98ab..26ee67d8208ad8d870fe0c90a89fe4ff
      }
  }
 diff --git a/src/game/gfx/vu1_model_send.c b/src/game/gfx/vu1_model_send.c
-index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bdb37dbd85 100644
+index d7b892619d3d3509679b280ac5439b33c0603233..857ec71ae7daa833f632b1a185b2621edde4d67a 100644
 --- a/src/game/gfx/vu1_model_send.c
 +++ b/src/game/gfx/vu1_model_send.c
-@@ -19,7 +19,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -4,11 +4,22 @@
+ #include "sdk/eeregs.h"
+ #include "game_work.h"
+ #include "game/gfx.h"
++#include "game/native_models.h"
+ 
+ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceVu0FMATRIX light_mat,
+         sceVu0FMATRIX color_mat, f32 *vec0, f32 *vec1, ModelInstance *model) {
+     Vu1PacketCursor p;
+ 
++    if (port_native_on) {
++        ModelPacket_BindBoneMatrices(model);
++        NativeModel_DrawPacket(model, packet, model->omd_slots, view_mat, light_mat, color_mat,
++                stage_control->settings.fog_vec, vec0, vec1);
++    }
++
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     p.word = D_01ADCA20;
+     *p.word++ = 0x10000001;
+     *p.word++ = 0;
+@@ -19,7 +30,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      *p.word++ = 0;
      *p.word++ = 0x6C040000;
      *p.word++ = 0x30000004;
@@ -1607,7 +2235,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -31,7 +31,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -31,7 +42,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      *p.word++ = 0;
      *p.word++ = 0x6C04000C;
      *p.word++ = 0x30000004;
@@ -1616,7 +2244,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -43,7 +43,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -43,7 +54,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      *p.word++ = 0;
      *p.word++ = 0x6C040010;
      *p.word++ = 0x30000004;
@@ -1625,7 +2253,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -55,7 +55,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -55,7 +66,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      *p.word++ = 0;
      *p.word++ = 0x6C010040;
      *p.word++ = 0x30000001;
@@ -1634,7 +2262,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -67,7 +67,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -67,7 +78,7 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      *p.word++ = 0;
      *p.word++ = 0x6C010041;
      *p.word++ = 0x30000001;
@@ -1643,7 +2271,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -79,11 +79,11 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -79,11 +90,11 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      *p.word++ = 0;
      *p.word++ = 0x6C010014;
      *p.word++ = 0x30000001;
@@ -1657,7 +2285,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word = 0;
      while (*D1_CHCR & D_CHCR_STR) {
-@@ -92,8 +92,9 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
+@@ -92,14 +103,25 @@ void ModelPacket_SendToVu1WithVectors(void *packet, sceVu0FMATRIX view_mat, sceV
      ModelPacket_BindBoneMatrices(model);
      FlushCache(0);
      *D1_MADR = 0;
@@ -1668,7 +2296,23 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
  }
  
  void ModelPacket_SendToVu1(
-@@ -110,7 +111,7 @@ void ModelPacket_SendToVu1(
+         void *packet, sceVu0FMATRIX light_mat, sceVu0FMATRIX color_mat, ModelInstance *model) {
+     Vu1PacketCursor p;
+ 
++    if (port_native_on) {
++        ModelPacket_BindBoneMatrices(model);
++        NativeModel_DrawPacket(model, packet, model->omd_slots, world_view_matrix, light_mat, color_mat,
++                D_001FF330.v, NULL, NULL);
++    }
++
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     p.word = D_01ADCBB0;
+     *p.word++ = 0x10000001;
+     *p.word++ = 0;
+@@ -110,7 +132,7 @@ void ModelPacket_SendToVu1(
      *p.word++ = 0;
      *p.word++ = 0x6C040000;
      *p.word++ = 0x30000004;
@@ -1677,7 +2321,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -122,7 +123,7 @@ void ModelPacket_SendToVu1(
+@@ -122,7 +144,7 @@ void ModelPacket_SendToVu1(
      *p.word++ = 0;
      *p.word++ = 0x6C04000C;
      *p.word++ = 0x30000004;
@@ -1686,7 +2330,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000001;
-@@ -134,7 +135,7 @@ void ModelPacket_SendToVu1(
+@@ -134,7 +156,7 @@ void ModelPacket_SendToVu1(
      *p.word++ = 0;
      *p.word++ = 0x6C040010;
      *p.word++ = 0x30000004;
@@ -1695,7 +2339,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word++ = 0;
      *p.word++ = 0x10000002;
-@@ -147,7 +148,7 @@ void ModelPacket_SendToVu1(
+@@ -147,7 +169,7 @@ void ModelPacket_SendToVu1(
      *p.word++ = 0x6C010014;
      *p.row++ = D_001FF330;
      *p.word++ = 0x20000000;
@@ -1704,7 +2348,7 @@ index d7b892619d3d3509679b280ac5439b33c0603233..b5d7269a7e07f68dfa952eea873ca3bd
      *p.word++ = 0;
      *p.word = 0;
      while (*D1_CHCR & D_CHCR_STR) {
-@@ -155,6 +156,7 @@ void ModelPacket_SendToVu1(
+@@ -155,6 +177,7 @@ void ModelPacket_SendToVu1(
  
      ModelPacket_BindBoneMatrices(model);
      FlushCache(0);

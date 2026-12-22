@@ -110,10 +110,57 @@ index fa3328839ce29f544fed74dad2bc2af66e6d9177..e56d0e01a236258ff412bb79d9ca855f
  
  typedef struct {
 diff --git a/src/game/core/display.c b/src/game/core/display.c
-index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c85e10ec68 100644
+index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..701c981c42a74e2dd7e7f19e9f7dc3f4fc384013 100644
 --- a/src/game/core/display.c
 +++ b/src/game/core/display.c
-@@ -66,6 +66,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
+@@ -4,10 +4,22 @@
+ #include "sdk/eekernel.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/native_draw.h"
+ 
+ #define DMA_SPR_BANK_BIT 0x80000000U
+ #define DMA_PHYSICAL_ADDR_MASK 0x7FFFFFFFU
+ 
++/* PC: the native renderer's frame ends and the next begins, with the clear colour and TEST of the buffer that the
++   next is drawn into */
++static void Display_NextNativeFrame(void) {
++    native_frame_end();
++    if (context1_buffer_half != 0) {
++        native_frame_begin(game_dbuff.clear1.rgbaq, game_dbuff.draw1.test, vsync_even_field);
++    } else {
++        native_frame_begin(game_dbuff.clear0.rgbaq, game_dbuff.draw0.test, vsync_even_field);
++    }
++}
++
+ void Display_SwapMainBuffer(void) {
+     void *draw_env;
+ 
+@@ -20,6 +32,7 @@ void Display_SwapMainBuffer(void) {
+ 
+     sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
+     FlushCache(0);
++    Display_NextNativeFrame();
+     sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
+     context1_buffer_half = context1_buffer_half == 0;
+ }
+@@ -42,6 +55,7 @@ void Display_SwapBuffers(void) {
+ 
+     sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
+     FlushCache(0);
++    Display_NextNativeFrame();
+     sceGsSwapDBuff(&game_dbuff, context1_buffer_half);
+     context1_buffer_half = context1_buffer_half == 0;
+     if (context2_buffer_half != 0) {
+@@ -52,6 +66,7 @@ void Display_SwapBuffers(void) {
+ 
+     sceGsSetHalfOffset(draw_env, 0x800, 0x800, (s16)vsync_even_field);
+     FlushCache(0);
++    native_test(2, context2_buffer_half != 0 ? game_dbuff_context2.draw1.test : game_dbuff_context2.draw0.test);
+     sceGsSwapDBuff(&game_dbuff_context2, context2_buffer_half);
+     context2_buffer_half = context2_buffer_half == 0;
+     if (stage_control != NULL && stage_control->settings.profile_display != 0) {
+@@ -66,6 +81,7 @@ void GifDma_SendSprChain(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = addr | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY | D_CHCR_MOD_CHAIN;
@@ -121,7 +168,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
  }
  
  void GifDma_SendNormal(u32 addr, u32 qwc) {
-@@ -75,6 +76,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
+@@ -75,6 +91,7 @@ void GifDma_SendNormal(u32 addr, u32 qwc) {
      *D2_QWC = qwc;
      *D2_MADR = (addr & DMA_PHYSICAL_ADDR_MASK) | DMA_SPR_BANK_BIT;
      *D2_CHCR = D_CHCR_STR | D_CHCR_DIR_FROM_MEMORY;
@@ -129,7 +176,7 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
  }
  
  void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
-@@ -84,6 +86,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
+@@ -84,6 +101,7 @@ void GifDma_SendChainWithTag(u32 addr, u32 qwc) {
  
      *D2_QWC = qwc;
      *D2_MADR = addr & DMA_PHYSICAL_ADDR_MASK;
@@ -139,10 +186,30 @@ index bbe541647d41684ce8a272e15e0054cb2f4dbd7d..c3a8b1dab7ae0daf504014228ec2a0c8
 +    port_dmac_wake(); /* PC: the transfer runs now */
  }
 diff --git a/src/game/core/game_loop_a.c b/src/game/core/game_loop_a.c
-index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dffea655a20 100644
+index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..cb16be0db769ea606ea906477681980c4529d8d5 100644
 --- a/src/game/core/game_loop_a.c
 +++ b/src/game/core/game_loop_a.c
-@@ -26,7 +26,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -4,6 +4,7 @@
+ #include "core/game_loop_a.h"
+ #include "game/core.h"
+ #include "sdk/eekernel.h"
++#include "port/native_draw.h"
+ 
+ void game_loop_a_set_spr_gif_tag(void) {
+     GameLoopASpr *spr = GAME_LOOP_A_SPR;
+@@ -16,6 +17,11 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+         sceVu0FMATRIX light_mat, sceVu0FMATRIX color_mat) {
+     u32 *cursor;
+ 
++    /* PC: the callers say the draw to the native renderer (NativeModel_DrawPacket) */
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = D_01ADC700;
+     *cursor++ = 0x10000001;
+     *cursor++ = 0;
+@@ -26,7 +32,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C040000;
      *cursor++ = 0x30000004;
@@ -151,7 +218,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dff
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -38,7 +38,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -38,7 +44,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C04000C;
      *cursor++ = 0x30000004;
@@ -160,7 +227,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dff
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -50,7 +50,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -50,7 +56,7 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C040010;
      *cursor++ = 0x30000004;
@@ -169,7 +236,7 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dff
      *cursor++ = 0;
      *cursor++ = 0;
      *cursor++ = 0x10000001;
-@@ -62,19 +62,20 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
+@@ -62,24 +68,29 @@ void game_loop_a_send_vif1_light_packet(void *call_addr, sceVu0FMATRIX *view_mat
      *cursor++ = 0;
      *cursor++ = 0x6C010014;
      *cursor++ = 0x30000001;
@@ -193,7 +260,16 @@ index 7daeb2cb3a5d2c8f027bc767cd102ce85424e038..233242db953e4c1a21df60ac6bcc4dff
  }
  
  void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
-@@ -101,6 +102,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
+     u32 *cursor;
+ 
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = D_01ADC890;
+     *cursor++ = 0x10000001;
+     *cursor++ = 0;
+@@ -101,6 +112,7 @@ void game_loop_a_send_vif1_matrix_packet(u32 call_addr, u32 ref_addr) {
      while (*D1_CHCR & D_CHCR_STR) {
      }
  
@@ -245,6 +321,26 @@ index be3c5e48b2790865db729de623d44650b830b0b5..35b7f0abf48e43512a959b8181f2b96b
 +        Memory_ZeroWords(slot, sizeof(Particle) / sizeof(u32));
 +        slot += sizeof(Particle);
 +    } while (slot < end);
+ }
+diff --git a/src/game/core/game_sys.c b/src/game/core/game_sys.c
+index e330cee61189fdfcc31777d66167ec10ccda9405..5a367d7a6dc620997bbf3a4488643a65d01f126d 100644
+--- a/src/game/core/game_sys.c
++++ b/src/game/core/game_sys.c
+@@ -5,6 +5,7 @@
+ #include "actor.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "game/native_models.h"
+ 
+ void stage_model_step_scroll_phase(ModelInstance *model) {
+     u32 phase;
+@@ -63,5 +64,7 @@ void stage_model_draw_alt_pass(ModelInstance *model) {
+     LightMatrix_BuildScaled(model, light_mat, color_mat);
+     ModelPacket_BindAltBoneMatrices(model);
+     sceGsSyncPath(0, 0);
++    NativeModel_DrawPacket(model, model->alt_packet_end, model->omd_slots, view_mat, light_mat, color_mat,
++            stage_control->settings.fog_vec, NULL, NULL);
+     game_loop_a_send_vif1_light_packet(model->alt_packet_end, &view_mat, light_mat, color_mat);
  }
 diff --git a/src/game/core/game_sys5.c b/src/game/core/game_sys5.c
 index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455aacbc8e2 100644

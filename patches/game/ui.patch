@@ -1,8 +1,35 @@
 diff --git a/src/game/ui/hud_draw.c b/src/game/ui/hud_draw.c
-index b636333688bf522f4407cc7b9eed1bfe3b2819a5..a6e15a4f760b37e2164c0a514bf0989cf4c6e3e0 100644
+index b636333688bf522f4407cc7b9eed1bfe3b2819a5..bc99b84a91099dd4bb0f0779c536d7a593520eac 100644
 --- a/src/game/ui/hud_draw.c
 +++ b/src/game/ui/hud_draw.c
-@@ -602,10 +602,10 @@ void Hud_DrawTexturedSprite(
+@@ -10,6 +10,7 @@
+ #include "game/ui.h"
+ #include "game/core.h"
+ #include "game/gfx.h"
++#include "port/native_draw.h"
+ 
+ /* Retail calls this without a prototype and passes only three arguments. */
+ extern void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
+@@ -541,6 +542,18 @@ void Hud_DrawTexturedSprite(
+     s32 i;
+     s32 qwc;
+ 
++    /* PC: without the setup the GS keeps the texture of the draw before */
++    static u64 last_tex0;
++
++    if (setup == 1) {
++        last_tex0 = tex0;
++    }
++
++    native_sprite("hud", color, (const s32(*)[4])verts, last_tex0, tex_uv, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     SPR_GIF_AREA->tex_cursor.qw = gif_packet_bufs[gif_packet_index];
+     if (setup == 1) {
+         GsAdPair *texture;
+@@ -602,10 +615,10 @@ void Hud_DrawTexturedSprite(
          out->rgbaq[3] = color[3];
      }
  
@@ -16,10 +43,30 @@ index b636333688bf522f4407cc7b9eed1bfe3b2819a5..a6e15a4f760b37e2164c0a514bf0989c
      }
  }
 diff --git a/src/game/ui/hud_messages.c b/src/game/ui/hud_messages.c
-index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff038636a5 100644
+index fe6f6e81c69db352f763973c51aa007d057360b8..5bff0858ecede50a012177c786a72759f0a60979 100644
 --- a/src/game/ui/hud_messages.c
 +++ b/src/game/ui/hud_messages.c
-@@ -37,10 +37,10 @@ void Hud_DrawShadedTriangle(s32 colors[][4], s32 coords[][4], u32 prim) {
+@@ -6,6 +6,7 @@
+ #include "sdk/eeregs.h"
+ #include "game/gfx.h"
+ #include "game/ui.h"
++#include "port/native_draw.h"
+ 
+ void Hud_DrawShadedTriangle(s32 colors[][4], s32 coords[][4], u32 prim) {
+     volatile GifCursor *cursor; /* Read the scratchpad cursor before the first coordinate. */
+@@ -15,6 +16,11 @@ void Hud_DrawShadedTriangle(s32 colors[][4], s32 coords[][4], u32 prim) {
+     s32 i;
+     s32 qwc;
+ 
++    native_polygon("hud triangle", (const s32(*)[4])colors, (const s32(*)[4])coords, 3, 0, NULL, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     cursor = &SPR_GIF_AREA->cursor;
+     SPR_GIF_AREA->prim_tag.words[0] = 0x8003;
+     SPR_GIF_AREA->cursor.qw = gif_packet_bufs[gif_packet_index];
+@@ -37,10 +43,10 @@ void Hud_DrawShadedTriangle(s32 colors[][4], s32 coords[][4], u32 prim) {
          out->rgbaq.words[3] = colors[i][3];
      }
  
@@ -32,7 +79,19 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -98,10 +98,10 @@ void Hud_DrawGrayRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alph
+@@ -76,6 +82,11 @@ void Hud_DrawGrayRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alph
+     verts[0].pos_z = 0x124F7F;
+     verts[1].pad = 0;
+     verts[0].pad = 0;
++    native_sprite("hud rectangle", rgba, (const s32(*)[4])verts, 0, NULL, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     area->cursor.qw = gif_packet_bufs[gif_packet_index];
+     area->prim_tag.words[0] = 0x8002;
+     area->prim_tag.words[1] = prim;
+@@ -98,10 +109,10 @@ void Hud_DrawGrayRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 alph
          out->rgbaq.words[3] = rgba[3];
      }
  
@@ -45,7 +104,19 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
          gif_packet_index = gif_packet_index == 0;
      }
  
-@@ -162,11 +162,11 @@ void Hud_DrawSolidRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 col
+@@ -140,6 +151,11 @@ void Hud_DrawSolidRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 col
+     verts[1].pos_z = 0;
+     verts[0].pad = 0;
+     verts[0].pos_z = 0;
++    native_sprite("hud rectangle", rgba, (const s32(*)[4])verts, 0, NULL, prim, 1);
++    if (PORT_NATIVE_ONLY) {
++        return;
++    }
++
+     area->cursor.qw = gif_packet_bufs[gif_packet_index];
+     area->prim_tag.words[0] = 0x8002;
+     area->prim_tag.words[1] = prim;
+@@ -162,11 +178,11 @@ void Hud_DrawSolidRectangle(s32 pos_x, s32 pos_y, s32 width, s32 height, s32 col
          out->rgbaq.words[3] = rgba[3];
      }
  
@@ -59,7 +130,7 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
          gif_packet_index = gif_packet_index == 0;
      }
  
-@@ -280,7 +280,7 @@ static inline void Hud_SendQuadInline(SprGifArea *area, GifTexVertex *first, s32
+@@ -280,7 +296,7 @@ static inline void Hud_SendQuadInline(SprGifArea *area, GifTexVertex *first, s32
      last->st[0] = tex_uv[2];
      last->xyz[3] = verts[0][3];
      buf = buffers[gif_packet_index];
@@ -68,7 +139,7 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
      last->rgbaq[0] = color3[0];
      last->st[1] = uv[1];
      last->rgbaq[1] = color3[1];
-@@ -292,7 +292,7 @@ static inline void Hud_SendQuadInline(SprGifArea *area, GifTexVertex *first, s32
+@@ -292,23 +308,61 @@ static inline void Hud_SendQuadInline(SprGifArea *area, GifTexVertex *first, s32
      last->rgbaq[3] = color3[3];
      if (qwc != 0) {
          /* Retail sends the packet without the void prototype in scope. */
@@ -77,7 +148,63 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
          gif_packet_index = gif_packet_index == 0;
      }
  }
-@@ -361,7 +361,7 @@ void HudMessage_Update(void) {
+ 
++/* PC: what the quad says to the native renderer; 1 when nothing else has to be drawn */
++static s32 Hud_DrawQuadNative(const s32 *color0, const s32 *color1, const s32 *color2, const s32 *color3,
++        s32 verts[][4], u64 tex0, const f32 *tex_uv, u32 prim) {
++    const f32 uv[4][2] = { { tex_uv[0], tex_uv[3] }, { tex_uv[0], tex_uv[1] }, { tex_uv[2], tex_uv[3] },
++        { tex_uv[2], tex_uv[1] } };
++    const s32 *colors[4] = { color0, color1, color2, color3 };
++    s32 corner_colors[4][4];
++    s32 corners[4][4];
++    s32 i;
++
++    if (!port_native_on) {
++        return 0;
++    }
++
++    for (i = 0; i < 4; i++) {
++        memcpy(corner_colors[i], colors[i], sizeof(corner_colors[i]));
++        corners[i][0] = verts[i][0];
++        corners[i][1] = verts[i][1];
++        corners[i][2] = verts[0][2]; /* one Z for all */
++        corners[i][3] = 0;
++    }
++
++    native_polygon("hud quad", (const s32(*)[4])corner_colors, (const s32(*)[4])corners, 4, tex0, uv, prim | 0x300E4000,
++            0);
++
++    return PORT_NATIVE_ONLY;
++}
++
+ void Hud_DrawTexturedQuad(s32 *color, s32 verts[][4], u64 tex0, f32 *tex_uv, u32 prim) {
+     SprGifArea *area = SPR_GIF_AREA;
+-    GifTexVertex *first = Hud_BeginQuadInline(area, tex0, prim);
++    GifTexVertex *first;
++
++    if (Hud_DrawQuadNative(color, color, color, color, verts, tex0, tex_uv, prim)) {
++        return;
++    }
+ 
++    first = Hud_BeginQuadInline(area, tex0, prim);
+     Hud_SendQuadInline(area, first, verts, tex_uv, color, color, color, color);
+ }
+ 
+ void Hud_DrawShadedTexturedQuad(s32 *color0, s32 *color1, s32 *color2, s32 *color3, s32 verts[][4],
+         u64 tex0, f32 *tex_uv, u32 prim) {
+     SprGifArea *area = SPR_GIF_AREA;
+-    GifTexVertex *first = Hud_BeginQuadInline(area, tex0, prim);
++    GifTexVertex *first;
++
++    if (Hud_DrawQuadNative(color0, color1, color2, color3, verts, tex0, tex_uv, prim)) {
++        return;
++    }
+ 
++    first = Hud_BeginQuadInline(area, tex0, prim);
+     Hud_SendQuadInline(area, first, verts, tex_uv, color0, color1, color2, color3);
+ }
+ 
+@@ -361,7 +415,7 @@ void HudMessage_Update(void) {
          if (hud_messages[i].active != 0) {
              msg = &hud_messages[i];
              sprintf(text, "@%1d_%03x%s", msg->fade / 2, msg->color, msg->text);
@@ -87,16 +214,33 @@ index fe6f6e81c69db352f763973c51aa007d057360b8..fcf20421044cba5cfb19da910d7c00ff
                  msg->fade++;
                  if (msg->fade == 16) {
 diff --git a/src/game/ui/menu_particle_draw.c b/src/game/ui/menu_particle_draw.c
-index ea7d9b9a28a410592f892b9d991d8a2700545d18..351e863539032a8193c467edd199bf4d921b186c 100644
+index ea7d9b9a28a410592f892b9d991d8a2700545d18..6d10e9012c736496dc34e9ab3b88da6a8c0cd8a9 100644
 --- a/src/game/ui/menu_particle_draw.c
 +++ b/src/game/ui/menu_particle_draw.c
-@@ -46,14 +46,14 @@ void MenuParticle_DrawAll(void) {
+@@ -3,6 +3,7 @@
+ #include "game/gfx.h"
+ #include "game/math.h"
+ #include "game/ui.h"
++#include "port/native_draw.h"
+ 
+ /* the item units declare the pool through their own particle records, and they include ui.h */
+ extern MenuParticle *menu_particle_pool;
+@@ -36,6 +37,7 @@ void MenuParticle_DrawAll(void) {
+                 if (((screen->pos_x | screen->pos_y) & 0xFFFF0000) == 0 && screen->pos_z >= 0 &&
+                         screen->pos_z <= 0xFFFFFF) {
+                     cursor.point_vert->xyz = *screen;
++                    native_point("menu particle", cursor.point_vert->rgbaq.words, (const s32 *)screen, 0x20204000);
+                     cursor.point_vert++;
+                     screen++;
+                 }
+@@ -46,14 +48,14 @@ void MenuParticle_DrawAll(void) {
              }
          }
  
 -        count = screen - gfx_work_buffer;
+-        if (count != 0) {
 +        count = (s32)(screen - gfx_work_buffer);
-         if (count != 0) {
++        if (count != 0 && !PORT_NATIVE_ONLY) {
              tag_word = gif_packet_bufs[gif_packet_index]->words;
              *tag_word = count | 0x8000;
              /* retail calls it without a prototype in scope */

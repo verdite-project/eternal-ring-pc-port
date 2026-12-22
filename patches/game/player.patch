@@ -315,6 +315,27 @@ index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..c83ab34437472efe434c221e313b3ebe
  
  void Player_DrawDamageFlash(void) {
      GameWork *work = &game_work_state;
+diff --git a/src/game/player/player_motion.c b/src/game/player/player_motion.c
+index 0d5cfe849a788809c3729c0d9eacfffc83bed2a3..a53ade916e393197936e5920e32f14c3dee59c59 100644
+--- a/src/game/player/player_motion.c
++++ b/src/game/player/player_motion.c
+@@ -11,6 +11,7 @@
+ #include "sdk/libgraph.h"
+ #include "sdk/libvu0.h"
+ #include "sdk/string.h"
++#include "game/native_models.h"
+ 
+ void Player_FallToFloor(void) {
+     f32 step;
+@@ -130,6 +131,8 @@ void Player_StepWeaponModel(void) {
+             sceVu0CopyMatrix(view_mat, world_view_matrix);
+             view_mat[3][2] += 2000000.0f;
+             sceGsSyncPath(0, 0);
++            NativeModel_DrawPacket(weapon, weapon->omd_packet_end, weapon->omd_slots, view_mat, light_mat, color_mat,
++                    stage_control->settings.fog_vec, NULL, NULL);
+             game_loop_a_send_vif1_light_packet(
+                     weapon->omd_packet_end, &view_mat, light_mat, color_mat);
+             if ((game_work_state.accessory_flags & ACCESSORY_BURN_EDGE) &&
 diff --git a/src/game/player/player_w37_f2.c b/src/game/player/player_w37_f2.c
 index 42884f14df8f96c8f864484ea080ba92a9d30b15..529833680289a2118e38ee03739ceadf4c067c10 100644
 --- a/src/game/player/player_w37_f2.c

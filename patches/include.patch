@@ -2950,6 +2950,43 @@ index f147d4381c14075fa82090a9a45ee0352dc47fd7..3d2089fa88bc53359bbde00b94aeb443
 +        vu0_sqc2(19, vu_p3, 0); \
 +    } while (0)
  #endif
+diff --git a/include/game/native_models.h b/include/game/native_models.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..f3d0cd53d25766b1b68431ab43ec35ee6adc56b2
+--- /dev/null
++++ b/include/game/native_models.h
+@@ -0,0 +1,31 @@
++/* PC: what the model draw functions say to the native renderer (port/include/port/native_draw.h). Everything returns
++   at once when it is off. */
++#ifndef ER_GAME_NATIVE_MODELS_H
++#define ER_GAME_NATIVE_MODELS_H
++
++#include "common.h"
++#include "actor.h"
++#include "port/native_draw.h"
++
++struct ModelOmdSlot;
++
++/* A draw packet whose matrices are bound (ModelPacket_BindBoneMatrices and its kin): `packet` is the model's
++   omd_packet_end, alt_packet_end or sub_packet_end, `slots` the table that goes with it. view_mat is
++   world_view_matrix, or a copy with more added to its Z. fog_vec's last two are the fog's. vec0 and vec1: the point
++   light and its colour, or NULL. */
++void NativeModel_DrawPacket(ModelInstance *model, u8 *packet, struct ModelOmdSlot *slots, sceVu0FMATRIX view_mat,
++        sceVu0FMATRIX light_mat, sceVu0FMATRIX color_mat, f32 *fog_vec, f32 *vec0, f32 *vec1);
++
++/* The strip functions of the same names. prim_clear and prim_set: what they do to a strip's PRIM (NATIVE_PRIM_*). */
++void NativeModel_DrawLitStrips(ModelInstance *model, u32 prim_set);
++void NativeModel_DrawEnvironmentStrips(ModelInstance *model, u32 prim_set, u64 environment_tex0);
++void NativeModel_DrawColorStrips(ModelInstance *model, f32 *color, u32 prim_clear, u32 prim_set);
++void NativeModel_DrawProjectedStrips(ModelInstance *model, u32 prim_set);
++void NativeModel_DrawSkyStrips(ModelInstance *model, f32 *color, s32 y_offset, u32 prim_set);
++/* The parts of surface within reach of the caster (range_sq, on the ground), as the original picks them. */
++void NativeModel_DrawShadow(ModelInstance *surface, ModelInstance *caster, f32 scale, u64 tex0);
++
++/* Whose draws come next, when many share one model (the particles do); NULL: the model's own again. */
++void NativeModel_SetOwner(const void *owner, u32 life);
++
++#endif
 diff --git a/include/game/save.h b/include/game/save.h
 index 77dd1bf175ee756ba78baf0fc1da9c4ba23e99ea..18ae42ee8b4724eea249cdba4354eeb8e348aa18 100644
 --- a/include/game/save.h
