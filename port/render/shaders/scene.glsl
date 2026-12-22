@@ -72,6 +72,7 @@ const uint FLAG_ONLY_HOLES = 1u;   // the second draw of RENDER_HOLES_KEEP_DEPTH
 const uint FLAG_BLED_LAYER = 2u;   // layer 1: the holes' colour filled from around them
 const uint FLAG_NEAREST = 4u;
 const uint FLAG_CLAMP = 8u;
+const uint FLAG_SMOOTH = 16u;      // Catmull-Rom, not bilinear: RenderStyle2d.smooth
 
 const uint SHADE_LIT = 0u, SHADE_VERTEX = 1u, SHADE_FLAT = 2u, SHADE_ENVIRONMENT = 3u, SHADE_PROJECTED = 4u;
 

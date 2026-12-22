@@ -63,6 +63,10 @@ float render_view_heightening(void);
  * kept until render_shutdown. */
 RenderTexture render_texture_rgba(const uint32_t *texels, int width, int height);
 
+/* The same for a movie's picture, of which there is a new one every time: good for the frame it is drawn in, not looked
+ * for among the others, without mipmaps. All alpha is 128 or less. The images are used again and again. */
+RenderTexture render_texture_picture(const uint32_t *texels, int width, int height);
+
 /* The PS2's texture memory, kept on the CPU only to decode textures from (texmem.h). Blocks and buffer widths are the
  * GS's (256 bytes; 64 pixels). */
 void render_texmem_upload(int block, int buffer_width, int format, int x, int y, int width, int height,
@@ -217,6 +221,7 @@ typedef struct {
     RenderTexture texture;
     bool nearest;
     bool clamp_texture;
+    bool smooth;           /* sharper and smoother than bilinear where the texture is drawn larger (Catmull-Rom) */
     RenderBlend blend;
     float fix;
     bool cut_holes;
