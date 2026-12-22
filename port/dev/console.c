@@ -13,8 +13,8 @@
      set NAME[.I] N     changes one of them
      flag N             world flag N (stage * 64 + number)
      actors, spells     the stage's actors and what is cast, as JSON
-     actor I WHAT N     health N, hurt N (as if the player did it), awake 0|1, ill K N, step N (the function at that distance
-                        from Actor_Update leads it from now on, as the game's own functions have it)
+     actor I WHAT N     health N, hurt N (as if the player did it), struck N (by a spell), awake 0|1, ill K N, step N (the
+                        function at that distance from Actor_Update leads it from now on, as the game's own functions have it)
      card FAULT         the memory card is bad in this way from now on, as --card-fault has it; "ok": no more
      texts              what the last whole frame wrote: x, y, where it ended, y of its end, the letters it has no picture for,
                         and the text with its colours (JSON strings, a byte a letter)
@@ -385,7 +385,7 @@ static void print_spells(void) {
 static char changes[8][64]; /* wait for the game to come to where it takes hits */
 static int change_count;
 
-/* actor I health N, actor I hurt N (as by the player), actor I step N (the function at that distance from Actor_Update,
+/* actor I health N, actor I hurt N (as by the player), actor I struck N (as by a spell), actor I step N (the function at that distance from Actor_Update,
    as the game's own functions queue it), actor I ill K N, actor I awake 0|1 */
 static int change_actor(const char *text, int now) {
     char what[16];
@@ -409,6 +409,9 @@ static int change_actor(const char *text, int now) {
     } else if (strcmp(what, "hurt") == 0) {
         ctrl->hit_damage = ctrl->player_damage = (s16)a;
         ctrl->unk_60 |= 1; /* (a weapon's hit: Collision_CheckWeaponHits) */
+    } else if (strcmp(what, "struck") == 0) {
+        ctrl->hit_damage = ctrl->player_damage = (s16)a;
+        ctrl->mark_expired |= 2; /* (a spell's hit: Spell_CheckHits) */
     } else if (strcmp(what, "awake") == 0) {
         ctrl->active = a != 0;
     } else if (strcmp(what, "ill") == 0 && count == 4 && a >= 0 && a < 8) {

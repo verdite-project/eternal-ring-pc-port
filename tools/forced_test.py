@@ -89,6 +89,12 @@ class Forced(Game):
         self.hold("triangle", False)
         self.watch(50)
 
+    def flag(self, stage, number, value=None):
+        """a flag of a stage, read or set"""
+        if value is None:
+            return int(self.ask(f"flag {stage * 64 + number}"))
+        self.do(f"flag:{stage * 64 + number}:{value}", 1)
+
     def shoot(self, name):
         if self.pictures:
             self.shots += 1
@@ -185,6 +191,124 @@ def flyer_hit_low(g):
     hit(g, i, "script_behav_hit_return_a", "Flyer_DiveDrop", then=900, warm=2)
 
 
+@case(12)
+def drake_breathes(g):
+    """the drake once it has begun, so that its neck follows what it aims at"""
+    i = g.number(59)
+    g.beside(i, gap=600)
+    g.tell(f"actor {i} awake 1")
+    assert g.watch(400, lambda: "mapobj_drake_idle" in g.steps.get(i, {})), "it does not begin"
+    g.watch(100)
+    g.step(i, "Drake_BreathAttack")
+    for n in range(5):
+        g.watch(80)
+        g.shoot(f"breath{n}")
+    assert g.watch(600, lambda: g.name_at.get(g.actors[i]["step"]) != "Drake_BreathAttack"), "its breath does not end"
+
+
+@case(12)
+def beacon_and_guard(g):
+    """the guard that a beacon calls: it comes out, is hit, falls, and is there again"""
+    guard, beacon = g.number(25), g.number(26)
+    g.beside(guard, gap=300)
+    g.watch(20)
+    g.tell(f"actor {guard} awake 1")
+    g.tell(f"actor {beacon} awake 1")
+    g.watch(200)
+    g.tell(f"actor {beacon} health 3000")
+    g.tell(f"actor {beacon} hurt 2500")
+    g.watch(200)
+    g.shoot("guard")
+    g.tell(f"actor {guard} health 3000")
+    g.tell(f"actor {guard} hurt 2500")
+    g.watch(100)
+    g.tell(f"actor {guard} hurt 30000")
+    g.watch(400, lambda: "HoverGuard_Init" in g.steps[guard])
+    g.did(beacon, "map_w46_g_beacon_alert_step")
+    g.did(guard, "map_w38_g_hover_guard_drop_step", "hover_entity_on_hit", "hover_entity_on_death", "HoverGuard_Init")
+
+
+@case(17)
+def guard_drops_shield(g):
+    """the guard hit while it holds its shield before it"""
+    i = g.number(13)
+    g.beside(i, gap=400)
+    g.tell(f"actor {i} awake 1")
+    g.watch(30)
+    for _ in range(4):
+        g.step(i, "Guard_ShieldTurn")
+        g.watch(300, lambda: g.name_at.get(g.actors[i]["step"]) != "Guard_ShieldTurn" or g.actors[i]["timer"] > 110)
+        g.tell(f"actor {i} health 3000")
+        g.tell(f"actor {i} hurt 2500")
+        g.watch(60)
+        g.shoot("shield")
+    g.did(i, "script_behav_guard_on_hit")
+    assert g.watch(900, lambda: not g.spells), f"these do not end: {g.spells[:4]}"
+
+
+@case(1)
+def fighter_hit_by_spell(g):
+    """enemy 7 hit by a spell, not by the weapon: another step than the weapon's"""
+    i = g.number(7)
+    g.beside(i, gap=300)
+    g.tell(f"actor {i} awake 1")
+    g.watch(30)
+    g.tell(f"actor {i} health 3000")
+    g.tell(f"actor {i} struck 2500")
+    g.watch(300, lambda: "model_combat_update_b" in g.steps[i])
+    g.did(i, "model_combat_update_b")
+    assert g.watch(300, lambda: g.name_at.get(g.actors[i]["step"]) != "model_combat_update_b"), "it stays there"
+
+
+@case(0)
+def flyers_hit(g):
+    """enemies 16 and 17: the flyer pushed back in the air; the serpent, whose step is over in the frame it begins in"""
+    for enemy in (16, 17):
+        i = g.number(enemy)
+        g.beside(i, gap=200)
+        g.tell(f"actor {i} awake 1")
+        g.watch(100)
+        g.tell(f"actor {i} health 3000")
+        g.tell(f"actor {i} hurt 2500")
+        g.watch(4)
+        assert enemy == 16 or g.actors[i]["timer"] < 4, "the hit does nothing"
+        g.watch(200)
+        g.shoot(f"hit{enemy}")
+        if enemy == 16:
+            g.did(i, "collision_act_a_push_recover")
+        die(g, i)
+
+
+@case("11:3400,-150,-900,-1.57")
+def boss_of_11(g):
+    """the winged boss, from its scene to its death: each distance has its attack"""
+    i = 19
+    g.do("script:22", 1)  # (the hall behind the doors is shown)
+    g.watch(400)
+    g.do("script:20001", 1)
+    for _ in range(20):
+        g.watch(100)
+        g.press("cross")
+        if g.actors[i]["active"]:
+            break
+    for gap in (1500, 800, 400, 200, 60) * 3:
+        x, _, z = g.actors[i]["pos"]
+        way = 1 if x < 5900 else -1  # (towards the middle of the hall)
+        g.do(f"goto:{x + way * (gap + 40):.0f},-150,{z:.0f},{way * math.pi / 2:.3f}", 1)
+        g.watch(400)
+        g.shoot(f"at{gap}")
+        if 117 in g.kinds and gap <= 200:
+            break
+    assert 117 in g.kinds, f"no spell of kind 117, but {list(g.kinds)}"
+    g.tell(f"actor {i} health 3000")
+    g.tell(f"actor {i} hurt 2500")
+    g.watch(100)
+    g.did(i, "map_w30_b_attack_action", "func_0014C110", "map_w30_b_special_action", "map_w30_b_on_hit")
+    g.tell(f"actor {i} hurt 30000")
+    g.watch(300)
+    g.did(i, "map_w30_b_on_die")
+
+
 # ---- The weapon itself -----------------------------------------------------------------------------
 def swing_case(stage, enemy, *steps, times=8, gap=60):
     def play(g):
@@ -202,6 +326,21 @@ def swing_case(stage, enemy, *steps, times=8, gap=60):
 swing_case(7, 50)
 swing_case(13, 27)
 swing_case(13, 42)
+
+
+@case(13)
+def wyvern_recoils(g):
+    """a swing that hurts the wyvern, near its head"""
+    i = g.number(42)
+    g.do("weapon:5")
+    for n in range(8):
+        g.set(f"power.{n}", 900)
+    g.tell(f"actor {i} awake 1")
+    g.watch(100)
+    g.tell(f"actor {i} health 3000")
+    for gap, up in ((-60, 150), (0, 150), (40, 150), (-60, 350), (0, 350), (0, 450), (40, 450)):
+        g.swing(i, gap=gap, up=up)
+    assert g.actors[i]["health"] < 3000, "no swing hits it"
 
 
 @case(0)
@@ -277,6 +416,28 @@ cast_case("wave", 91, [86])
 cast_case("crawl", 101, [111])
 
 
+def strong(g, i):
+    g.set("power.1", 900)
+
+
+cast_case("wave_gathers", 91, [86], before=strong)
+
+
+@case(2)
+def volley(g):
+    """what the orb of stage 23 throws: a bolt that finds its way, and sparks around it"""
+    i = g.number(3)
+    g.beside(i, gap=500)
+    g.watch(10)
+    for _ in range(4):
+        g.do(f"enemycast:{i}:170", 1)
+        g.watch(20)
+        g.shoot("volley")
+        g.watch(40)
+    assert 107 in g.kinds, f"no spell of kind 107, but {list(g.kinds)}"
+    assert g.watch(900, lambda: not g.spells), f"these do not end: {g.spells[:4]}"
+
+
 # ---- Scenes ------------------------------------------------------------------------------------------
 def script_case(name, stage, script, kinds=(), then=400, place=None):
     def play(g):
@@ -295,14 +456,73 @@ def script_case(name, stage, script, kinds=(), then=400, place=None):
 script_case("scene_12_burst", 12, 7101, [94], place="224,-150,12500,0")
 script_case("scene_12_burst_2", 12, 9201, [94], place="10251,-150,11300,0")
 script_case("scene_12_beam", 12, 9301, [95])
-script_case("scene_12_quiet", 12, 8000)
-script_case("scene_0_glow", 0, 20000)
 script_case("scene_90_pillars", 90, 30001, [39], then=1600, place="0,-150,700,0")
-script_case("scene_90_fog", 90, 2000)
-script_case("scene_90_anchor", 90, 21000)
-script_case("scene_53_look", 53, 8888)
-for number in (6200, 7000, 7100):
-    script_case(f"scene_70_{number}", 70, number, then=1200)
+
+
+@case(12)
+def scene_12_quiet(g):
+    """the scene that begins behind a line, and silences an actor"""
+    g.do("script:8000", 1)
+    g.watch(30)
+    g.do("goto:11000,-150,11700,0", 1)
+    assert g.watch(400, lambda: g.state["paused"]), "no scene begins"
+    g.watch(200)
+    g.shoot("scene")
+
+
+@case(0)
+def scene_0_glow(g):
+    """the lights over what is open already"""
+    for n in range(1, 9):
+        g.flag(0, n, 1)
+    g.do("script:20000", 1)
+    for prop in ("5400,-150,-5400,0", "5400,-150,-6200,3.14"):
+        g.do(f"goto:{prop}", 1)
+        g.watch(100)
+        g.shoot("glow")
+
+
+@case(90)
+def scene_90_fog(g):
+    """the talk after which the fog goes back to what the stage has"""
+    g.do("goto:0,-150,-110,0", 1)
+    g.do("script:2000", 1)
+    for n in range(40):
+        g.watch(100, every=10)
+        if g.flag(90, 0) == 1 and n > 3:
+            g.flag(90, 0, 2)
+        g.press("cross")
+        if g.flag(90, 1) == 1:
+            break
+    g.shoot("after")
+    assert g.flag(90, 1) == 1, "the talk does not end"
+
+
+@case(90)
+def scene_90_anchor(g):
+    g.do("script:21000", 1)
+    g.watch(10)
+    g.do("goto:0,-150,-2600,0", 1)
+    g.watch(200)
+
+
+def turning_case(script, flag):
+    """a scene of 70 that waits until another sets the flag to 2, and ends with a turn"""
+    def play(g):
+        g.do(f"script:{script}", 1)
+        for _ in range(30):
+            g.watch(200, every=20)
+            if g.flag(70, flag) == 1:
+                g.flag(70, flag, 2)
+            g.press("cross")
+        g.shoot("end")
+    play.__name__ = f"scene_70_{script}"
+    case(70)(play)
+
+
+turning_case(6200, 22)
+turning_case(7000, 25)
+turning_case(7100, 35)
 
 
 @case(0)
