@@ -15,6 +15,7 @@
      actors, spells     the stage's actors and what is cast, as JSON
      actor I WHAT N     health N, hurt N (as if the player did it), struck N (by a spell), awake 0|1, ill K N, step N (the
                         function at that distance from Actor_Update leads it from now on, as the game's own functions have it)
+     crowd 1|0          every slot for spells and particles is taken from now on, and free again
      card FAULT         the memory card is bad in this way from now on, as --card-fault has it; "ok": no more
      texts              what the last whole frame wrote: x, y, where it ended, y of its end, the letters it has no picture for,
                         and the text with its colours (JSON strings, a byte a letter)
@@ -29,6 +30,7 @@
 #include "game/core.h"
 #include "game/effect.h"
 #include "game/entity.h"
+#include "game/enemy.h"
 #include "game/gfx.h"
 #include "game/item.h"
 #include "game/libdev.h"
@@ -130,6 +132,7 @@ static const Number numbers[] = {
     {"next_exp", &game_work_state.next_exp, -4, 1},
     {"charge", &game_work_state.ring_charge, -2, 1},
     {"power", game_work_state.elem_power, -2, 8},
+    {"base_power", game_work_state.unk_90, -2, 8}, /* (power is made of it each frame) */
     {"levels", game_work_state.elem_levels, -2, 8},
     {"seen", game_work_state.ring_seen_bits, 4, 4},
     {"walk_bob", &game_work_state.walk_bob, -1, 1},
@@ -367,6 +370,34 @@ static void print_actors(void) {
     printf("]\n");
 }
 
+/* crowd 1: every free slot for spells and particles gets a glow that stays; crowd 0: they go */
+static Spell *crowd[0x200];
+static int crowd_wanted = -1;
+
+static void change_crowd(int more) {
+    static float at[4] = {0, 0, 0, 1}, turn[4] = {0, 0, 0, 1};
+    int count = 0;
+
+    if (more && stage_control != NULL) {
+        for (int i = 0; i < 0x200; i++) {
+            if (crowd[i] == NULL && (crowd[i] = entity_spawn_effect_simple(0x2B, at, turn)) != NULL) {
+                count++;
+            }
+        }
+        for (int i = 0; i < 0x200; i++) { /* (a spell can be gone already whose particle is not) */
+            Particle_Spawn(0x1B, 0xE, at, turn, at, at);
+        }
+        port_log("console: %d spells more: no room for another", count);
+    } else if (!more) {
+        for (int i = 0; i < 0x200; i++) {
+            if (crowd[i] != NULL) {
+                SPELL_AS(crowd[i], SpellEffectState)->remove_flag = 1;
+            }
+            crowd[i] = NULL;
+        }
+    }
+}
+
 static void print_spells(void) {
     printf("> [");
     for (int i = 0, n = 0; i < 0x200; i++) {
@@ -425,6 +456,10 @@ static int change_actor(const char *text, int now) {
 }
 
 void port_console_frame(void) {
+    if (crowd_wanted >= 0) {
+        change_crowd(crowd_wanted);
+        crowd_wanted = -1;
+    }
     for (int i = 0; i < change_count; i++) {
         if (!change_actor(changes[i], 1)) {
             port_log("console: actor %s: not understood", changes[i]);
@@ -524,6 +559,8 @@ static int command(char *line, long long vblank) {
         known = sscanf(rest, "%d %39[^\n]", &down, binding) == 2 && port_window_test_input(binding, down);
     } else if (strcmp(line, "act") == 0) {
         known = timed(rest, port_play_script_add);
+    } else if (strcmp(line, "crowd") == 0) {
+        crowd_wanted = rest[0] == '1';
     } else if (strcmp(line, "actor") == 0) {
         known = change_actor(rest, 0);
     } else if (strcmp(line, "set") == 0) {

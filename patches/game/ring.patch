@@ -1,3 +1,16 @@
+diff --git a/src/game/ring/arc_bolt.c b/src/game/ring/arc_bolt.c
+index ec2f71385ecd6adc6eef61286e2c6f8d0a269f6e..8bf0eb554c8d4f507d89dca9856918af819b5255 100644
+--- a/src/game/ring/arc_bolt.c
++++ b/src/game/ring/arc_bolt.c
+@@ -74,7 +74,7 @@ void ArcBolt_Update(Spell *spell) {
+ 
+             effect_particle_extra.color[1] = length;
+             ring_act_steer_target(spell, &effect_particle_extra);
+-            effect_w29_b_spawn_spell(0x12, spell->pos, spell->rot, spell->attack, spell->flags)
++            Spell_OrSpare(effect_w29_b_spawn_spell(0x12, spell->pos, spell->rot, spell->attack, spell->flags))
+                     ->meta = spell->meta;
+         }
+     }
 diff --git a/src/game/ring/aura_spell.c b/src/game/ring/aura_spell.c
 index 63602196dd68745ecea7bd87082249ae1c366f21..41ea484e8a30cfe86f8764f61fc8d57e38088e7b 100644
 --- a/src/game/ring/aura_spell.c
@@ -32,6 +45,71 @@ index 63602196dd68745ecea7bd87082249ae1c366f21..41ea484e8a30cfe86f8764f61fc8d57e
  
  void AuraSpell_SpawnGlow(Spell *spell, f32 angle, f32 alpha) {
      f32 pos[4];
+diff --git a/src/game/ring/blast_bolt_spell.c b/src/game/ring/blast_bolt_spell.c
+index 1c1e6f9bb875e830fb71994fb19d80c50440d959..6f55121242bdef4fba1b855f2184e8dc0e57c34a 100644
+--- a/src/game/ring/blast_bolt_spell.c
++++ b/src/game/ring/blast_bolt_spell.c
+@@ -46,7 +46,7 @@ void BlastBoltSpell_Update(Spell *spell) {
+     Vector_Copy(effect_last_spawn_pos, spell->pos);
+     effect_spell_state_funcs[0](spell);
+     if (Spell_CheckHits(spell, 2, 1.0f) != 0) {
+-        blast = effect_w29_b_spawn_spell(0x22, spell->pos, spell->rot, spell->attack, spell->flags);
++        blast = Spell_OrSpare(effect_w29_b_spawn_spell(0x22, spell->pos, spell->rot, spell->attack, spell->flags));
+         spell->timer = 1;
+         blast->meta = spell->meta;
+         Sound_StopOrFadeSeSlot(spell->se_slot, 0);
+diff --git a/src/game/ring/bolt_storm_spell.c b/src/game/ring/bolt_storm_spell.c
+index ae7455c0ec5eac0655a213899fe90d162068580e..174005672f6305369ff219659dffc08e7ed9a90a 100644
+--- a/src/game/ring/bolt_storm_spell.c
++++ b/src/game/ring/bolt_storm_spell.c
+@@ -43,7 +43,7 @@ void BoltStormSpell_Update(Spell *spell) {
+             for (i = 0; i < 32; i++) {
+                 rot[0] = (f32)(rand() & 0xFFFF) * (1.0f / 65536.0f) * 3.1415927f + -1.5707964f;
+                 rot[1] = (f32)(rand() & 0xFFFF) * (1.0f / 65536.0f) * 6.2831855f + -3.1415927f;
+-                effect_w29_b_spawn_spell(0x54, spell->pos, rot, spell->attack, spell->flags)->meta =
++                Spell_OrSpare(effect_w29_b_spawn_spell(0x54, spell->pos, rot, spell->attack, spell->flags))->meta =
+                         Spell_GetParamsInline(0x2D);
+             }
+ 
+diff --git a/src/game/ring/fan_bolt.c b/src/game/ring/fan_bolt.c
+index 09e0e086223a87b458395a607878955dad0fe637..7fd69ebfa1ed0157b12fe21445d75615a2a39102 100644
+--- a/src/game/ring/fan_bolt.c
++++ b/src/game/ring/fan_bolt.c
+@@ -41,7 +41,7 @@ void FanBolt_Update(Spell *spell) {
+         if ((hit & 0x200) && target != NULL) {
+             actor = target->actor;
+             effect_particle_extra.unk_00 = actor->height;
+-            effect_w29_b_spawn_spell(6, actor->pos, actor->rot, spell->attack, spell->flags)->meta =
++            Spell_OrSpare(effect_w29_b_spawn_spell(6, actor->pos, actor->rot, spell->attack, spell->flags))->meta =
+                     spell->meta;
+         }
+     } else {
+diff --git a/src/game/ring/fan_spell.c b/src/game/ring/fan_spell.c
+index 74dd9c38b90e2b21773d2b3112caa724c1d3a12a..03c82a440c5e52c2e39bb9d29340f3966f9fd580 100644
+--- a/src/game/ring/fan_spell.c
++++ b/src/game/ring/fan_spell.c
+@@ -23,7 +23,7 @@ void FanSpell_Update(Spell *spell) {
+         rot[1] = spell->rot[1] + (HALF_PI - (f32)(spell->timer >> 3) * (PI / 4.0f));
+         rot[1] += (rot[1] < -PI) ? TWO_PI : ((PI < rot[1]) ? -TWO_PI : 0.0f);
+         rot[0] = spell->rot[0] + PI / 6.0f;
+-        effect_w29_b_spawn_spell(5, spell->pos, rot, spell->attack, spell->flags)->meta =
++        Spell_OrSpare(effect_w29_b_spawn_spell(5, spell->pos, rot, spell->attack, spell->flags))->meta =
+                 spell->meta;
+     }
+ }
+diff --git a/src/game/ring/orb_storm_spell.c b/src/game/ring/orb_storm_spell.c
+index 73fde964685bfe6f2e1c81003c1d1e1cec5662c4..f46d7e44efaea0426d1ed22766b74f2932644cbd 100644
+--- a/src/game/ring/orb_storm_spell.c
++++ b/src/game/ring/orb_storm_spell.c
+@@ -46,7 +46,7 @@ void OrbStormSpell_Update(Spell *spell) {
+             for (i = 0; i < 32; i++) {
+                 rot[0] = (f32)(rand() & 0xFFFF) * (1.0f / 65536.0f) * PI + -HALF_PI;
+                 rot[1] = (f32)(rand() & 0xFFFF) * (1.0f / 65536.0f) * TWO_PI + -PI;
+-                effect_w29_b_spawn_spell(8, spell->pos, rot, spell->attack, spell->flags)->meta =
++                Spell_OrSpare(effect_w29_b_spawn_spell(8, spell->pos, rot, spell->attack, spell->flags))->meta =
+                         Spell_GetParamsInline(4);
+             }
+ 
 diff --git a/src/game/ring/ring_act5.c b/src/game/ring/ring_act5.c
 index 9621c253925e0952d57126c8881bf54d3f61330c..a1c0eb153ad7d6fce5463e4319191f084a958670 100644
 --- a/src/game/ring/ring_act5.c
@@ -214,3 +292,47 @@ index 598abed8a8f1e165ec8402964e1d91acebc01f83..6c250d86dec42b576dabcd7ace3acb4a
  } __attribute__((aligned(8))) RingW49BSpell;
  
  extern const Vec4 D_00356020;
+diff --git a/src/game/ring/spell_motion.c b/src/game/ring/spell_motion.c
+index fc516e9dc69cde628836797ee7d653803a74ecbd..fc9bc4a97f5445f9c94c3c10cc6815b93b936b47 100644
+--- a/src/game/ring/spell_motion.c
++++ b/src/game/ring/spell_motion.c
+@@ -39,7 +39,7 @@ s32 Spell_FallAndSpawnImpact(Spell *spell) {
+ 
+         return 1;
+     case 2:
+-        spawned = effect_w29_b_spawn_spell(0x10, pos, spell->rot, spell->attack, spell->flags);
++        spawned = Spell_OrSpare(effect_w29_b_spawn_spell(0x10, pos, spell->rot, spell->attack, spell->flags));
+         spell->timer = 1;
+         spawned->meta = spell->meta;
+ 
+@@ -48,7 +48,7 @@ s32 Spell_FallAndSpawnImpact(Spell *spell) {
+ 
+     if (Spell_CheckHits(spell, 2, 1.0f) != 0) {
+         spawned =
+-                effect_w29_b_spawn_spell(0x10, spell->pos, spell->rot, spell->attack, spell->flags);
++                Spell_OrSpare(effect_w29_b_spawn_spell(0x10, spell->pos, spell->rot, spell->attack, spell->flags));
+         spell->timer = 1;
+         spawned->meta = spell->meta;
+ 
+@@ -166,7 +166,7 @@ s32 Spell_WanderToTarget(Spell *spell) {
+     if (spell->phase_timer != 0) {
+         Vector_Copy(effect_last_spawn_pos, pos);
+         if (Spell_CheckHits(spell, 2, SPELL_WORK(spell, SpellWorkSeek)->hit_scale) != 0) {
+-            effect_w29_b_spawn_spell(0x10, pos, rot, spell->attack, spell->flags)->meta =
++            Spell_OrSpare(effect_w29_b_spawn_spell(0x10, pos, rot, spell->attack, spell->flags))->meta =
+                     spell->meta;
+ 
+             return 1;
+diff --git a/src/game/ring/target_spell.c b/src/game/ring/target_spell.c
+index e0e1b7a97bbb2955605ffaa98893040f746da07a..7c710df13872fc1550f85dcb6819509ea57d2ec7 100644
+--- a/src/game/ring/target_spell.c
++++ b/src/game/ring/target_spell.c
+@@ -57,7 +57,7 @@ void TargetSpell_SpawnBolts(Spell *spell) {
+         pos[1] = spell->pos[1] - radius * sin_cos_table[pitch];
+         pos[2] = spell->pos[2] - cos_pitch * sin_cos_table[yaw + 0x400];
+         rot[1] -= (rot[1] > PI) ? TWO_PI : ((rot[1] < -PI) ? -TWO_PI : 0.0f);
+-        spawned = effect_w29_b_spawn_spell(0x47, pos, rot, spell->attack, spell->flags);
++        spawned = Spell_OrSpare(effect_w29_b_spawn_spell(0x47, pos, rot, spell->attack, spell->flags));
+         spawned->meta = spell->meta;
+     }
+ }

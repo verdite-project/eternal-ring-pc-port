@@ -20,10 +20,14 @@ import re
 import sys
 
 import watch_names
-from console import Ended, Game
+from console import Ended, Game, effects
 from stage_tour import COMPARE, FINE, WRONG
 
 CASES = {}
+SILENT = (  # (these ask for no sound in the game's code either)
+    "hit_48", "step_30_enemy_stalker_die_fade", "step_50_effect_beam_recover", "step_13_script_behav_guard_turn_wait",
+    "step_7_model_combat_decide_far", "scene_12_burst", "scene_12_burst_2", "scene_12_beam", "scene_12_quiet",
+    "scene_53_look", "scene_70_6200", "scene_70_7000", "scene_70_7100", "scene_90_pillars", "look_level")
 
 
 def case(stage, *options):
@@ -228,21 +232,34 @@ def beacon_and_guard(g):
     g.did(guard, "map_w38_g_hover_guard_drop_step", "hover_entity_on_hit", "hover_entity_on_death", "HoverGuard_Init")
 
 
+def raise_shield(g, i):
+    """the guard's shield step until the shield is up: its count of frames begins anew then"""
+    g.step(i, "Guard_ShieldTurn")
+    before = 0
+    for _ in range(300):
+        g.watch(1, every=1)
+        now = g.actors[i]["timer"]
+        if now < before and before > 40:
+            return
+        before = now
+
+
 @case(17)
 def guard_drops_shield(g):
     """the guard hit while it holds its shield before it"""
     i = g.number(13)
-    g.beside(i, gap=400)
+    g.beside(i, gap=900, side=-0.4)  # (nearer it attacks instead)
     g.tell(f"actor {i} awake 1")
     g.watch(30)
     for _ in range(4):
-        g.step(i, "Guard_ShieldTurn")
-        g.watch(300, lambda: g.name_at.get(g.actors[i]["step"]) != "Guard_ShieldTurn" or g.actors[i]["timer"] > 110)
+        raise_shield(g, i)
         g.tell(f"actor {i} health 3000")
         g.tell(f"actor {i} hurt 2500")
-        g.watch(60)
+        g.watch(20)
         g.shoot("shield")
+        g.watch(40)
     g.did(i, "script_behav_guard_on_hit")
+    assert 29 in g.kinds, f"the shield does not break: {list(g.kinds)}"
     assert g.watch(900, lambda: not g.spells), f"these do not end: {g.spells[:4]}"
 
 
@@ -334,7 +351,7 @@ def wyvern_recoils(g):
     i = g.number(42)
     g.do("weapon:5")
     for n in range(8):
-        g.set(f"power.{n}", 900)
+        g.set(f"base_power.{n}", 900)
     g.tell(f"actor {i} awake 1")
     g.watch(100)
     g.tell(f"actor {i} health 3000")
@@ -416,11 +433,22 @@ cast_case("wave", 91, [86])
 cast_case("crawl", 101, [111])
 
 
-def strong(g, i):
-    g.set("power.1", 900)
-
-
-cast_case("wave_gathers", 91, [86], before=strong)
+@case(2)
+def wave_gathers(g):
+    """the wave of someone strong enough: it stays at what it met, and strikes it dead"""
+    i = g.number(3)
+    g.beside(i, gap=400)
+    g.watch(10)
+    g.do("cast:91", 1)
+    g.watch(4)
+    g.set("base_power.5", 90)  # (a cast puts the ring on, and counts the power anew)
+    for n in range(8):
+        g.watch(60)
+        g.shoot(f"wave{n}")
+    assert g.watch(900, lambda: not g.spells), f"these do not end: {g.spells[:4]}"
+    states = {s for _, _, _, _, _, s in g.kinds[86]}
+    assert {2, 3} <= states, f"the wave had only the states {states}"
+    assert i not in g.actors or g.actors[i]["health"] <= 0, f"actor {i} lives with {g.actors[i]['health']}"
 
 
 @case(2)
@@ -436,6 +464,56 @@ def volley(g):
         g.watch(40)
     assert 107 in g.kinds, f"no spell of kind 107, but {list(g.kinds)}"
     assert g.watch(900, lambda: not g.spells), f"these do not end: {g.spells[:4]}"
+
+
+def full_case(name, rings):
+    """no slot is left for another spell or particle: neither when a ring is cast, nor when its spell wants to be followed
+    by others (retail wrote to the bottom of the memory then)"""
+    def play(g):
+        i = g.number(3)
+        g.tell(f"actor {i} awake 1")
+        for ring in rings:
+            for wait in (0, 4, 16):
+                g.beside(i, gap=300)
+                g.tell(f"actor {i} health 3000")
+                g.watch(8)
+                if wait:
+                    g.do(f"cast:{ring}", 1)
+                    g.watch(wait)
+                g.tell("crowd 1")
+                g.run(2)
+                if not wait:
+                    g.do(f"cast:{ring}", 1)
+                g.run(80)
+                g.tell("crowd 0")
+                g.run(4)
+        g.beside(i, gap=300)
+        assert g.watch(4000, lambda: not g.spells), f"these do not end: {g.spells[:4]}"
+    play.__name__ = name
+    case(2)(play)
+
+
+full_case("full_1", range(1, 34))
+full_case("full_2", range(34, 67))
+full_case("full_3", range(67, 101))
+
+
+@case(17)
+def full_shield(g):
+    """the guard's shield with no room for its spark"""
+    i = g.number(13)
+    g.beside(i, gap=900, side=-0.4)  # (nearer it attacks instead)
+    g.tell(f"actor {i} awake 1")
+    g.watch(30)
+    for _ in range(3):
+        raise_shield(g, i)
+        g.tell("crowd 1")
+        g.run(2)
+        g.tell(f"actor {i} health 3000")
+        g.tell(f"actor {i} hurt 2500")
+        g.run(60)
+        g.tell("crowd 0")
+        g.run(4)
 
 
 # ---- Scenes ------------------------------------------------------------------------------------------
@@ -457,6 +535,8 @@ script_case("scene_12_burst", 12, 7101, [94], place="224,-150,12500,0")
 script_case("scene_12_burst_2", 12, 9201, [94], place="10251,-150,11300,0")
 script_case("scene_12_beam", 12, 9301, [95])
 script_case("scene_90_pillars", 90, 30001, [39], then=1600, place="0,-150,700,0")
+
+script_case("scene_53_look", 53, 8888)  # (its script is on the disc, but nothing there starts it)
 
 
 @case(12)
@@ -536,7 +616,11 @@ def run(options, name, names):
     stage, more, function = CASES[name]
     folder = pathlib.Path(options.out) / name
     also = options.also.split()
-    env = COMPARE if "--compare" in also else None
+    env = dict(COMPARE) if "--compare" in also else {}
+    record = (folder / "sound.rec").resolve()
+    if options.sounds:
+        folder.mkdir(parents=True, exist_ok=True)
+        env["ER_AUDIO_RECORD"] = str(record)
     problems = []
     g = None
     try:
@@ -544,12 +628,21 @@ def run(options, name, names):
                     names=names, renderer=options.renderer, env=env, timeout=options.timeout) as g:
             g.pictures = options.renderer != "none"
             g.begin()
+            begun = g.vblank
             function(g)
     except (Ended, AssertionError, StopIteration, ValueError) as wrong:
         problems.append(f"{type(wrong).__name__}: {wrong}")
     if g is not None:
         problems += [line for line in g.log if WRONG.search(FINE.sub("", line))][:12]
-    return name, problems
+    heard = ""
+    if options.sounds and not problems:
+        asked = [(bank, effect) for vblank, bank, effect in effects(options.exe, options.disc, record) if vblank > begun]
+        heard = f"  {len(asked)} effects asked for, {len(set(asked))} different"
+        if not asked and name not in SILENT:
+            problems.append("no sound is asked for")
+        for file in (record, record.with_suffix(".txt")):  # (the disc's banks are in it)
+            file.unlink()
+    return name, problems, heard
 
 
 def main():
@@ -561,15 +654,16 @@ def main():
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--renderer", default="none")
     parser.add_argument("--also", default="")
+    parser.add_argument("--sounds", action="store_true", help="also record what is asked of the sound: something must be")
     parser.add_argument("--timeout", type=int, default=120)
     options = parser.parse_args()
     names = watch_names.functions(options.exe)
     chosen = [n for n in CASES if not options.only or any(re.fullmatch(p, n) for p in options.only.split(","))]
     bad = 0
     with concurrent.futures.ThreadPoolExecutor(min(options.jobs, 3)) as pool:
-        for name, problems in pool.map(lambda n: run(options, n, names), chosen):
+        for name, problems, heard in pool.map(lambda n: run(options, n, names), chosen):
             bad += bool(problems)
-            print(f"{'BAD ' if problems else 'ok  '} {name}")
+            print(f"{'BAD ' if problems else 'ok  '} {name}{heard}")
             for line in problems:
                 print("      " + line)
     print(f"{len(chosen) - bad} of {len(chosen)} well")

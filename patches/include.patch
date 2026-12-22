@@ -704,6 +704,18 @@ index edef05466e838e5e48c22c38b894407bfdcd4ae5..54755a809d7b8bec523deeb195fcf751
  void TextLog_Printf(char *format, ...);
  void TextLog_Flush(void);
  void TextLog_SetColor(s32 *color);
+diff --git a/include/game/effect.h b/include/game/effect.h
+index 0314a70e2788f604105f5faeaaf224f6bd9cc6db..fbe2c4d94f3ffd060e3b049d3bd729a9f05ff4b5 100644
+--- a/include/game/effect.h
++++ b/include/game/effect.h
+@@ -172,6 +172,7 @@ void effect_w29_b_init_actor_target(
+         ActorAttack *attack, DamageTarget *target, ActorCtrl *actor_slot);
+ void effect_w29_b_init_player_target(ActorAttack *attack, DamageTarget *target);
+ Spell *effect_w29_b_spawn_spell(s16 spell_id, f32 *pos, f32 *rot, ActorAttack *attack, u32 flags);
++Spell *Spell_OrSpare(Spell *spell); /* PC */
+ void effect_emit_b_ring_init(Spell *spell);
+ void effect_emit_b_ring_update(Spell *spell);
+ void effect_emit_b_trail_init(Spell *spell);
 diff --git a/include/game/enemy.h b/include/game/enemy.h
 index 0ce8c8c115a2482c899bb9415c506e3cc953ea57..76d0bb1c98f3efe12b88830c73abda92bdfe910e 100644
 --- a/include/game/enemy.h

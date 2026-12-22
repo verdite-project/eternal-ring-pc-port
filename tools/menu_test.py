@@ -15,12 +15,11 @@ import concurrent.futures
 import pathlib
 import re
 import shutil
-import subprocess
 import sys
 import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from console import Ended, Game  # noqa: E402
+from console import Ended, Game, effects  # noqa: E402
 
 GEMS = range(1, 27)
 BAD = re.compile(r"runtime error|AddressSanitizer|--float-check:|\bERROR\b|FATAL|crashed|bad place|script faults [0-9]*[1-9]")
@@ -1525,24 +1524,6 @@ def states_in_menus(c):
 
 
 # ---- What is heard -----------------------------------------------------------------------------------------------------
-def effects(c, record):
-    """(vblank, bank, effect) of each one the game asked for, by the recording played again (docs/SOUND.md)"""
-    exe = pathlib.Path(c.args.exe).resolve()
-    log, out, vblank = record.with_suffix(".txt"), [], 0
-    replay = exe.with_name("sound_replay" + exe.suffix)
-    if not replay.exists():  # (where CMake puts it when the build is not a preset's)
-        replay = exe.parent / "port/audio" / replay.name
-    subprocess.run([str(replay), str(c.args.disc), str(record), "--log", str(log)],
-                   stdout=subprocess.DEVNULL, check=True)
-    for line in open(log):
-        word = line.split()
-        if word[0] == "vblank":
-            vblank = int(word[2])
-        elif word[0] == "on":
-            out.append((vblank, int(word[3]), int(word[4])))
-    return out
-
-
 @case
 def menu_sounds(c):
     """a press that does something is heard: a move, a yes or a no; one marked - does nothing and is not"""
@@ -1571,7 +1552,7 @@ def menu_sounds(c):
                 pressed.append((g.vblank, key))
                 g.press(key.strip("-"), then=50)
             pressed.append((g.vblank, ""))
-        asked = effects(c, record)
+        asked = effects(c.args.exe, c.args.disc, record)
         for i, ((at, key), (until, _)) in enumerate(zip(pressed, pressed[1:])):
             want = [] if key[0] == "-" else [heard[key]]
             c.same([e for v, bank, e in asked if at <= v < until and bank == 0], want, f"{name}, press {i}, {key}")

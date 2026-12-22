@@ -9,6 +9,17 @@ index a75ac93c01574a447b8fe60a22079b496b74f8c0..9d0f26680b581fcb14ae50350c888352
 +
 +    return NULL; /* PC: retail set no value for a kind that does not exist */
  }
+diff --git a/src/game/script/script_behav5.c b/src/game/script/script_behav5.c
+index b2c79a6f622e9d8e12b73c3bf73c281774b84e45..66e4a20905f348498871c16c3fee3cc981584b0b 100644
+--- a/src/game/script/script_behav5.c
++++ b/src/game/script/script_behav5.c
+@@ -77,5 +77,5 @@ Spell *script_behav_drop_shield(ActorCtrl *ctrl, f32 y_offset) {
+ }
+ 
+ void script_behav_drop_shield_zero(ActorCtrl *ctrl) {
+-    SPELL_AS(script_behav_drop_shield(ctrl, 0.0f), ScriptBehavEffect)->param_30 = 0.0f;
++    SPELL_AS(Spell_OrSpare(script_behav_drop_shield(ctrl, 0.0f)), ScriptBehavEffect)->param_30 = 0.0f;
+ }
 diff --git a/src/game/script/script_vm.c b/src/game/script/script_vm.c
 index 10e8ac38f83616e654980dab8b2f34abf9d7f9c1..b6967ed3c3871b47da4ca626f06a832280c2687c 100644
 --- a/src/game/script/script_vm.c
