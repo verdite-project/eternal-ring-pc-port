@@ -174,3 +174,27 @@ index 5059de1f7eb19d8d136e8182b042129b1f4d805b..02759abc5dce525830d34fb0448a984e
      debug_tune_f32_default(entity_tuner_fields, 0xB);
      actor->rot[0] = (D_0035C490 * rad_scale) / 180.0f;
      actor->rot[1] = (D_0035C494 * rad_scale) / 180.0f;
+diff --git a/src/game/entity/entity_ctrl.c b/src/game/entity/entity_ctrl.c
+index 48c03886d7befd7f34a1e486d49f0c85dfd4ee13..be092c468130665369869fe241b0c43f97ddb2ea 100644
+--- a/src/game/entity/entity_ctrl.c
++++ b/src/game/entity/entity_ctrl.c
+@@ -7,14 +7,16 @@
+ #include "game/math.h"
+ #include "game/effect.h"
+ 
+-// match: caller omits trailing s32 arg to match callsite register allocation
+-extern void entity_w31_a_get_bone_pos_and_angles(f32 *out_pos, f32 *out_rot, ModelInstance *actor);
++/* PC: retail's call names no bone (its own caller's $a3 went over). Nothing calls this function; bone 0, the root, is
++   the port's choice. */
++extern void entity_w31_a_get_bone_pos_and_angles(
++        f32 *out_pos, f32 *out_rot, ModelInstance *actor, s32 bone_idx);
+ 
+ void *entity_ctrl_spawn_effect_at_actor(ActorCtrl *ctrl, u16 effect_id, s32 flag) {
+     f32 pos[4];
+     f32 rot[4];
+ 
+-    entity_w31_a_get_bone_pos_and_angles(pos, rot, ctrl->actor);
++    entity_w31_a_get_bone_pos_and_angles(pos, rot, ctrl->actor, 0);
+ 
+     return Actor_SpawnSpell(ctrl, effect_id, flag, pos, rot);
+ }

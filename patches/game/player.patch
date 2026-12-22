@@ -29,6 +29,30 @@ index b188e76f196b7d29de8098132518c877ed97c260..790f9df8dc17cd7a2e7191083f7dddc3
                          direction.vec, hit_distance);
                  if (COLLISION_RESULT->hit != 0) {
                      hit_distance = COLLISION_DISTANCE;
+diff --git a/src/game/player/player_act2.c b/src/game/player/player_act2.c
+index a78997c797d50c96fccca72f5a4ff0fd536d144e..084de82c88939adfd6402b3e6b19c302e9172741 100644
+--- a/src/game/player/player_act2.c
++++ b/src/game/player/player_act2.c
+@@ -8,8 +8,8 @@
+ #include "game/player.h"
+ #include "game/ring.h"
+ 
+-// match: caller omits SpellProjectile * arg, passing spell implicitly in $a0
+-extern s32 player_w40_c_check_target_hit(void);
++/* PC: retail's call names no argument; $a0 still holds the spell */
++extern s32 player_w40_c_check_target_hit(Spell *spell);
+ 
+ void player_spell_orb_init(Spell *spell) {
+     Spell *preset;
+@@ -42,7 +42,7 @@ void player_spell_orb_update(Spell *spell) {
+     ActorCtrl *owner;
+ 
+     team = (spell->flags & 0x300) >> 8;
+-    step_result = player_w40_c_check_target_hit();
++    step_result = player_w40_c_check_target_hit(spell);
+     ring_cast_e_orbit_follow_b(spell, step_result);
+     if (step_result == 2) {
+         ring_cast_e_detonate_target(spell);
 diff --git a/src/game/player/player_frame.c b/src/game/player/player_frame.c
 index 002c04f4a2a5976300f11dc8e6af1086d32a0bcf..8b80297c27430c6d349c69b820a94d5b83971da5 100644
 --- a/src/game/player/player_frame.c

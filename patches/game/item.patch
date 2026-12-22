@@ -1,20 +1,19 @@
 diff --git a/src/game/item/inventory_add.c b/src/game/item/inventory_add.c
-index 242db07701c75264c00f155d095665365372294d..4d80fa053f1ee5a615a49d946b8cab53f32444aa 100644
+index 242db07701c75264c00f155d095665365372294d..07ee1e9b5ac0b8c2732785f9a9bea9b1a2e1451c 100644
 --- a/src/game/item/inventory_add.c
 +++ b/src/game/item/inventory_add.c
-@@ -6,8 +6,9 @@
+@@ -6,8 +6,8 @@
  
  /* Adds count (negative to take) to the stock of item_id: items below 200, rings below 300,
     ring stock below 500 (also marking the ring seen) and magic levels above, each held between
 -   0 and 99. An item or ring that runs out is deselected. For rings the cap of 99 is written
 -   at the unadjusted id, as retail does. */
-+   0 and 99. An item or ring that runs out is deselected. */
-+/* PC: retail wrote the cap of 99 for weapons and rings at the unadjusted id, 200 or 300 places past the one that is full:
-+   that one went on to 127 and then to nothing, and something else became 99 */
++   0 and 99. An item or ring that runs out is deselected. PC: the cap of 99 is written to
++   the ring's own count. Retail writes it at the unadjusted id, into other counts, and a ring's count passes 127. */
  void Inventory_AddItem(s32 item_id, s32 count) {
      s32 slot;
      u8 reserved[0x10]; /* unused; retail reserves the frame */
-@@ -34,7 +35,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
+@@ -34,7 +34,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
          }
  
          if (ring_icon_flags[slot] >= 99) {
@@ -23,7 +22,7 @@ index 242db07701c75264c00f155d095665365372294d..4d80fa053f1ee5a615a49d946b8cab53
          }
      } else if (item_id < 500) {
          slot = item_id - 300;
-@@ -45,7 +46,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
+@@ -45,7 +45,7 @@ void Inventory_AddItem(s32 item_id, s32 count) {
          }
  
          if (ring_owned_counts[slot] >= 99) {
@@ -33,21 +32,31 @@ index 242db07701c75264c00f155d095665365372294d..4d80fa053f1ee5a615a49d946b8cab53
      } else {
          slot = item_id - 500;
 diff --git a/src/game/item/item_act_h.h b/src/game/item/item_act_h.h
-index a2dd62685bb36b754eb8e442d4b9c6a367ed6fd7..e6507d8f71ce86b6c01a29aa6fe9a2736ff395b3 100644
+index a2dd62685bb36b754eb8e442d4b9c6a367ed6fd7..23d4b86921ae0b846518e5875b6d243c01ac34ec 100644
 --- a/src/game/item/item_act_h.h
 +++ b/src/game/item/item_act_h.h
-@@ -28,5 +28,5 @@ extern char item_format_text_buf[];
+@@ -27,6 +27,6 @@ extern char item_format_text_buf[];
+ 
  void item_act_h_step_particle_lerp(ItemActHParticle *particle);
  void item_act_h_step_particle_fall(ItemActHParticle *particle);
- void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b);
+-void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b);
 -void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b);
++void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text);
 +void item_act_h_draw_text_fmt_b(s32 pos_x, s32 pos_y, const char *text, ...);
  #endif
 diff --git a/src/game/item/item_act_h3.c b/src/game/item/item_act_h3.c
-index ced432a79cce480bc94eedef213a7dd5011e66b2..b928c5ccd2c3308e4e345628c0cbf50cf4c87793 100644
+index ced432a79cce480bc94eedef213a7dd5011e66b2..f5b64724878bfbbdc07c20af098272a061759835 100644
 --- a/src/game/item/item_act_h3.c
 +++ b/src/game/item/item_act_h3.c
-@@ -10,8 +10,9 @@ void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b) {
+@@ -5,13 +5,15 @@
+ #include "game/item.h"
+ #include "game/ui.h"
+ 
+-void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, s32 val_a, s32 val_b) {
+-    sprintf(item_format_text_buf, D_0035C340, val_a, val_b);
++/* PC: a pointer, as every caller passes it, and nothing after it: the format takes one string */
++void item_act_h_draw_text_fmt_a(s32 pos_x, s32 pos_y, const char *text) {
++    sprintf(item_format_text_buf, D_0035C340, text);
      Hud_DrawText(pos_x, pos_y, item_format_text_buf);
  }
  
