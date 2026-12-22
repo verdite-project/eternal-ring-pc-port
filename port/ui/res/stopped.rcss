@@ -18,7 +18,7 @@
 }
 
 #log {
-	height: 410dp;
+	height: 362dp;
 	padding: 10dp 14dp;
 	text-align: left;
 	font-size: 15dp;

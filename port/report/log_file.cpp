@@ -160,6 +160,8 @@ extern "C" int port_log_file_start(const char *folder) {
     return 1;
 }
 
+extern "C" int port_log_file_running(void) { return running; }
+
 extern "C" void port_log_file_add(const char *line) { write_line(line, false); }
 
 extern "C" void port_log_file_last_words(void) { last_words = true; }

@@ -49,6 +49,10 @@ void port_window_resize(int width, int height);
 void port_window_quit(void);
 /* 1: SDL has been told to use a driver that shows nothing (a test): nobody would click a box or a page away. */
 int port_window_unseen(void);
+/* The screens, the window, the sound's device and the controllers, a line each, for a problem report */
+void port_window_describe(char *out, size_t size);
+/* A web page or a folder (file://) opened by the system: 1 when it is. Never in a run nobody sees (port_window_unseen). */
+int port_window_open_link(const char *link);
 /* A last word to the player before the program ends: in a box over the window, in the log without a visible one. */
 void port_window_say(const char *text);
 /* The same before there is a window too, and not logged: for a player's PORT_FATAL (port/host.h) */

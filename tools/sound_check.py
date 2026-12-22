@@ -76,6 +76,20 @@ def scenes(args):
         # two bosses, the talk with the people of the town, the scenes of the altar and of the night
         "story": (62000, ["--skip-movies", "--invincible", "--route", story, "--press", "330:up", "--press", "400:cross"]),
     }
+    # the last fights, and the ending with its voices and both movies up to the title (tools/routes/finale has them all)
+    ready = ["safe on", "do give:324", "do give:208", "do weapon:208"]
+    fight = ["ring 1 324", "until free = 1 within 20000"]
+    for name, frames, start, lines in (
+            ("boss_22", 8000, "21:0", [*ready, "stage 21", "level 41", "do stage:22:0", "stage 22", *fight,
+                                       "until awake1 = 1 within 3000", "boss 1 within 20000", "wait 900", "end"]),
+            ("boss_23", 30000, "21:0", [*ready, "stage 21", "level 42", "do stage:23:0", "stage 23", *fight,
+                                        "until awake2 = 1 within 3000", "boss 2 within 30000",
+                                        "until flag21.5 = 9 within 30000", "wait 600", "end"]),
+            ("boss_53", 30000, "53:0,1650,11000,3.14", [*ready, "stage 53", "level 50", *fight, "boss 0 within 40000",
+                                                        "wait 300", "end"]),
+            ("ending", 19500, "5", ["stage 5", f"do flag:{23 * 64 + 6}:1", "do stage:21:2", "stage 21", "wait 40000"])):
+        found[name] = (frames, ["--start-stage", start, *(["--skip-movies"] if name != "ending" else []), "--route",
+                                Route(lines)])
     # the same as "changes" in real time, on SDL's dummy device, with pictures between the game's frames if there is a GPU
     found["live"] = (found["changes"][0], [*found["changes"][1], *args.live.split()])
     listing = argparse.Namespace(exe=str(args.exe), disc=str(args.disc), out=str(args.out))
@@ -91,9 +105,11 @@ def scenes(args):
 
 
 class Route:
-    """the first steps of the story (tools/routes/story) in one run, without the saves between them"""
-    def __init__(self):
-        self.lines = []
+    """lines of a route; by default the first steps of the story (tools/routes/story) in one run, without the saves"""
+    def __init__(self, lines=None):
+        self.lines = list(lines or [])
+        if lines:
+            return
         for path in sorted((TOOLS / "routes/story").glob("0[1-6]*.txt")):
             self.lines += [line for line in path.read_text(encoding="utf-8").splitlines()
                            if line.strip() not in ("end", "save 0")]

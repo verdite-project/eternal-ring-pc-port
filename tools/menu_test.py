@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import time
+import zipfile
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from console import Ended, Game  # noqa: E402
@@ -1438,8 +1439,8 @@ def keep_and_return(c, g, name, away):
     c.same(different, {}, f"{name}: the game's numbers")
     c.same(g.shown(), texts, f"{name}: the page")
     c.texts(g, f"state-{name}", overlap=None)
-    c.check(not (g.folder / "data" / "quick_saves").exists() or
-            not list((g.folder / "data" / "quick_saves").rglob("*.er*")), f"{name}: a quick save was written")
+    c.check(not (g.folder / "data" / "quicksaves").exists() or
+            not list((g.folder / "data" / "quicksaves").rglob("*.er*")), f"{name}: a quick save was written")
 
 
 @case
@@ -1575,6 +1576,35 @@ def menu_sounds(c):
         for i, ((at, key), (until, _)) in enumerate(zip(pressed, pressed[1:])):
             want = [] if key[0] == "-" else [heard[key]]
             c.same([e for v, bank, e in asked if at <= v < until and bank == 0], want, f"{name}, press {i}, {key}")
+
+
+@case
+def report(c):
+    """the port's menu, Make a Report: what is in the zip, of a moment in play and of one in a shop"""
+    for name, there in (("play", True), ("shop", False)):
+        with c.game("--start-stage", 5, part=name, env={"ER_REPORT_NO_OPEN": "1"}) as g:
+            g.begin()
+            if not there:
+                open_shop(c, g, 5)
+            for key in ("player_menu", "menu.page.report", "menu.confirm"):
+                g.tell(f"key {key}")
+            folder = g.folder / "data" / "reports"
+            zips = []
+            for _ in range(60):
+                g.run(10)
+                zips = list(folder.glob("*.zip.url.txt"))
+                if zips:
+                    break
+            if not zips:
+                c.check(False, f"{name}: no report")
+                continue
+        with zipfile.ZipFile(str(zips[0])[:-len(".url.txt")]) as report:
+            files = {file: report.read(file) for file in report.namelist()}
+        want = {"README.txt", "system.txt", "environment.txt", "game.txt", "not-here.txt"}
+        c.same(set(files), want | ({"saves/quick-now.erquick"} if there else set()), f"{name}: what is in it")
+        c.check(b"Where: Stage 5 (" in files["game.txt"], f"{name}: where: {files['game.txt'][:80]}")
+        c.same(b"No quick save of this moment: a menu is open" in files["not-here.txt"], not there, f"{name}: what is not")
+        c.same(list(folder.glob("*.parts")), [], f"{name}: nothing is left over")
 
 
 def where(c, g, text):

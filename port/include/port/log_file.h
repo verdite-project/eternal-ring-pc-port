@@ -14,6 +14,8 @@ extern "C" {
 
 /* From here on: 1, or 0 when nothing can be written there (stderr stays as it was) */
 int port_log_file_start(const char *folder);
+/* 1 from the start to the end */
+int port_log_file_running(void);
 /* A line that was written before the start, for the file alone */
 void port_log_file_add(const char *line);
 /* The last lines are in the file, and stderr is its own again. At the exit by itself; a crash calls it, on any thread. */

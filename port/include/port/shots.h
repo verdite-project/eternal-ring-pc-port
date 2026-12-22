@@ -9,6 +9,8 @@ int port_shots_options(const char *dir, const char *sizes);
 int port_shots_on(void);
 /* The first size asked for; 0 x 0 when this run makes none. */
 void port_shots_first_size(int *width, int *height);
+/* The game's newest picture as a PNG, 720 lines at most and without the menu, for a problem report: 1 when written */
+int port_shots_newest(const char *path);
 /* Writes DIR/<name>_<W>x<H>.png for each size. */
 void port_shots_take(const char *name);
 
