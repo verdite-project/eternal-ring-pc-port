@@ -760,7 +760,7 @@ static void test_save_state(void) {
     state_picture();
     PIXEL(150, 75, 200, 0, 0);
     /* the renderer started again with that kept frame */
-    CHECK(render_restart(), "the renderer starts again");
+    CHECK(render_restart(NULL), "the renderer starts again");
     bridge_models_lost();
     bridge_state_lost();
     state_picture();

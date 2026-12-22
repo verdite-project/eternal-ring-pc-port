@@ -319,9 +319,14 @@ typedef enum {
 RenderShown render_show(const RenderShow *show);
 /* Whether the window shows every picture it is given, one a refresh, rather than the newest. */
 bool render_window_queues(void);
-/* Starts again on the same window after RENDER_LOST, with nothing else in render_* running. Texture memory is as it was;
- * meshes, textures and frames are gone. False: this machine's graphics do not come back. */
-bool render_restart(void);
+/* Starts again on the same window after RENDER_LOST, with nothing else in render_* running; on `gpu` (a name, which has to
+ * stay), or NULL for the same as before. Texture memory is as it was; meshes, textures and frames are gone. False: it does
+ * not start; another may, by calling this again. */
+bool render_restart(const char *gpu);
+/* What the graphics card did when it was lost, for "The graphics card ...": to be asked before render_restart. */
+const char *render_lost_to(void);
+bool render_lost_for_memory(void);
+bool render_lost_to_itself(void); /* neither memory nor the window: the card or its driver */
 /* Whether this machine draws at all, and does not only say that it can: a picture as play draws them (the settings' size
  * and samples, the 2D and the 3D), looked at and forgotten; and every pipeline is made. Before the first frame of the
  * game's, or after render_restart. False: render_restart or render_shutdown. */
@@ -354,7 +359,7 @@ typedef struct {
 } RenderStats;
 
 void render_stats(RenderStats *stats);
-/* The GPU in use, and the names of all that could be: returns how many there are, fills in at most `room`. */
+/* The GPU in use, and (also when none started) the names of all that could be: returns how many there are, fills in at most `room`. */
 const char *render_gpu_name(void);
 bool render_gpu_is_the_processors(void); /* not a card of its own */
 uint32_t render_gpus(const char **names, uint32_t room);

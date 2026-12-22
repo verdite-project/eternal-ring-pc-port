@@ -88,10 +88,12 @@ void Window::set_vsync(bool on) {
     vsync_ = on;
 }
 
-bool Window::make() {
+Window::Made Window::make() {
+    if (fault("swapchain"))
+        return Made::FAILED;
     VkSurfaceCapabilitiesKHR caps;
     if (!gpu_->ok(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(gpu_->physical, gpu_->surface, &caps), "the surface"))
-        return false;
+        return Made::FAILED;
     VkExtent2D size = caps.currentExtent;
     if (size.width == ~0u) {
         int w, h;
@@ -100,17 +102,17 @@ bool Window::make() {
         size.height = std::clamp(uint32_t(h), caps.minImageExtent.height, caps.maxImageExtent.height);
     }
     if (!size.width || !size.height)
-        return false;
+        return Made::NOT_NOW;
     if (!(caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT)) {
         gpu_->log("render: the window's pictures cannot be copied to");
-        return false;
+        return Made::FAILED;
     }
     uint32_t n = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_->physical, gpu_->surface, &n, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(n);
     vkGetPhysicalDeviceSurfaceFormatsKHR(gpu_->physical, gpu_->surface, &n, formats.data());
     if (formats.empty())
-        return false;
+        return Made::FAILED;
     VkSurfaceFormatKHR chosen = formats[0];
     for (auto &f : formats) // (the picture is as the PS2's bytes: no conversion wanted)
         if (f.format == VK_FORMAT_B8G8R8A8_UNORM || f.format == VK_FORMAT_R8G8B8A8_UNORM) {
@@ -153,7 +155,7 @@ bool Window::make() {
         vkDestroySwapchainKHR(gpu_->device, chain_, nullptr);
     chain_ = made;
     if (!good)
-        return false;
+        return Made::FAILED;
     vkGetSwapchainImagesKHR(gpu_->device, chain_, &n, nullptr);
     images_.resize(n);
     vkGetSwapchainImagesKHR(gpu_->device, chain_, &n, images_.data());
@@ -166,7 +168,18 @@ bool Window::make() {
     width = size.width;
     height = size.height;
     stale_ = false;
-    return true;
+    return Made::YES;
+}
+
+bool Window::works() {
+    int w, h;
+    size(w, h);
+    if (w <= 0 || h <= 0)
+        return true;
+    stale_ = true;
+    made_for_w_ = w;
+    made_for_h_ = h;
+    return make() != Made::FAILED;
 }
 
 VkImage Window::acquire(VkSemaphore &ready, VkSemaphore &drawn) {
@@ -175,18 +188,25 @@ VkImage Window::acquire(VkSemaphore &ready, VkSemaphore &drawn) {
     if (w <= 0 || h <= 0)
         return VK_NULL_HANDLE;
     constexpr uint64_t LONGEST = 100000000; // nanoseconds
+    constexpr std::chrono::seconds LONG_ENOUGH{5};
     for (int attempt = 0; attempt < 2; attempt++) {
-        if (attempt == 0 && (stale_ || !chain_ || w != made_for_w_ || h != made_for_h_)) {
+        if (attempt == 1 || stale_ || !chain_ || w != made_for_w_ || h != made_for_h_) {
             made_for_w_ = w;
             made_for_h_ = h;
-            if (!make()) {
+            const Made made = make();
+            if (made != Made::YES) {
+                const auto now = std::chrono::steady_clock::now();
+                if (made == Made::NOT_NOW || !failing_)
+                    failing_since_ = now;
+                failing_ = made == Made::FAILED;
+                if (failing_ && now - failing_since_ >= LONG_ENOUGH) {
+                    gpu_->log("render: the window has had no pictures for 5 seconds");
+                    gpu_->lose(Gpu::Lost::WINDOW);
+                }
                 stale_ = true;
                 return VK_NULL_HANDLE;
             }
-        }
-        if (attempt == 1 && !make()) {
-            stale_ = true;
-            return VK_NULL_HANDLE;
+            failing_ = false;
         }
         ready = ready_[gpu_->slot()];
         VkResult r = vkAcquireNextImageKHR(gpu_->device, chain_, LONGEST, ready, VK_NULL_HANDLE, &image_);
@@ -197,6 +217,8 @@ VkImage Window::acquire(VkSemaphore &ready, VkSemaphore &drawn) {
         }
         if (r == VK_TIMEOUT || r == VK_NOT_READY)
             return VK_NULL_HANDLE;
+        if (r == VK_ERROR_SURFACE_LOST_KHR)
+            gpu_->lose(Gpu::Lost::WINDOW);
         if (r != VK_ERROR_OUT_OF_DATE_KHR) {
             gpu_->ok(r, "vkAcquireNextImageKHR");
             return VK_NULL_HANDLE;
@@ -216,8 +238,8 @@ void Window::present() {
     VkResult r = vkQueuePresentKHR(gpu_->queue, &info);
     if (r == VK_ERROR_OUT_OF_DATE_KHR || r == VK_SUBOPTIMAL_KHR)
         stale_ = true;
-    else
-        gpu_->ok(r, "vkQueuePresentKHR");
+    else if (!gpu_->ok(r, "vkQueuePresentKHR") && r == VK_ERROR_SURFACE_LOST_KHR)
+        gpu_->lose(Gpu::Lost::WINDOW);
 }
 
 } // namespace render

@@ -30,7 +30,7 @@ version reaches everyone who never touched that setting.
 | `graphics.frame_rate` | `"screen"`, `"game"` (its own 60, nothing between), or 30 to 500 pictures a second | `"screen"` | at once |
 | `graphics.vsync` | `true`, `false` | `true` | at once |
 | `graphics.bent_textures` | `true`: people, effects and the sky without perspective, as on the PS2 | `false` | at once |
-| `graphics.native_failed_on` | written by the game: the graphics card and driver that `"native"` did not draw on, or lost again and again. `"soft"` is used until either changes, or the player chooses the modern renderer in the menu again | none | next start |
+| `graphics.native_failed_on` | written by the game: the graphics cards, each with its driver, that `"native"` did not draw on, or lost again and again. Another card is used, or `"soft"`, until the driver changes, or the player chooses a card or the modern renderer in the menu again | none | next start |
 | `sound.volume` | 0 to 100 | 100 | at once |
 | `sound.mute` | `true`, `false` | `false` | at once |
 | `sound.music`, `sound.effects`, `sound.voice`, `sound.movies` | 0 to 100 | 100 | at once |

@@ -1179,6 +1179,8 @@ void Renderer::flush(VkCommandBuffer cmd) {
     }
     for (auto &u : buffers) {
         Span s = gpu.span(u.bytes.size());
+        if (!s.buffer)
+            return; // (lost: nothing of this is submitted)
         memcpy(s.data, u.bytes.data(), u.bytes.size());
         VkBufferCopy c{s.offset, 0, u.bytes.size()};
         vkCmdCopyBuffer(cmd, s.buffer, u.to->buffer.buffer, 1, &c);
@@ -1200,6 +1202,8 @@ void Renderer::flush(VkCommandBuffer cmd) {
         // (READ: an image used again waits for the draws of the frame it was in)
         gpu.barrier(u.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, READ, 0, COPY, WRITE);
         Span s = gpu.span(u.texels.size() * 4);
+        if (!s.buffer)
+            return;
         memcpy(s.data, u.texels.data(), u.texels.size() * 4);
         std::vector<VkBufferImageCopy> copies;
         VkDeviceSize at = s.offset;
@@ -1699,7 +1703,7 @@ RenderShown Renderer::picture(const Shot &shot, uint32_t *pixels, int width, int
             std::lock_guard<std::mutex> hold(state);
             showing.cpu_seconds = config.now ? config.now() - began : 0;
         }
-        if (to)
+        if (to && !gpu.lost)
             window.present();
         return gpu.lost ? RENDER_LOST : RENDER_SHOWN;
     }
@@ -1868,6 +1872,7 @@ bool render_init(const RenderConfig *config) {
         return true;
     self = new render::Renderer;
     if (!self->init(*config)) {
+        render_gpus(nullptr, 0);
         render_shutdown();
         return false;
     }
@@ -2067,6 +2072,14 @@ void render_gpu(char *out, size_t size) {
 
 // The left half by the 2D's way, the right by the 3D's
 bool render_draws(void) {
+    const char *not_on = render::fault("draws");
+    if (not_on && strstr(self->gpu.properties.deviceName, not_on))
+        return false;
+    if (self->has_window && !self->window.works()) {
+        self->log("render: it starts, but the window gets no pictures");
+        self->gpu.lose(render::Gpu::Lost::WINDOW);
+        return false;
+    }
     constexpr int W = 64, H = 48;
     static const float identity[4][4] = {{1, 0, 0, 0}, {0, 1, 0, 0}, {0, 0, 1, 0}, {0, 0, 0, 1}};
     static const uint32_t index[6] = {0, 1, 2, 2, 1, 3};
@@ -2117,16 +2130,34 @@ bool render_draws(void) {
     return good;
 }
 
-bool render_restart(void) {
-    RenderConfig config = self->config;
-    RenderSettings settings = self->asked();
-    render::TextureMemory memory = std::move(self->memory);
-    render_shutdown();
+bool render_restart(const char *gpu) {
+    static RenderConfig config; // (kept, with the rest, where a start fails and another is tried)
+    static RenderSettings settings;
+    static render::TextureMemory memory;
+    if (self) {
+        config = self->config;
+        settings = self->asked();
+        memory = std::move(self->memory);
+        render_shutdown();
+    }
+    if (gpu)
+        config.gpu = gpu;
     if (!render_init(&config))
         return false;
     self->memory = std::move(memory);
     self->set_settings(settings);
     return true;
+}
+
+bool render_lost_for_memory(void) { return self && self->gpu.lost_to == render::Gpu::Lost::MEMORY; }
+
+bool render_lost_to_itself(void) { return !self || self->gpu.lost_to == render::Gpu::Lost::DEVICE; }
+
+const char *render_lost_to(void) {
+    const render::Gpu::Lost to = self ? self->gpu.lost_to.load() : render::Gpu::Lost::DEVICE;
+    return to == render::Gpu::Lost::MEMORY   ? "ran out of memory"
+           : to == render::Gpu::Lost::WINDOW ? "could not show its pictures in the window"
+                                             : "stopped answering";
 }
 bool render_read_picture(float t, uint32_t *pixels, int width, int height) {
     return width > 0 && height > 0 && self->newest(t, pixels, width, height);
@@ -2157,7 +2188,9 @@ bool render_gpu_is_the_processors(void) {
 }
 
 uint32_t render_gpus(const char **names, uint32_t room) {
-    const auto &all = self->gpu.usable;
+    static std::vector<std::string> all; // (known still where the one chosen did not start)
+    if (self)
+        all = self->gpu.usable;
     for (uint32_t i = 0; i < room && i < all.size(); i++)
         names[i] = all[i].c_str();
     return uint32_t(all.size());

@@ -3,6 +3,8 @@
 
 #include "gpu.h"
 
+#include <chrono>
+
 namespace render {
 
 class Window {
@@ -27,7 +29,10 @@ public:
 
     // The next picture's image, or null when there is none to draw to now: it waits a tenth of a second at the most, as
     // some systems give none for as long as a window is hidden.
+    // One that cannot be made for a while loses the device: starting again makes the window's surface anew.
     VkImage acquire(VkSemaphore &ready, VkSemaphore &drawn);
+    // False: it has a size, and its pictures cannot be made.
+    bool works();
     void present();
     uint32_t width = 0, height = 0;
     VkFormat format = VK_FORMAT_UNDEFINED;
@@ -35,12 +40,15 @@ public:
     bool attachable = false; // its images can be drawn on (the menu), not only copied to
 
 private:
-    bool make();
+    enum class Made { YES, NOT_NOW, FAILED };
+    Made make();
     void drop();
 
     Gpu *gpu_ = nullptr;
     std::atomic<int> seen_w_{0}, seen_h_{0};
     int made_for_w_ = 0, made_for_h_ = 0;
+    bool failing_ = false;
+    std::chrono::steady_clock::time_point failing_since_;
     VkSwapchainKHR chain_ = VK_NULL_HANDLE;
     std::vector<VkImage> images_;
     std::vector<VkSemaphore> drawn_;
