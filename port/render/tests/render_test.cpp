@@ -915,6 +915,18 @@ void test_blends() {
         }
     }
 
+    // Many faint layers added: 2 of a texel by a colour of 110 is 1.7, which the GS cuts off to 1 each time.
+    uint32_t faint[1] = {rgba(2, 2, 2, 128)};
+    RenderTexture glow = render_texture_rgba(faint, 1, 1);
+    for (bool strict : {false, true}) {
+        settings(strict);
+        begin(10, 10, 10);
+        for (int i = 0; i < 40; i++)
+            sprite(style_of(RENDER_ADD, glow), 0, 0, 640, 224, 110, 110, 110, 128);
+        render_frame_end();
+        CHECK_RGB(read("blends_faint"), 300, 100, 50, 50, 50, 0);
+    }
+
     // Holes: cut, drawn, and colour without depth.
     settings(true);
     uint32_t two[2] = {rgba(128, 128, 128, 128), rgba(128, 128, 128, 255)};

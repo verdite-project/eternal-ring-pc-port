@@ -129,6 +129,9 @@ Fog is worked out per pixel by the same formula. Vertex colours are
 interpolated in the triangle's plane; the PS2's go linearly over the screen, which makes shading slide on large slanted
 triangles as the camera moves. `strict` restores dropping, per-vertex fog and the PS2's colours.
 
+Spells add dozens of faint layers. What adds to the picture is therefore cut off to whole numbers as on the GS, in played
+pictures too: rounded, a flash was 20 levels brighter all over (duels in stages 11 and 12).
+
 ## Reading the frame
 
 `render_capture()` copies the frame so far to a picture that later quads use as a texture (up to 4 a frame). It covers the ring menu's
