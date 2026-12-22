@@ -277,7 +277,7 @@ index b46d015a824015b3fb7dbf266af6ef56506aae05..996c9ba41afc49e935c13056b9637455
 +    } while (slot < end);
  }
 diff --git a/src/game/core/main.c b/src/game/core/main.c
-index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc148065741075 100644
+index bebdf09e9c84b82813bed4a31c90c5851f56a820..60e9a56f5661ef1380fe80190580954e32ef07af 100644
 --- a/src/game/core/main.c
 +++ b/src/game/core/main.c
 @@ -21,6 +21,8 @@
@@ -289,7 +289,20 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
  
  s32 main(void) {
      s32 from_ending;
-@@ -116,7 +118,19 @@ card_check:
+@@ -69,9 +71,10 @@ card_check:
+                 UiPanel_DrawFrameAtDepth(0x50, 100, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
+                 Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
+                 Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
+-                item_act_g_draw_element_icon(0, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
++                /* PC: retail has the two buttons' pictures the wrong way round here */
++                item_act_g_draw_element_icon(1, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
+                 Hud_DrawText(0xFA, 0xA0, "OK");
+-                item_act_g_draw_element_icon(1, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
++                item_act_g_draw_element_icon(0, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
+                 Hud_DrawText(0x14A, 0xA0, "Re-check");
+             }
+ 
+@@ -116,7 +119,19 @@ card_check:
  title:
      Texture_PreloadArea();
  menu:
@@ -310,7 +323,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
      if (result != 1) {
          System_ClearWorkBuffers();
          Movie_PlayText0();
-@@ -153,6 +167,7 @@ new_game:
+@@ -153,6 +168,7 @@ new_game:
      save_camera_anchor.vec1[2] = 0.0f;
      save_camera_anchor.vec1[3] = 1.0f;
      Player_UpdateElemPower();
@@ -318,7 +331,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
  load_stage:
      /* Retail assumes an integer return before reading the saved camera anchor. */
      CALL_UNPROTOTYPED(s32, core_w43_i_init_player_render, (void))();
-@@ -198,6 +213,7 @@ load_stage:
+@@ -198,6 +214,7 @@ load_stage:
          GamePad_Update();
          pad_buttons_held = PAD_REPORT_HELD(pad_report);
          pad_debug_buttons_held = PAD_REPORT_HELD(pad_debug_report);
@@ -326,7 +339,7 @@ index bebdf09e9c84b82813bed4a31c90c5851f56a820..d660869825150d58b6b363d80efc1480
          if (game_work_state.cam_anchor_flag_b == 4) {
              break;
          }
-@@ -215,6 +231,7 @@ load_stage:
+@@ -215,6 +232,7 @@ load_stage:
  
          if (game_work_state.cam_anchor_flag_b == 0) {
              GameLoop_BeginFrame();
@@ -465,7 +478,7 @@ index c12f1307c9304403d32fde07881f72c74f912227..cf8f9ae9f2883a611a6dec5e6d5b9308
      Player_InitStats();
      Memory_ZeroWords(&item_use_request, 0x10);
 diff --git a/src/game/core/title_sequence.c b/src/game/core/title_sequence.c
-index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0dae6ecd8f3 100644
+index 871c1610ad99e7f03b67b6e881f2871ebade3260..3cde97b2929e5cfafdcb462c708e46c208564782 100644
 --- a/src/game/core/title_sequence.c
 +++ b/src/game/core/title_sequence.c
 @@ -1,4 +1,7 @@
@@ -476,7 +489,7 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0da
  #include "sdk/eekernel.h"
  #include "sdk/eeregs.h"
  #include "sdk/libgraph.h"
-@@ -10,8 +13,530 @@
+@@ -10,8 +13,531 @@
  #include "game/save.h"
  #include "game/ui.h"
  #include "include_asm.h"
@@ -955,9 +968,10 @@ index 871c1610ad99e7f03b67b6e881f2871ebade3260..6b0062f1f0d1df445b46ce3eeb36d0da
 +            UiPanel_DrawFrameAtDepth(0x50, 0x64, 0xFFFFFA, 0x1A4, 0xC, 0xFF);
 +            Hud_DrawText(0x6C, 0x6E, "Not enough space for save.");
 +            Hud_DrawText(0xCC, 0x7A, "Min. 100KB needed.");
-+            item_act_g_draw_element_icon(0, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
++            /* PC: retail has the two buttons' pictures the wrong way round here */
++            item_act_g_draw_element_icon(1, 0xDC, 0xA0, 0xFFFFFC, 0x80, 0x80);
 +            Hud_DrawText(0xFA, 0xA0, "OK");
-+            item_act_g_draw_element_icon(1, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
++            item_act_g_draw_element_icon(0, 0x12C, 0xA0, 0xFFFFFC, 0x80, 0x80);
 +            Hud_DrawText(0x14A, 0xA0, "Re-check");
 +        }
 +

@@ -20,7 +20,9 @@ from concurrent.futures import ThreadPoolExecutor
 IMAGE = 0xE800
 # where the save image keeps what (SavePackBuffer, decomp/include/game/save.h)
 FIELDS = [("clock", 0x0, 0x20), ("player", 0x20, 0x200), ("game work", 0x220, 0x500), ("world flags", 0x720, 0x1900),
-          ("field state b", 0x2020, 0x640), ("the rest", 0x2660, IMAGE - 0x2660)]
+          ("field state b", 0x2020, 0x640), ("the rest", 0x2660, 0xD474 - 0x2660),
+          # (between them the port's checksum, which differs when the clock does)
+          ("the padding", 0xD478, IMAGE - 0xD478)]
 
 
 def main():

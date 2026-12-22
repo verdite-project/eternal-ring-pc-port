@@ -203,8 +203,10 @@ if(ER_BUILD_GAME)
         # the PS2 runtime's names, pointed at the port's (port/include/port/game_names.h)
         target_compile_options(${target} PRIVATE -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     endforeach()
-    # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game: the port's, on the game's headers
-    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/game/quick_game.c)
+    # what the developers' options (port/include/port/dev_options.h) and quick saves do to the game, and the
+    # checks of its save data (port/include/port/save_data.h): the port's, on the game's headers
+    add_library(game_dev OBJECT port/dev/dev_game.c port/dev/stage_list.c port/game/quick_game.c
+        port/game/save_data.c)
     target_compile_options(game_dev PRIVATE ${ER_GAME_FLAGS} ${ER_GAME_ERRORS} -std=gnu11
         -include ${CMAKE_SOURCE_DIR}/port/include/port/game_names.h)
     target_include_directories(game_dev PRIVATE ${CMAKE_SOURCE_DIR}/port/include ${ER_SRC}/include ${ER_SRC}/src/game)
