@@ -329,6 +329,7 @@ typedef struct {
     float eye[3], ahead[3]; /* the world's camera: its place and the way it looked */
     float turn[2];          /* of that, the hand's turn added to the frames' own */
     double cpu_seconds;    /* to draw it, without the waits */
+    double gpu_seconds;    /* the GPU's own, for the last picture that it has finished; 0: not known */
 } RenderShowing;
 void render_showing(RenderShowing *showing);
 
@@ -340,9 +341,15 @@ typedef struct {
     uint32_t paired, cut, unpaired;  /* instances of the last picture between */
     uint32_t validation_messages;
     uint64_t gpu_memory;
+    double gpu_seconds;     /* RenderShowing's */
+    uint32_t gpu_pictures;  /* how many have been timed so far */
 } RenderStats;
 
 void render_stats(RenderStats *stats);
+/* The GPU in use, and the names of all that could be: returns how many there are, fills in at most `room`. */
+const char *render_gpu(void);
+bool render_gpu_is_the_processors(void); /* not a card of its own */
+uint32_t render_gpus(const char **names, uint32_t room);
 
 typedef struct {
     const char *tag;
