@@ -169,7 +169,9 @@ static int next_packet(MovieStream *s) {
         case PSS_BAD:
             /* on with the next pack */
             s->damage.bad_places++;
-            s->input_at++; /* (it may be a pack's own header that is bad) */
+            if (s->input_at < s->input_end) { /* (not after an end code that was the last thing read) */
+                s->input_at++; /* (it may be a pack's own header that is bad) */
+            }
             while (!pss_find_pack(s->input, s->input_end, &s->input_at)) {
                 if (!read_more(s)) {
                     s->input_done = 1;
