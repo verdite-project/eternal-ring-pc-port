@@ -1,0 +1,158 @@
+# The native renderer
+
+Decided 2026-12-21, from [CENSUS.md](CENSUS.md), Holyland's and Citadel's renderers. The interface is
+[port/render/render.h](../../port/render/render.h).
+
+## In short
+
+The game's draw functions, patched, hand the renderer **models, cameras, lights, materials and 2D quads**. The renderer
+keeps one frame's list and draws it with Vulkan 1.3's ordinary raster pipeline, in the order it was given. No GIF
+packet, VIF chain or VU1 program is read in the play path. The PS2 path stays whole behind `--renderer soft`, as the
+judge.
+
+Eternal Ring makes this much simpler than King's Field IV or Shadow Tower Abyss did: a 32-bit Z buffer, no
+destination alpha, one colour format, one shading formula, three full-screen effects that read the frame. Most of
+what is hard in Holyland's renderer has nothing to do here.
+
+## The frame
+
+```
+render_frame_begin -> set_camera, draw_model, draw_quad, capture ... (any order, any time) -> render_frame_end
+```
+
+- **Order is the call order.** The game relies on it (weapon first, translucents after opaques, text over panels, the
+  first drawn wins at equal Z). Nothing is sorted. Neighbouring draws of one pipeline are joined.
+- A frame is **immutable once ended** and holds all it needs: cameras, instances with their matrices, lights, materials,
+  texture references, quads. It can be drawn any number of times, at any time `t` between it and the frame before, at any
+  size. High frame rates, screenshots and comparison all use that one property.
+- **Passes** are a list, not a graph: one colour and one depth image, broken only where a draw reads the frame
+  (`capture`), then the finishing steps (anti-aliasing, output). There are at most a few a frame.
+
+## Meshes and instances
+
+- A **mesh** is made once from a model's packet or strip data: triangles, vertices of position, normal, uv, colour and
+  bone index, and parts (a run of triangles with one texture). Skinned actors, sky, particles and shadow receivers are
+  the same mesh type. Whole models draw in one or a few calls.
+- Packets the game edits in place (colour, waves, mirroring) are handled by what the edit means: a tint and uv or normal
+  wave are instance parameters; anything else marks the mesh dirty and it is made again.
+- An **instance** has bone matrices, lights, fog, tint, material overrides and an **identity**.
+- One vertex shader does programs 0 and 1 and the EE's lit strips (the same formula), the environment map, the sky and the
+  shadow blob's projection, chosen by a per-draw mode. Programs 2 and 3 are unused on the disc.
+- The point light's position uses the true inverse of the bone's matrix, not program 0's single-axis shortcut.
+
+## Materials
+
+Texture, sampler (nearest or bilinear, repeat or clamp), cut-out rule, depth test (off, GREATER, GEQUAL), depth write,
+fog, blend. All of the game's blends come down to **three pipelines**, as the shader outputs colour already
+multiplied and, in alpha, how much of the frame to remove:
+
+| blend | shader output | GPU |
+| --- | --- | --- |
+| opaque | `(Cs, 1)` | off |
+| over | `(Cs*As, As)` | ONE, 1 - SRC_ALPHA |
+| add, `Cd + k Cs` | `(Cs*k, 0)` | same |
+| mix f | `(Cs*(1-f), 1-f)` | same |
+| subtract | `(Cs*As, 0)` | reverse subtract, ONE, ONE |
+
+`As` above 1.0 is exact for add and subtract. For "over" it would need a negative factor; it is held to 1 and
+**counted**, and the count decides whether anything more is built.
+
+## Textures
+
+- **Identity is content.** `render/texmem` keeps a copy of the PS2's texture memory on the CPU: uploads and scroll copies
+  land in it in the GS's layout (8-bit textures lie in 32-bit uploads, so the layout matters). A draw's TEX0 is resolved
+  **when the draw is made**: the texels and palette are hashed, and the hash finds a GPU texture or decodes one. Versions
+  per page skip hashing what has not changed.
+- So several textures at one address in a frame, scrolls (8 to 128 contents), flipbooks, orbs and glyphs need no special
+  cases. Unused textures are dropped after some seconds.
+- This is a decoder, not a GS: no pixel is ever drawn into it.
+- All textures are RGBA8 in one bindless array, holes marked by alpha 255 as on the disc.
+- Improvement: mipmaps and anisotropic filtering for the 3D, with the colour of holes bled from their neighbours.
+
+## Depth
+
+`D32_SFLOAT`, larger is nearer, the PS2's own `z / 2^24` with the PS2's tests. Since `z` falls as `1/w`, this is reversed Z:
+precise everywhere, finer than the PS2's far away.
+
+- **Equal depth: the first drawn wins**, by GREATER, with invariant positions. The same corners give the same depth.
+- Unrelated far surfaces that share one whole Z on the PS2 are told apart here. That is a named difference; `strict`
+  (below) rounds Z in the shader to show that nothing else differs.
+- Biases (weapon, shadows, environment pass) are given per draw in the PS2's units.
+
+Holyland's lessons that apply: no list of "layers", no depth bias for decals, let the depth format do the rounding. Its
+D16 answer does not apply: this game's Z is 24 bits deep and its tie rule is the other way round.
+
+## Clipping, fog, interpolation
+
+The PS2 drops triangles that reach behind the eye or past its drawing range; the GPU clips them. Fog is worked out per
+pixel by the same formula. Colour stays linear on the screen, as on the PS2. `strict` restores dropping and
+per-vertex fog.
+
+## Reading the frame
+
+`render_capture()` copies the frame so far to a picture that later quads use as a texture. It covers the ring menu's
+background and the ripple (a capture before each of its three passes). Restoring the frame after the menu is
+not needed: the next frame draws all of it.
+
+## Size and shape
+
+- **Resolution**: the picture is drawn at the window's size, or 1x to 8x of 640x448. Always whole frames of 448 lines or
+  more, never fields.
+- **Shape and field of view** are the renderer's: the game's own matrices are unchanged, and the picture is widened
+  around the middle. Only the game's culling (CENSUS section 10) is patched, by one factor, `render_view_widening()`.
+- **2D** stays in a 4:3 area; each quad may be anchored left, right or stretched. Quads that cover the full width stretch by
+  themselves. Fades and tints therefore fill any shape.
+
+## Pictures between game frames
+
+The game steps at 60 Hz, so this is for 120 Hz and up. When frame N ends, pictures are drawn at `t` between N-1 and N
+over the next 1/60 s. The PS2 shows N one vsync after it was begun, so this adds no delay to what the PS2 had.
+
+- Instances pair **by identity** (`RenderId`: the owner object, its generation, a pass number). Never by draw order or
+  shape. No partner: drawn as N has it.
+- Camera: turn by the shortest arc, position and focal length in a line. Bones: element by element.
+- **Cuts**: the game says so (`camera.cut`, `instance.cut`: stage change, teleport, respawn). A jump over a set distance or
+  0.8 radians is also a cut.
+- 2D, fades and texture animation step at 60 Hz.
+- Draws that exist only in N-1 are not drawn.
+
+## Both renderers on one frame
+
+- `--renderer soft` and `native` run the same game code with the same input. In a compare run the patched draw functions
+  do **both**: send their packets to the software GS and describe the draw natively. The run dumps both pictures.
+- **`strict`** makes the native renderer reproduce the PS2's sampling: 640x224 with the field's half line, GS pixel centres,
+  4-bit filter weights, whole Z, per-vertex fog, dropped triangles. Strict against soft finds mistakes. Strict against
+  default shows exactly what the improvements change.
+- Every draw carries a tag, so a differing pixel can be traced to the function that drew it (`render_stats`, tag picture).
+
+## Vulkan
+
+- 1.3 core: dynamic rendering, synchronization2, descriptor indexing, `shaderDrawParameters`. No vendor extensions, no
+  interlock, no subgroup or ray features. Formats: RGBA8, D32F, both guaranteed. Works on NVIDIA, AMD, Intel and lavapipe (CI).
+- volk loads Vulkan. A small block allocator of our own; the renderer has few, long-lived allocations.
+- Two frames in flight, per-frame arenas for instances, quads and draw records.
+- C interface, C++17 inside, one CMake target; shaders built by glslangValidator.
+- Runs headless with pictures read back, or on an SDL3 window's surface.
+
+## Decided against
+
+| choice | why not |
+| --- | --- |
+| Read the GIF and VU1 stream (Citadel, Holyland's first renderers) | the emulated path in play the owner does not want; identity, clipping and widescreen have to be guessed back |
+| GS in compute shaders | costly; nothing in this game needs it |
+| Programmable blending or interlock | three fixed-function blends cover the census |
+| D16 or D24 depth | too coarse, or missing on AMD |
+| Sorting by material | breaks the order the game relies on; draw counts are small |
+| Texture identity by address or file name | one address holds several textures in a frame |
+| UV offsets for scrolling textures | 60 Hz steps are enough for now; could come later per texture |
+| Interpolating by draw order or shape | wrong partners when something enters view |
+| Per-pixel lighting by default | changes the look; can be an option later |
+| VMA | few allocations, one more dependency |
+| A general frame graph | a list of passes is enough |
+
+## Risks
+
+- An "over" draw with alpha above 1.0 (counted).
+- Every in-place packet edit must be found when patching; a debug check hashes packets of clean meshes and reports a
+  change nobody declared.
+- Culling widened too little shows as pop-in at the sides; each stage is toured at 21:9.
